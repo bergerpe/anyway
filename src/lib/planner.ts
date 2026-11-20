@@ -1,0 +1,186 @@
+// Aus den Antworten des Assistenten und den Repeater-Daten eine Konfiguration bauen.
+// Reine Funktion ohne Ein-/Ausgabe, damit testbar.
+
+import type { Channel, RadioConfig, Squelch, TalkGroup, Zone } from './model/config';
+import { distanceKm, locatorToLatLon, type LatLon } from './geo';
+import { inBands, regionById } from './model/regions';
+import type { RepeaterEntry } from './data/repeaters';
+
+/** Vorläufige Gerätegrenzen des AT-D890UV – nach dem Reverse Engineering bestätigen. */
+export const LIMITS = { channels: 4000, zones: 250, channelsPerZone: 250, nameLength: 16 };
+
+export interface WizardAnswers {
+  callsign: string;
+  dmrId?: number;
+  region: string;
+  /** Locator oder Koordinaten; ohne Standort wird die Landesmitte verwendet. */
+  locator?: string;
+  position?: LatLon;
+  modes: { fm: boolean; dmr: boolean; nxdn: boolean };
+  features: { aprs: boolean; gps: boolean; bluetooth: boolean; simplex: boolean; pmr: boolean };
+  radiusKm: number;
+  maxRepeaters: number;
+  /** Rufzeichen oder Standortname als Kanalname. */
+  naming: 'call' | 'name' | 'call+name';
+}
+
+export const defaultAnswers = (): WizardAnswers => ({
+  callsign: '',
+  region: 'AUT',
+  modes: { fm: true, dmr: true, nxdn: false },
+  features: { aprs: false, gps: true, bluetooth: false, simplex: true, pmr: false },
+  radiusKm: 50,
+  maxRepeaters: 60,
+  naming: 'call+name',
+});
+
+export interface Candidate { entry: RepeaterEntry; distanceKm: number }
+
+export function resolvePosition(a: WizardAnswers): LatLon | null {
+  if (a.position) return a.position;
+  if (a.locator) return locatorToLatLon(a.locator);
+  return regionById(a.region)?.center ?? null;
+}
+
+/** Repeater, die zu Region, Betriebsarten und Umkreis passen – nächste zuerst. */
+export function selectRepeaters(a: WizardAnswers, data: RepeaterEntry[]): Candidate[] {
+  const region = regionById(a.region);
+  const pos = resolvePosition(a);
+  if (!region || !pos) return [];
+  return data
+    .filter((e) => e.lat != null && e.lon != null && e.rx && e.tx)
+    .filter((e) => inBands(e.tx, region.txBands) && inBands(e.rx, region.txBands))
+    .filter((e) => (a.modes.fm && e.fm) || (a.modes.dmr && e.dmr))
+    .map((entry) => ({ entry, distanceKm: distanceKm(pos, { lat: entry.lat!, lon: entry.lon! }) }))
+    .filter((c) => c.distanceKm <= a.radiusKm)
+    .sort((x, y) => x.distanceKm - y.distanceKm)
+    .slice(0, a.maxRepeaters);
+}
+
+const tone = (hz?: number, dcs?: number): Squelch =>
+  hz ? { kind: 'ctcss', hz } : dcs ? { kind: 'dcs', code: dcs } : null;
+
+/** Kanalnamen kürzen und eindeutig machen; `tag` (z. B. " D") bleibt beim Kürzen erhalten. */
+export function uniqueName(wanted: string, used: Set<string>, tag = '', max = LIMITS.nameLength): string {
+  const clean = wanted.replace(/\s+/g, ' ').trim();
+  const fit = (extra: string) => clean.slice(0, max - extra.length).trim() + extra;
+  let name = fit(tag);
+  for (let i = 2; used.has(name); i++) name = fit(` ${i}${tag}`);
+  used.add(name);
+  return name;
+}
+
+function repeaterLabel(e: RepeaterEntry, naming: WizardAnswers['naming']): string {
+  const call = e.call ?? '';
+  const place = e.name ?? e.place ?? '';
+  if (naming === 'call') return call || place;
+  if (naming === 'name') return place || call;
+  return call && place ? `${call} ${place}` : call || place;
+}
+
+/** Simplexkanäle für Einsteiger: die klassischen 25-kHz-Kanäle um die Anruffrequenzen. */
+export function pickSimplex(common: RepeaterEntry[]): RepeaterEntry[] {
+  return common.filter((e) =>
+    (e.band === '2m' && /\(S\d+\)/.test(e.name ?? '')) ||
+    (e.band === '70cm' && /\(SU\d+\)/.test(e.name ?? '') && e.rx >= 433.4 && e.rx <= 433.6));
+}
+
+export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: RepeaterEntry[], now = new Date()): RadioConfig {
+  const region = regionById(a.region);
+  if (!region) throw new Error(`Unbekannte Region ${a.region}`);
+  const used = new Set<string>();
+  const channels: Channel[] = [];
+  const zones: Zone[] = [];
+  const notes: string[] = [];
+  let n = 0;
+  const id = () => `ch${++n}`;
+
+  const talkgroups: TalkGroup[] = a.modes.dmr
+    ? [
+        { id: 9, name: 'Lokal', kind: 'group' },
+        { id: region.dmrNationalTg, name: region.name, kind: 'group' },
+        { id: 91, name: 'Weltweit', kind: 'group' },
+      ]
+    : [];
+
+  const zone = (name: string, list: Channel[]) => {
+    if (!list.length) return;
+    channels.push(...list);
+    for (let i = 0; i < list.length; i += LIMITS.channelsPerZone) {
+      const part = list.slice(i, i + LIMITS.channelsPerZone);
+      zones.push({ id: `z${zones.length + 1}`, name: i ? `${name} ${i / LIMITS.channelsPerZone + 1}` : name, channelIds: part.map((c) => c.id) });
+    }
+  };
+
+  // Repeater
+  const fm: Channel[] = [];
+  const dmr: Channel[] = [];
+  // Repeater mit Ausgängen auf mehreren Bändern bekommen ein Bandkennzeichen ("… 2m", "… 70")
+  const callCount = new Map<string, number>();
+  for (const { entry: e } of repeaters) if (e.call) callCount.set(e.call, (callCount.get(e.call) ?? 0) + 1);
+  const bandTag = (e: RepeaterEntry) => ((callCount.get(e.call ?? '') ?? 0) > 1 ? (e.rx < 300 ? ' 2m' : ' 70') : '');
+
+  for (const { entry: e, distanceKm } of repeaters) {
+    const label = repeaterLabel(e, a.naming);
+    const source = { callsign: e.call, provider: e.src, distanceKm: Math.round(distanceKm) };
+    if (a.modes.fm && e.fm) {
+      fm.push({
+        id: id(), name: uniqueName(label, used, bandTag(e)), mode: 'fm', rxMHz: e.rx, txMHz: e.tx,
+        bandwidthKHz: e.bw === 12.5 ? 12.5 : 25, power: 'mid',
+        txTone: tone(e.ctcssTx, e.dcsTx), rxTone: null, source, scan: true,
+      });
+    }
+    if (a.modes.dmr && e.dmr) {
+      dmr.push({
+        id: id(), name: uniqueName(label, used, `${bandTag(e)} D`), mode: 'dmr', rxMHz: e.rx, txMHz: e.tx,
+        bandwidthKHz: 12.5, power: 'mid',
+        dmr: { colorCode: e.cc ?? 1, timeslot: 1, talkgroup: region.dmrNationalTg },
+        source, scan: true,
+      });
+      if (e.cc == null) notes.push(`${e.call ?? label}: kein Color Code in den Daten, 1 angenommen.`);
+    }
+  }
+  zone('FM Repeater', fm);
+  zone('DMR Repeater', dmr);
+
+  if (a.features.simplex) {
+    zone('Simplex', pickSimplex(common).map((e) => ({
+      id: id(), name: uniqueName(`${e.name?.match(/\((S\w+)\)/)?.[1] ?? e.name} ${e.rx.toFixed(3)}`, used),
+      mode: 'fm' as const, rxMHz: e.rx, txMHz: e.rx, bandwidthKHz: 25 as const, power: 'low' as const,
+      source: { provider: e.src }, scan: false,
+    })));
+  }
+
+  if (a.features.pmr) {
+    // PMR446 mit dem D890UV nur empfangen: kein zugelassenes PMR-Gerät.
+    zone('PMR446 (RX)', common.filter((e) => e.band === 'pmr').map((e) => ({
+      id: id(), name: uniqueName(`PMR ${e.name?.replace(/^Ch0?/, '') ?? ''}`, used),
+      mode: 'fm' as const, rxMHz: e.rx, txMHz: null, bandwidthKHz: 12.5 as const, power: 'low' as const,
+      source: { provider: e.src }, scan: true,
+    })));
+    notes.push('PMR446-Kanäle sind nur zum Empfang angelegt – Senden auf PMR ist mit dem D890UV nicht erlaubt.');
+  }
+
+  if (a.modes.nxdn) notes.push('NXDN: Die Repeater-Daten enthalten noch keine NXDN-Repeater; Kanäle bitte im Editor ergänzen.');
+  if (a.modes.dmr && !a.dmrId) notes.push('Für DMR wird eine eigene DMR-ID benötigt (kostenlos bei radioid.net).');
+
+  if (channels.length > LIMITS.channels) {
+    notes.push(`Mehr als ${LIMITS.channels} Kanäle – bitte Umkreis verkleinern.`);
+  }
+
+  return {
+    version: 1,
+    createdAt: now.toISOString(),
+    owner: { callsign: a.callsign.trim().toUpperCase(), dmrId: a.dmrId },
+    region: a.region,
+    channels,
+    zones,
+    talkgroups,
+    aprs: a.features.aprs
+      ? { enabled: true, callsign: a.callsign.trim().toUpperCase(), ssid: 7, frequencyMHz: region.aprsMHz, beaconIntervalS: 600, symbol: '/[' }
+      : undefined,
+    gps: a.features.gps || a.features.aprs,
+    bluetooth: a.features.bluetooth,
+    notes,
+  };
+}

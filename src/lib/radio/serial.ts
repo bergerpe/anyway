@@ -1,0 +1,137 @@
+// Verbindung zum Funkgerät über Web Serial (Chrome/Edge/Chromium).
+// Bewusst nur lesend: Schreiben kommt erst, wenn die Speicherbelegung bestätigt ist.
+
+import {
+  BLOCK, CMD_END, CMD_IDENT, CMD_PROGRAM, IDENT_REPLY_LEN, PROGRAM_REPLY, ProtocolError,
+  decodeIdent, decodeReadReply, encodeRead, equal, hex, readReplyLen, type Identity,
+} from './protocol';
+
+/** USB-Kennung des AT-D890UV (STM32 Virtual ComPort). */
+export const D890UV_USB = { usbVendorId: 0x0483, usbProductId: 0x5740 };
+
+export const webSerialSupported = () => typeof navigator !== 'undefined' && 'serial' in navigator;
+
+/** Gepufferter Leser: sammelt alles, was vom Gerät kommt, und liefert genau n Bytes. */
+class ByteStream {
+  private buf = new Uint8Array(0);
+  private wake: (() => void) | null = null;
+  private closed = false;
+
+  constructor(private reader: ReadableStreamDefaultReader<Uint8Array>) {
+    void this.pump();
+  }
+
+  private async pump() {
+    try {
+      for (;;) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        if (value?.length) {
+          const next = new Uint8Array(this.buf.length + value.length);
+          next.set(this.buf);
+          next.set(value, this.buf.length);
+          this.buf = next;
+          this.wake?.();
+        }
+      }
+    } catch {
+      // Gerät getrennt oder Port geschlossen
+    } finally {
+      this.closed = true;
+      this.wake?.();
+    }
+  }
+
+  discard() {
+    this.buf = new Uint8Array(0);
+  }
+
+  async take(n: number, timeoutMs: number): Promise<Uint8Array> {
+    const deadline = Date.now() + timeoutMs;
+    while (this.buf.length < n && !this.closed) {
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, left);
+        this.wake = () => { clearTimeout(t); resolve(); };
+      });
+      this.wake = null;
+    }
+    const out = this.buf.slice(0, Math.min(n, this.buf.length));
+    this.buf = this.buf.slice(out.length);
+    return out;
+  }
+
+  async cancel() {
+    try { await this.reader.cancel(); } catch { /* egal */ }
+    this.reader.releaseLock();
+  }
+}
+
+export class AnytoneLink {
+  private stream: ByteStream | null = null;
+  private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private inProgram = false;
+
+  private constructor(private port: SerialPort) {}
+
+  /** Fragt den Browser nach dem Gerät (Dialog). Muss aus einem Klick heraus aufgerufen werden. */
+  static async request(): Promise<AnytoneLink> {
+    if (!webSerialSupported()) throw new Error('Dieser Browser kann nicht auf serielle Geräte zugreifen. Bitte Chrome, Edge oder Chromium verwenden.');
+    const port = await navigator.serial.requestPort({ filters: [D890UV_USB] });
+    return new AnytoneLink(port);
+  }
+
+  async open() {
+    await this.port.open({ baudRate: 115200 }); // bei USB-CDC ohne Bedeutung
+    this.stream = new ByteStream(this.port.readable!.getReader());
+    this.writer = this.port.writable!.getWriter();
+  }
+
+  private async xfer(data: Uint8Array, replyLen: number, timeoutMs = 1000): Promise<Uint8Array> {
+    if (!this.stream || !this.writer) throw new Error('Nicht verbunden');
+    await this.writer.write(data);
+    return this.stream.take(replyLen, timeoutMs);
+  }
+
+  async enterProgramMode() {
+    this.stream?.discard();
+    const r = await this.xfer(CMD_PROGRAM, PROGRAM_REPLY.length);
+    if (!equal(r, PROGRAM_REPLY)) throw new ProtocolError(`Gerät antwortet nicht auf PROGRAM (${hex(r) || 'nichts'})`);
+    this.inProgram = true;
+  }
+
+  async identify(): Promise<Identity> {
+    return decodeIdent(await this.xfer(CMD_IDENT, IDENT_REPLY_LEN));
+  }
+
+  async readBlock(addr: number): Promise<Uint8Array> {
+    return decodeReadReply(await this.xfer(encodeRead(addr), readReplyLen(BLOCK)), addr);
+  }
+
+  /** Liest einen Bereich in 16-Byte-Blöcken; `onProgress` bekommt gelesene und gesamte Bytes. */
+  async readRange(addr: number, length: number, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Uint8Array> {
+    const total = Math.ceil(length / BLOCK) * BLOCK;
+    const out = new Uint8Array(total);
+    for (let off = 0; off < total; off += BLOCK) {
+      if (signal?.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+      out.set(await this.readBlock(addr + off), off);
+      if (onProgress && (off / BLOCK) % 64 === 0) onProgress(off + BLOCK, total);
+    }
+    onProgress?.(total, total);
+    return out;
+  }
+
+  /** Verlässt den Programmiermodus. Das Gerät startet danach neu und trennt die USB-Verbindung. */
+  async close() {
+    try {
+      if (this.inProgram) await this.xfer(CMD_END, 1, 500);
+    } catch { /* Gerät evtl. schon weg */ }
+    this.inProgram = false;
+    try { this.writer?.releaseLock(); } catch { /* egal */ }
+    await this.stream?.cancel();
+    try { await this.port.close(); } catch { /* egal */ }
+    this.stream = null;
+    this.writer = null;
+  }
+}

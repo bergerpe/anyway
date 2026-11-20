@@ -1,0 +1,59 @@
+// Laden der Daten aus dem Datenlauf (tools/build_data.py → public/data).
+
+export interface RepeaterEntry {
+  call?: string;
+  name?: string;
+  place?: string;
+  state?: string;
+  cc3?: string;
+  band?: string;
+  rx: number; // Empfangsfrequenz des Funkgeräts
+  tx: number; // Sendefrequenz des Funkgeräts
+  bw?: number;
+  ctcssTx?: number;
+  ctcssRx?: number;
+  dcsTx?: number;
+  dcsRx?: number;
+  fm?: boolean;
+  dmr?: boolean;
+  c4fm?: boolean;
+  dstar?: boolean;
+  cc?: number;
+  dmrId?: number;
+  lat?: number;
+  lon?: number;
+  loc?: string;
+  asl?: number;
+  note?: string;
+  src?: string;
+}
+
+export interface SourceInfo {
+  source_name?: string;
+  source_provider?: string;
+  source_license?: string;
+  source_url?: string;
+}
+
+export interface DataIndex {
+  generated: string;
+  countries: Record<string, { file: string; count: number }>;
+  sources: Record<string, SourceInfo>;
+  failed: string[];
+}
+
+const base = `${import.meta.env.BASE_URL}data/`;
+
+async function getJson<T>(file: string): Promise<T> {
+  const r = await fetch(base + file);
+  if (!r.ok) throw new Error(`Daten nicht gefunden: ${file} (${r.status})`);
+  return r.json() as Promise<T>;
+}
+
+export const loadIndex = () => getJson<DataIndex>('index.json');
+export const loadCommon = () => getJson<RepeaterEntry[]>('channels-common.json');
+
+export async function loadRepeaters(index: DataIndex, countries: string[]): Promise<RepeaterEntry[]> {
+  const files = countries.map((c) => index.countries[c]?.file).filter((f): f is string => !!f);
+  return (await Promise.all(files.map((f) => getJson<RepeaterEntry[]>(f)))).flat();
+}

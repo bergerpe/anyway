@@ -66,7 +66,7 @@
 <ol class="progress" aria-label="Schritte">
   {#each steps as s, i (s)}
     <li class:done={i < step} class:current={i === step}>
-      <button disabled={i > step} onclick={() => (step = i)}>{i + 1}. {s}</button>
+      <button disabled={i > step} onclick={() => (step = i)} aria-current={i === step ? 'step' : undefined}><b>{String(i + 1).padStart(2, '0')}</b> {s}</button>
     </li>
   {/each}
 </ol>
@@ -214,16 +214,24 @@
 </div>
 
 <style>
-  .progress { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; padding: 0; margin: 0 0 1rem; }
-  .progress button { font-size: 0.85em; padding: 0.3em 0.7em; border-radius: 999px; }
-  .progress li.current button { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-  .progress li.done button { border-color: var(--accent); }
+  .progress { display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 1.25rem; border-bottom: 1px solid var(--border); }
+  .progress button { font-size: 0.85em; padding: 0.5em 0.85em; border: 0; border-bottom: 2px solid transparent;
+                     border-radius: 0; background: none; color: var(--muted); margin-bottom: -1px; }
+  .progress button:disabled { opacity: 0.5; }
+  .progress b { color: var(--off); font-weight: 600; }
+  .progress li.done button { color: var(--text); }
+  .progress li.done b { color: var(--ok); }
+  .progress li.current button { color: var(--accent); border-bottom-color: var(--accent-line); font-weight: 600; }
+  .progress li.current b { color: var(--accent); }
   .nav { display: flex; justify-content: space-between; margin-top: 1rem; }
   .row { display: flex; gap: 0.6rem; align-items: center; }
   .row.wrap { flex-wrap: wrap; gap: 1.5rem; align-items: flex-end; }
-  .scroll { max-height: 26rem; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
-  .scroll thead th { position: sticky; top: 0; background: var(--surface); }
+  .scroll { max-height: 26rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+  .scroll thead th { position: sticky; top: 0; background: var(--panel); }
   .channels { list-style: none; padding-left: 1rem; columns: 2; }
   .channels .mono { white-space: pre; }
-  details { margin: 0.4rem 0; }
+  details { margin: 0.3rem 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.45rem 0.8rem; }
+  details[open] summary { margin-bottom: 0.4rem; }
+  summary { cursor: pointer; }
+  summary::marker { color: var(--accent-line); }
 </style>

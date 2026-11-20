@@ -2,49 +2,141 @@
   import Wizard from './lib/ui/Wizard.svelte';
   import Device from './lib/ui/Device.svelte';
   import Sources from './lib/ui/Sources.svelte';
+  import { connect, disconnect, radio, serialSupported } from './lib/radio/connection.svelte';
 
-  let tab = $state<'wizard' | 'device'>('wizard');
+  type Page = 'wizard' | 'device';
+  let page = $state<Page>('wizard');
+
+  const pages: { id: Page; label: string }[] = [
+    { id: 'wizard', label: 'Einrichten' },
+    { id: 'device', label: 'Gerät' },
+  ];
+  // Kommt später – zeigt die Richtung, ohne die App aufzublähen
+  const soon = ['Kanäle & Zonen', 'Kontakte', 'Einstellungen', 'APRS', 'Firmware'];
+
+  const status = $derived(
+    radio.state === 'connected' ? `Verbunden · AT-${radio.identity?.model} ${radio.identity?.hardware}`
+    : radio.state === 'connecting' ? 'Verbinde …'
+    : radio.state === 'restarting' ? 'Funkgerät startet neu …'
+    : 'Nicht verbunden',
+  );
 </script>
 
-<header>
-  <div class="brand">
-    <strong>Anyway</strong>
-    <span class="hint">AnyTone AT-D890UV programmieren – im Browser, auf jedem System</span>
+<div class="shell">
+  <aside>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <rect x="8" y="9" width="16" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="2.2" />
+        <path d="M19 9V2" stroke="var(--accent-line)" stroke-width="2.6" stroke-linecap="round" />
+        <rect x="12" y="13" width="8" height="5" rx="1" fill="var(--accent-line)" />
+      </svg>
+      <div>
+        <strong>Anyway</strong>
+        <span class="label">AT-D890UV</span>
+      </div>
+    </div>
+
+    <nav>
+      {#each pages as p (p.id)}
+        <button class:active={page === p.id} onclick={() => (page = p.id)}>{p.label}</button>
+      {/each}
+      <span class="label section">Bald</span>
+      {#each soon as s (s)}
+        <span class="soon">{s}</span>
+      {/each}
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header>
+      <span class="status" class:on={radio.state === 'connected'} class:busy={radio.state === 'connecting' || radio.state === 'restarting'}>
+        <i></i>{status}
+      </span>
+      {#if radio.state === 'connected'}
+        <button onclick={disconnect}>Trennen</button>
+      {:else}
+        <button class="primary" onclick={connect} disabled={!serialSupported || radio.state !== 'disconnected'}
+                title={serialSupported ? '' : 'Web Serial gibt es nur in Chrome, Edge und Chromium'}>
+          Mit Kabel verbinden
+        </button>
+      {/if}
+    </header>
+
+    {#if radio.error}<p class="note error">{radio.error}</p>{/if}
+
+    <main>
+      {#if page === 'wizard'}
+        <Wizard />
+      {:else}
+        <Device />
+      {/if}
+    </main>
+
+    <footer>
+      <Sources />
+      <p class="hint">Anyway · PolyForm Noncommercial 1.0.0 · © 2026 Peter Berger, OE2PDR · Entwicklungsversion</p>
+    </footer>
   </div>
-  <nav>
-    <button class:active={tab === 'wizard'} onclick={() => (tab = 'wizard')}>Einrichten</button>
-    <button class:active={tab === 'device'} onclick={() => (tab = 'device')}>Gerät</button>
-  </nav>
-</header>
-
-<main>
-  {#if tab === 'wizard'}
-    <Wizard />
-  {:else}
-    <Device />
-  {/if}
-</main>
-
-<footer>
-  <Sources />
-  <p class="hint">Anyway – PolyForm Noncommercial 1.0.0 · © 2026 Peter Berger, OE2PDR · Frühe Entwicklungsversion</p>
-</footer>
+</div>
 
 <style>
+  .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+
+  aside {
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+    padding: 1.1rem 0.9rem;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .brand { display: flex; gap: 0.6rem; align-items: center; padding: 0 0.4rem 1.4rem; }
+  .brand strong { display: block; font-size: 1.2rem; line-height: 1.1; letter-spacing: 0.02em; }
+  .brand .label { font-size: 0.68rem; letter-spacing: 0.2em; }
+
+  nav { display: flex; flex-direction: column; gap: 0.15rem; }
+  nav button {
+    text-align: left;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    background: none;
+    padding: 0.45em 0.75em;
+  }
+  nav button:hover { background: var(--bg); }
+  nav button.active { border-left-color: var(--accent-line); background: var(--bg); color: var(--accent); font-weight: 600; }
+  nav .section { padding: 1.4rem 0.9rem 0.4rem; }
+  nav .soon { padding: 0.3em 0.9em; color: var(--off); font-size: 0.92em; }
+
+  .main { display: flex; flex-direction: column; min-width: 0; }
   header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
     gap: 1rem;
-    padding: 0.9rem 1.5rem;
-    background: var(--surface);
+    padding: 0.7rem 1.5rem;
     border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 1;
   }
-  .brand { display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; }
-  .brand strong { font-size: 1.25rem; }
-  nav { display: flex; gap: 0.5rem; }
-  nav button.active { background: var(--accent-soft); border-color: var(--accent); }
-  main { max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
-  footer { max-width: 960px; margin: 3rem auto 2rem; padding: 0 1rem; }
+  .status { display: flex; align-items: center; gap: 0.55rem; font-weight: 500; }
+  .status i { width: 9px; height: 9px; border-radius: 50%; background: var(--off); }
+  .status.on i { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .status.busy i { background: var(--accent-line); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+
+  .error { margin: 1rem 1.5rem 0; }
+  main { width: 100%; max-width: 980px; padding: 1.5rem; }
+  footer { max-width: 980px; padding: 2rem 1.5rem 1.5rem; margin-top: auto; }
+
+  @media (max-width: 760px) {
+    .shell { grid-template-columns: 1fr; }
+    aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 0.7rem; }
+    .brand { padding-bottom: 0.6rem; }
+    nav { flex-direction: row; flex-wrap: wrap; }
+    nav .section, nav .soon { display: none; }
+    header { position: static; }
+  }
 </style>

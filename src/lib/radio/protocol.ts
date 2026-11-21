@@ -2,6 +2,8 @@
 // Am AT-D890UV bestätigt: PROGRAM, Kennung (0x02), Lesen (R), END. Siehe docs/protocol.md.
 
 export const BLOCK = 16;
+/** Größte Leselänge pro Befehl, am D890UV getestet (0x80 geht, 0xFF nicht). */
+export const MAX_READ = 0x80;
 
 const enc = new TextEncoder();
 export const CMD_PROGRAM = enc.encode('PROGRAM');

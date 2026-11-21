@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { MemoryImage, createBackup, parseBackup, serializeBackup, BLOCK_SIZE, SCAN_START } from './backup';
+import { decodeCodeplug, utf16 } from './codeplug';
+import type { AnytoneLink } from '../radio/serial';
+
+// Ausschnitt aus einem echten AT-D890UV (FW 1.05), erzeugt mit tools/dump_to_backup.py
+import fixture from './fixtures/sample-backup.json?raw';
+
+
+// Erwartung laut CSV-Export der Original-Software (Channel.CSV, DMRTalkGroups.CSV)
+const expected: [number, string, number, number, string, string, number, number | null, number, 1 | 2, string][] = [
+  // Nr, Name, RX, TX, Typ, Leistung, Bandbreite, CTCSS, CC, TS, Sprechgruppe
+  [1, 'Channel 1', 435.525, 435.525, 'Analog', 'Turbo', 25, null, 1, 1, 'Disconnect'],
+  [2, 'Channel 2', 436.325, 436.325, 'Digital', 'Turbo', 25, null, 1, 1, 'Disconnect'],
+  [3, 'Channel 3', 437.575, 437.575, 'A+D TX A', 'Turbo', 25, null, 1, 1, 'Disconnect'],
+  [4, 'Channel 4', 438.875, 438.875, 'D+A TX D', 'Turbo', 25, null, 1, 1, 'Disconnect'],
+  [8, 'Channel 8', 145.875, 145.875, 'D+A TX D', 'Turbo', 12.5, null, 1, 1, 'Disconnect'],
+  [9, 'Channel 9', 440.0, 440.0, 'Digital', 'High', 12.5, null, 1, 1, 'Disconnect'],
+  [10, 'OE2XZR 2m', 145.6875, 145.0875, 'Analog', 'High', 12.5, 88.5, 1, 1, 'Disconnect'],
+  [11, 'OE2XZR OE-L', 438.4, 430.8, 'Analog', 'High', 12.5, 88.5, 1, 1, 'Disconnect'],
+  [12, 'OE2XZR DMR1', 438.6, 431.0, 'Digital', 'High', 12.5, null, 1, 1, 'Austria'],
+  [13, 'OE2XZR DMR2', 438.6, 431.0, 'Digital', 'High', 12.5, null, 1, 2, 'Salzburg'],
+  [14, 'APRS', 144.8, 144.8, 'Analog', 'High', 25, null, 1, 1, 'Disconnect'],
+  [15, 'Hotspot', 432.6, 430.375, 'Digital', 'Low', 12.5, 88.5, 1, 1, 'Austria'],
+];
+
+describe('AT-D890UV Codeplug', () => {
+  const backup = parseBackup(fixture);
+  const cp = decodeCodeplug(new MemoryImage(backup.regions));
+
+  it('findet alle 15 Kanäle', () => {
+    expect(cp.channels.map((c) => c.number)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
+  });
+
+  it.each(expected)('Kanal %i %s', (n, name, rx, tx, type, power, bw, ctcss, cc, ts, tg) => {
+    const c = cp.channels.find((x) => x.number === n)!;
+    expect(c).toMatchObject({ name, rxMHz: rx, txMHz: tx, type, power, bandwidthKHz: bw, colorCode: cc, timeslot: ts });
+    expect(c.ctcssEncode).toBe(ctcss);
+    expect(c.ctcssDecode).toBe(ctcss);
+    expect(cp.talkgroups[c.talkgroupIndex].name).toBe(tg);
+  });
+
+  it('liest die 13 Sprechgruppen', () => {
+    expect(cp.talkgroups.map((t) => [t.id, t.name])).toEqual([
+      [4000, 'Disconnect'], [9, 'Local'], [232, 'Austria'], [2320, 'OE-Master'], [2321, 'Vienna'], [2323, 'NOE'],
+      [2324, 'Burgenland'], [2325, 'OOE'], [2326, 'Steiermark'], [2327, 'Tirol'], [2328, 'Kaernten'],
+      [2329, 'Vorarlberg'], [2322, 'Salzburg'],
+    ]);
+  });
+
+  it('liest die Radio-ID', () => {
+    expect(cp.radioId).toEqual({ id: 12345678, name: 'My Radio' });
+  });
+
+  it('UTF-16 endet an 0 oder ffff', () => {
+    expect(utf16(new Uint8Array([0x41, 0, 0x42, 0, 0, 0, 0x43, 0]))).toBe('AB');
+    expect(utf16(new Uint8Array([0x41, 0, 0xff, 0xff]))).toBe('A');
+  });
+});
+
+describe('Sicherungsdatei', () => {
+  it('Speichern und Laden ergibt dieselben Daten', () => {
+    const b = parseBackup(fixture);
+    const again = parseBackup(serializeBackup(b));
+    expect(again.regions.map((r) => r.addr)).toEqual(b.regions.map((r) => r.addr));
+    expect(again.regions[0].data).toEqual(b.regions[0].data);
+    expect(again.radio.model).toBe('D890UV');
+  });
+
+  it('lehnt fremde Dateien ab', () => {
+    expect(() => parseBackup('{"format":"etwas anderes"}')).toThrow(/Keine Sicherungsdatei/);
+    expect(() => parseBackup('kein json')).toThrow(/kein gültiges JSON/);
+  });
+});
+
+describe('Sicherung erstellen', () => {
+  it('liest belegte 64-KB-Blöcke vollständig, auch Daten hinter leerem Seitenanfang', async () => {
+    // Gerät simulieren: Daten nur bei SCAN_START + 0x120 (nicht am Seitenanfang) und bei 0x01000000
+    const mem = new Map<number, number>([[SCAN_START + 0x10, 0x11], [SCAN_START + 0x300, 0x22], [0x01000000, 0x33]]);
+    let reads = 0;
+    const link = {
+      readBlock: async (addr: number, len: number) => {
+        reads++;
+        const out = new Uint8Array(len).fill(0xff);
+        for (const [a, v] of mem) if (a >= addr && a < addr + len) out[a - addr] = v;
+        return out;
+      },
+    } as unknown as AnytoneLink;
+    const b = await createBackup(link, { model: 'D890UV', variant: 3, hardware: 'V100', raw: '' });
+    expect(b.regions.map((r) => r.addr)).toEqual([SCAN_START, 0x01000000]);
+    const img = new MemoryImage(b.regions);
+    expect(img.read(SCAN_START + 0x300, 1)?.[0]).toBe(0x22); // lag hinter leerem 256-B-Anfang
+    expect(img.read(SCAN_START + 0x10, 1)?.[0]).toBe(0x11);
+    expect(img.size).toBe(2 * BLOCK_SIZE);
+    expect(reads).toBeLessThan(250_000);
+  });
+});

@@ -8,3 +8,10 @@ const app = mount(App, {
 })
 
 export default app
+
+// Offline-Betrieb (nur im fertigen Build; im Entwicklungsserver würde er alte Stände festhalten)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service Worker nicht registriert:', e));
+  });
+}

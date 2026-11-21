@@ -13,7 +13,9 @@ Grundkonfiguration mit Repeatern in der Nähe, Simplexkanälen, APRS und PMR zum
   Repeater im Umkreis → fertige Konfiguration mit Zonen (als JSON speicherbar).
 - **Repeaterlisten** aus ÖVSV, DARC, USKA und weiteren, aufbereitet mit dem
   [Memory Channels Processor](https://gitlab.com/oe3lrt/memory-channels-processor) von OE3LRT.
-- **Gerät:** Verbinden über Web Serial, Kennung lesen, Speicherbereiche auslesen und sichern.
+- **Gerät:** Verbinden über Web Serial, komplette Sicherung lesen (ca. 2 Minuten) und als Datei speichern,
+  Kanäle und Sprechgruppen anzeigen. Gespeicherte Sicherungen lassen sich auch ohne Funkgerät öffnen.
+- **Offline:** Nach dem ersten Besuch läuft die App samt Repeaterlisten ohne Internet (Service Worker).
 
 ## Entwickeln
 
@@ -30,7 +32,12 @@ npm run check     # Typprüfung
 Das Funkgerät erscheint unter Linux als `/dev/ttyACM0` (USB `0483:5740`). Der Benutzer braucht Zugriff
 über die Gruppe `uucp` (Arch) bzw. `dialout` (Debian/Ubuntu).
 
-Werkzeuge für die Kommandozeile (nur lesend): `tools/anytone.py ident | read | scan`.
+Werkzeuge für die Kommandozeile (alle nur lesend):
+
+- `tools/anytone.py ident | read | scan | backup` – Gerät abfragen, Speicher lesen, komplette Sicherung
+- `tools/d890_decode.py` – Kanäle aus einem Speicherabzug dekodieren und mit dem CSV-Export vergleichen
+- `tools/backup_diff.py` – zwei Sicherungen vergleichen (zum Entschlüsseln weiterer Einstellungen)
+- `tools/dump_to_backup.py` – Speicherabzug in eine Sicherungsdatei umwandeln
 
 ## Aufbau
 

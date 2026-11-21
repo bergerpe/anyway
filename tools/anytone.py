@@ -12,9 +12,10 @@ csum = sum(addr bytes + len + data) & 0xff
 
 Usage:
   anytone.py ident [PORT]
-  anytone.py read ADDR [BLOCKS] [--port P] [--out FILE]   (ADDR in hex, BLOCKS of 16 bytes)
+  anytone.py read ADDR[:BLOCKS] ... [--port P] [--outdir DIR]   (ADDR in hex, BLOCKS of 16 bytes)
+  anytone.py backup OUT.json      komplette Sicherung im Format der App (ca. 2 Minuten)
 """
-import argparse, os, select, sys, termios, time
+import argparse, base64, datetime, json, os, select, sys, termios, time
 
 BLOCK = 16
 
@@ -104,6 +105,31 @@ def parse_ident(r):
             "variant": r[8], "hw": r[9:14].split(b"\x00")[0].decode("ascii", "replace"), "raw": r.hex(" ")}
 
 
+SCAN_START, SCAN_END, PROBE_STEP, BLOCK_SIZE, MAX_READ = 0x00440000, 0x04000000, 0x100, 0x10000, 0x80
+
+
+def backup(radio, info, out):
+    """Wie src/lib/d890/backup.ts: abtasten, dann belegte 64-KB-Blöcke ganz lesen."""
+    t0 = time.time()
+    used = set()
+    for addr in range(SCAN_START, SCAN_END, PROBE_STEP):
+        block = addr - addr % BLOCK_SIZE
+        if block not in used and radio.read(addr) != b"\xff" * BLOCK:
+            used.add(block)
+    print(f"Abgetastet in {time.time() - t0:.0f} s: {len(used)} belegte Blöcke")
+    regions = []
+    for block in sorted(used):
+        data = b"".join(radio.read(block + o, MAX_READ) for o in range(0, BLOCK_SIZE, MAX_READ))
+        regions.append({"addr": f"{block:08X}", "data": base64.b64encode(data).decode("ascii")})
+    doc = {"format": "anyway.d890uv.backup", "version": 1,
+           "createdAt": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+           "radio": {"model": info["model"], "variant": info["variant"], "hardware": info["hw"]},
+           "source": "tools/anytone.py backup", "regions": regions}
+    with open(out, "w", encoding="ascii") as f:
+        json.dump(doc, f, separators=(",", ":"))
+    print(f"Fertig in {time.time() - t0:.0f} s: {len(regions)} Blöcke, {len(regions) * 64} KB -> {out}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -118,6 +144,9 @@ def main():
     p.add_argument("--step", type=lambda s: int(s, 16), default=0x10000)
     p.add_argument("--port", default="/dev/ttyACM0")
     p.add_argument("--log", help="Ergebnis je Adresse als TSV speichern")
+    p = sub.add_parser("backup", help="komplette Sicherung als Anyway-Sicherungsdatei")
+    p.add_argument("out")
+    p.add_argument("--port", default="/dev/ttyACM0")
     a = ap.parse_args()
 
     radio = Radio(a.port)
@@ -125,6 +154,8 @@ def main():
         radio.enter()
         info = parse_ident(radio.ident())
         print(f"Modell {info['model']}  Variante 0x{info['variant']:02x}  HW {info['hw']}  ({info['raw']})")
+        if a.cmd == "backup":
+            backup(radio, info, a.out)
         if a.cmd == "scan":
             t0 = time.time(); n = 0; errors = 0
             log = open(a.log, "w") if a.log else None

@@ -6,6 +6,15 @@ Ermittelt aus einem Speicherabzug (FW 1.05, HW V100, Variante 0x03) mit bekannte
 
 Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 
+## Lesen und Sicherung
+
+- Lesebefehl `R`: bis **0x80 Bytes** pro Befehl (0,9 ms); 0xFF wird nicht beantwortet.
+- Komplette Sicherung (`src/lib/d890/backup.ts`, `tools/anytone.py backup`): 16 Bytes alle 256 Bytes von
+  `0x00440000` bis `0x04000000` abtasten, dann jeden 64-KB-Block mit Daten vollständig lesen (ca. 2 Minuten).
+  Grund: Es gibt Seiten, deren erste 16 Bytes leer (`ff`) sind, obwohl dahinter Daten stehen.
+- Sicherungsdatei: JSON `{"format": "anyway.d890uv.backup", "version": 1, "radio": …, "regions": [{"addr", "data" (Base64)}]}`.
+- Vergleich zweier Sicherungen: `tools/backup_diff.py VORHER.json NACHHER.json`.
+
 ## Allgemein
 
 - **Texte** sind UTF-16LE, nullterminiert (Kanalnamen 16 Zeichen = 32 Bytes). ASCII nur bei einzelnen Feldern

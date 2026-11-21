@@ -2,7 +2,7 @@
 // Bewusst nur lesend: Schreiben kommt erst, wenn die Speicherbelegung bestätigt ist.
 
 import {
-  BLOCK, CMD_END, CMD_IDENT, CMD_PROGRAM, IDENT_REPLY_LEN, PROGRAM_REPLY, ProtocolError,
+  BLOCK, MAX_READ, CMD_END, CMD_IDENT, CMD_PROGRAM, IDENT_REPLY_LEN, PROGRAM_REPLY, ProtocolError,
   decodeIdent, decodeReadReply, encodeRead, equal, hex, readReplyLen, type Identity,
 } from './protocol';
 
@@ -105,18 +105,21 @@ export class AnytoneLink {
     return decodeIdent(await this.xfer(CMD_IDENT, IDENT_REPLY_LEN));
   }
 
-  async readBlock(addr: number): Promise<Uint8Array> {
-    return decodeReadReply(await this.xfer(encodeRead(addr), readReplyLen(BLOCK)), addr);
+  /** Liest `len` Bytes (16 … 128) ab `addr`. */
+  async readBlock(addr: number, len = BLOCK): Promise<Uint8Array> {
+    if (len < 1 || len > MAX_READ) throw new RangeError(`Leselänge ${len} außerhalb 1…${MAX_READ}`);
+    return decodeReadReply(await this.xfer(encodeRead(addr, len), readReplyLen(len)), addr, len);
   }
 
   /** Liest einen Bereich in 16-Byte-Blöcken; `onProgress` bekommt gelesene und gesamte Bytes. */
   async readRange(addr: number, length: number, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Uint8Array> {
     const total = Math.ceil(length / BLOCK) * BLOCK;
     const out = new Uint8Array(total);
-    for (let off = 0; off < total; off += BLOCK) {
+    for (let off = 0; off < total; off += MAX_READ) {
       if (signal?.aborted) throw new DOMException('Abgebrochen', 'AbortError');
-      out.set(await this.readBlock(addr + off), off);
-      if (onProgress && (off / BLOCK) % 64 === 0) onProgress(off + BLOCK, total);
+      const n = Math.min(MAX_READ, total - off);
+      out.set(await this.readBlock(addr + off, n), off);
+      if (onProgress && (off / MAX_READ) % 16 === 0) onProgress(off + n, total);
     }
     onProgress?.(total, total);
     return out;

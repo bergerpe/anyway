@@ -1,0 +1,10 @@
+{
+  "name": "Anyway – AT-D890UV programmieren",
+  "short_name": "Anyway",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#c2410c",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

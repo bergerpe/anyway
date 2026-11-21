@@ -1,0 +1,76 @@
+# AT-D890UV – Speicherbelegung (Stand 2026-11-21)
+
+Ermittelt aus einem Speicherabzug (FW 1.05, HW V100, Variante 0x03) mit bekannter Konfiguration
+(CSV-Export der Original-Software, `d890/csv/`). Werkzeuge: `tools/anytone.py` (lesen),
+`tools/d890_decode.py` (dekodieren und mit dem CSV vergleichen).
+
+Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
+
+## Allgemein
+
+- **Texte** sind UTF-16LE, nullterminiert (Kanalnamen 16 Zeichen = 32 Bytes). ASCII nur bei einzelnen Feldern
+  (z. B. Passwort/Ziffernfolge bei `0x03500940`).
+- **Frequenzen** sind BCD, big-endian, in 10 Hz: `14 56 87 50` = 145,68750 MHz ✓
+- **IDs** (Sprechgruppen, Radio-ID) sind BCD, big-endian: `00 00 23 22` = 2322 ✓
+- **Jede Tabelle liegt doppelt:** Adresse X und X + `0x40000` mit gleichem Inhalt ✓.
+  Vermutlich A/B-Kopie gegen Stromausfall beim Schreiben. Beim Schreiben vermutlich beide aktualisieren – **prüfen**.
+- `0x00000000–0x00413000` und `0x00440000–0x00FC0000`: Firmware-Ressourcen (Schriften, Grafiken), nicht anfassen.
+
+## Tabellen (Startadressen, jeweils + Kopie bei +0x40000)
+
+| Adresse | Inhalt | Bestätigt durch |
+| --- | --- | --- |
+| `0x01000000` | Kanäle, je 128 Bytes | 15/15 Kanäle ✓ |
+| `0x02080000` | Roaming-Kanäle | Text „Roaming CH 1“ |
+| `0x02085040` | Roaming-Zonen | Text „ROAM ZONE 1“ |
+| `0x02100000` | Scanlisten | Text + Mitglieder ✓ |
+| `0x03140000` | Vordefinierte SMS (3 Kopien: 0314/0318/031C) | Texte |
+| `0x033C0000` | UKW-Rundfunkkanäle | „FM CH 1“ |
+| `0x03500900` | Einschalttext „WELCOME“ / „ANYTONE“ | Texte |
+| `0x03600000` | Zonen (Namen; Mitglieder noch suchen) | „Zone 1“ |
+| `0x03680000` | Radio-ID-Liste: ID (BCD) + Name | 12345678 „My Radio“ ✓ |
+| `0x03700100` | Statusmeldungen | „Status Message 1“ |
+| `0x037C1008` | Analoges Adressbuch | „Contact1“ |
+| `0x03880000` | AM-Flugfunkkanäle | „AM CH 001“ |
+| `0x03888000` | AM-Zonen | „AM ZONE 1“ |
+| `0x03A00000` | DMR-Sprechgruppen, je 200 Bytes | 13/13 ✓ |
+
+Offen: Kanal-Belegungsbitmap, Zonenmitglieder, VFO-Kanäle (4001/4002), Optionale Einstellungen,
+APRS, Kontakte (Digital Contact List), NXDN-Tabellen, Kanäle über 2048
+(`0x01040000` ist die Kopie – wo liegen Kanal 2049–4000?). `0x00FC0000` enthält ebenfalls Kanaldaten (Zweck?).
+
+## Kanal (128 Bytes)
+
+| Offset | Größe | Inhalt |
+| --- | --- | --- |
+| `0x00` | 4 | Empfangsfrequenz, BCD ✓ |
+| `0x04` | 4 | Ablage, BCD ✓ (bei Simplex steht trotzdem ein Wert, z. B. 0,1 MHz) |
+| `0x08` | 1 | Bits 0–1 Kanaltyp (0 Analog, 1 Digital, 2 A+D TX A, 3 D+A TX D) ✓ · Bits 2–3 Leistung (0 Low, 1 Mid, 2 High, 3 Turbo) ✓ · Bit 4 Bandbreite 25 kHz ✓ · Bits 6–7 Ablagerichtung (0 keine, 1 +, 2 −) ✓ |
+| `0x09` | 1 | Bits 0–1 Decode-Art, Bits 2–3 Encode-Art (0 aus, 1 CTCSS, 2 DCS?) ✓ für CTCSS |
+| `0x0A` | 1 | CTCSS Encode, Index in der Standard-Tonliste (9 = 88,5 Hz) ✓ |
+| `0x0B` | 1 | CTCSS Decode, Index ✓ |
+| `0x0C` | 2 | DCS Encode? (LE) |
+| `0x0E` | 2 | DCS Decode? (LE) |
+| `0x10` | 2 | Eigener CTCSS-Ton in 0,1 Hz (LE), 1318 = 131,8 Hz ✓ |
+| `0x14` | 4 | Sprechgruppe: Index in der Tabelle `0x03A00000` (LE) ✓ |
+| `0x1B` | 1 | Scanliste? (`ff` = keine) |
+| `0x20` | 1 | Color Code ✓ |
+| `0x21` | 1 | Bit 0 Zeitschlitz (0 = TS1, 1 = TS2) ✓ · Bit 5 APRS RX oder „Ana APRS Mute“? |
+| `0x44` | 32 | Name, UTF-16LE ✓ |
+
+## DMR-Sprechgruppe (200 Bytes)
+
+| Offset | Größe | Inhalt |
+| --- | --- | --- |
+| `0x00` | 1 | Ruftyp? (1 = Gruppenruf) |
+| `0x01` | 1 | Rufton? |
+| `0x02` | 4 | ID, BCD ✓ |
+| `0x06` | … | Name, UTF-16LE ✓ |
+
+## Scanliste
+
+| Offset | Inhalt |
+| --- | --- |
+| `0x00` | Kopf mit u16-Werten (Prioritätskanäle, Zeiten – zu prüfen) |
+| `0x0E` | Name, UTF-16LE ✓ |
+| `0x30` | Mitglieder als u16-Kanalindizes (0 = Kanal 1) ✓ |

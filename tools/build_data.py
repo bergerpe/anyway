@@ -119,7 +119,12 @@ def main():
     with open(os.path.join(a.out, "index.json"), "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False, indent=1)
     if index["failed"]:
+        msg = f"Quelle(n) nicht erreichbar, Daten fehlen: {', '.join(index['failed'])}"
         print(f"Fehlgeschlagen: {', '.join(index['failed'])}", file=sys.stderr)
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::warning title=Datenlauf::{msg}")  # erscheint als Warnung auf der Lauf-Übersicht
+    if not index["countries"]:
+        sys.exit("Keine einzige Repeaterliste geladen – Abbruch.")
 
 
 if __name__ == "__main__":

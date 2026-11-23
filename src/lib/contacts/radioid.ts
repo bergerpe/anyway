@@ -157,14 +157,16 @@ export function countriesByDistance(users: RadioIdUser[], from: LatLon | null, o
 
 /**
  * Die nächstgelegenen Länder, bis die Grenze erreicht ist (Anzahl und/oder Bytes).
- * Beim ersten Land, das nicht mehr passt, wird aufgehört, damit die Auswahl wirklich „die nächsten“ bleibt.
+ * Ein Land, das nicht mehr ganz passt, wird übersprungen (z. B. Deutschland bei 10 000 ab Salzburg);
+ * kleinere, weiter entfernte Länder können noch dazukommen. Bis `maxKm` (Standard 3000 km).
  */
-export function nearestCountries(choices: CountryChoice[], limit: { contacts?: number; bytes?: number }): string[] {
+export function nearestCountries(choices: CountryChoice[], limit: { contacts?: number; bytes?: number; maxKm?: number }): string[] {
   const out: string[] = [];
   let n = 0, b = 0;
+  const maxKm = limit.maxKm ?? 3000;
   for (const c of choices) {
-    if (c.km == null && !c.own) break;
-    if ((limit.contacts != null && n + c.count > limit.contacts) || (limit.bytes != null && b + c.bytes > limit.bytes)) break;
+    if (!c.own && (c.km == null || c.km > maxKm)) break;
+    if ((limit.contacts != null && n + c.count > limit.contacts) || (limit.bytes != null && b + c.bytes > limit.bytes)) continue;
     out.push(c.country);
     n += c.count;
     b += c.bytes;

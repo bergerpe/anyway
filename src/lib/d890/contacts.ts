@@ -81,3 +81,16 @@ export function encodeContacts(contacts: ContactInput[]): EncodedContacts {
 export function contactsSize(contacts: ContactInput[]): number {
   return contacts.reduce((s, c) => s + 8 + 6 + [c.name, c.city, c.callsign, c.state, c.country, c.remarks].reduce((t, x) => t + ((x ?? '').length + 1) * 2, 0), 0);
 }
+
+/**
+ * Kontakte im CSV-Format der Original-Software („DMRDigitalContactList.CSV“), zum Import dort.
+ * Spalten, Anführungszeichen und CRLF wie im Export der Original-Software (Runde 2).
+ */
+export function contactsToCpsCsv(contacts: ContactInput[]): string {
+  const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  const head = ['No.', 'Radio ID', 'Callsign', 'Name', 'City', 'State', 'Country', 'Remarks', 'Call Type', 'Call Alert'];
+  const rows = [...contacts].sort((a, b) => a.id - b.id).map((c, i) =>
+    [i + 1, c.id, c.callsign, c.name ?? '', c.city ?? '', c.state ?? '', c.country ?? '', c.remarks ?? '',
+      c.callType === 1 ? 'Group Call' : 'Private Call', 'None'].map(q).join(','));
+  return [head.map(q).join(','), ...rows].join('\r\n') + '\r\n';
+}

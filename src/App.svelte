@@ -2,17 +2,19 @@
   import Wizard from './lib/ui/Wizard.svelte';
   import Device from './lib/ui/Device.svelte';
   import Sources from './lib/ui/Sources.svelte';
+  import Contacts from './lib/ui/Contacts.svelte';
   import { connect, disconnect, radio, serialSupported } from './lib/radio/connection.svelte';
 
-  type Page = 'wizard' | 'device';
+  type Page = 'wizard' | 'contacts' | 'device';
   let page = $state<Page>('wizard');
 
   const pages: { id: Page; label: string }[] = [
     { id: 'wizard', label: 'Einrichten' },
+    { id: 'contacts', label: 'Kontakte' },
     { id: 'device', label: 'Gerät' },
   ];
   // Kommt später – zeigt die Richtung, ohne die App aufzublähen
-  const soon = ['Kanäle & Zonen', 'Kontakte', 'Einstellungen', 'APRS', 'Firmware'];
+  const soon = ['Kanäle & Zonen', 'Einstellungen', 'APRS', 'Firmware'];
 
   const status = $derived(
     radio.state === 'connected' ? `Verbunden · AT-${radio.identity?.model} ${radio.identity?.hardware}`
@@ -67,6 +69,8 @@
     <main>
       {#if page === 'wizard'}
         <Wizard />
+      {:else if page === 'contacts'}
+        <Contacts />
       {:else}
         <Device />
       {/if}

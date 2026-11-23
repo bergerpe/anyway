@@ -104,7 +104,11 @@ describe('Länder nach Entfernung', () => {
   it('nimmt die nächsten Länder bis zur Grenze', () => {
     const list = countriesByDistance(users, salzburg, 'Austria');
     expect(nearestCountries(list, { contacts: 4 })).toEqual(['Austria', 'Germany', 'Switzerland']);
-    expect(nearestCountries(list, { contacts: 100 })).toEqual(['Austria', 'Germany', 'Switzerland', 'United Kingdom', 'United States']);
+    expect(nearestCountries(list, { contacts: 100 })).toEqual(['Austria', 'Germany', 'Switzerland', 'United Kingdom']); // USA > 3000 km
+    expect(nearestCountries(list, { contacts: 100, maxKm: 20000 })).toContain('United States');
     expect(nearestCountries(list, { bytes: list[0].bytes })).toEqual(['Austria']);
+    // zu großes Land wird übersprungen, kleinere dahinter kommen dazu
+    const big = list.map((c) => (c.country === 'Germany' ? { ...c, count: 50 } : c));
+    expect(nearestCountries(big, { contacts: 10 })).toEqual(['Austria', 'Switzerland', 'United Kingdom']);
   });
 });

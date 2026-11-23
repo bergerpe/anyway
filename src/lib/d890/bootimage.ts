@@ -75,3 +75,40 @@ export async function imageToBootRgba(file: Blob, fit: 'cover' | 'contain' = 'co
   bmp.close();
   return ctx.getImageData(0, 0, W, H).data;
 }
+
+/** Der Bereich, den Anyway schreibt: das ganze Bild ab Tabellenanfang (Regel aus Runde 7). */
+export function bootImageRegions(raw: Uint8Array): { addr: number; data: Uint8Array }[] {
+  if (raw.length !== size) throw new Error(`Startbild braucht genau ${size} Bytes`);
+  return [{ addr: BOOT_IMAGE.addr, data: raw }];
+}
+
+/**
+ * RGBA → 24-Bit-BMP (Windows 3.x, von unten nach oben, BGR) – das Format, das die Original-Software
+ * unter Tool → Boot Image erwartet (wie d890/OE2PDR_Screen.bmp).
+ */
+export function rgbaToBmp(rgba: Uint8ClampedArray | Uint8Array, w = W, h = H): Uint8Array {
+  const row = Math.ceil((w * 3) / 4) * 4;
+  const out = new Uint8Array(54 + row * h);
+  const dv = new DataView(out.buffer);
+  out[0] = 0x42; out[1] = 0x4d; // "BM"
+  dv.setUint32(2, out.length, true);
+  dv.setUint32(10, 54, true);
+  dv.setUint32(14, 40, true);
+  dv.setInt32(18, w, true);
+  dv.setInt32(22, h, true);
+  dv.setUint16(26, 1, true);
+  dv.setUint16(28, 24, true);
+  dv.setUint32(34, row * h, true);
+  dv.setInt32(38, 3780, true);
+  dv.setInt32(42, 3780, true);
+  for (let y = 0; y < h; y++) {
+    const p = 54 + (h - 1 - y) * row;
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      out[p + x * 3] = rgba[o + 2];
+      out[p + x * 3 + 1] = rgba[o + 1];
+      out[p + x * 3 + 2] = rgba[o];
+    }
+  }
+  return out;
+}

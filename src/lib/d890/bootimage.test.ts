@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { BOOT_IMAGE, decodeBootImage, encodeBootImage } from './bootimage';
+import { BOOT_IMAGE, bootImageRegions, decodeBootImage, encodeBootImage, rgbaToBmp } from './bootimage';
+import { checkRegions } from './write';
 
 const W = 160, H = 128;
 
@@ -43,6 +44,23 @@ describe('Startbild', () => {
     expect(encodeBootImage(back)).toEqual(encodeBootImage(px));
   });
 
+  it('schreibt das ganze Bild ab Tabellenanfang', () => {
+    const regions = bootImageRegions(encodeBootImage(gradient()));
+    expect(regions.map((r) => [r.addr, r.data.length])).toEqual([[0x03f80000, 0xa000]]);
+    expect(() => checkRegions(regions)).not.toThrow();
+    expect(() => bootImageRegions(new Uint8Array(16))).toThrow();
+  });
+
+  it('speichert BMP wie die Original-Software es erwartet (24 Bit, von unten, BGR)', () => {
+    const px = gradient();
+    const bmp = rgbaToBmp(px);
+    expect(bmp.length).toBe(61494); // wie OE2PDR_Screen.bmp
+    expect([bmp[0], bmp[1], bmp[28]]).toEqual([0x42, 0x4d, 24]);
+    // Pixel (3, 0) liegt in der letzten Zeile der Datei
+    const s = 54 + (H - 1) * W * 3 + 3 * 3;
+    expect([bmp[s + 2], bmp[s + 1], bmp[s]]).toEqual([px[12], px[13], px[14]]);
+  });
+
   // Gegenprobe mit dem echten Bild aus dem Gerät, nur lokal vorhanden (nicht im Repo, benutzerbezogen).
   const bmpPath = '../d890/OE2PDR_Screen.bmp', backupPath = '../d890/runde-6/nachher.json';
   it.skipIf(!existsSync(bmpPath) || !existsSync(backupPath))('stimmt mit dem Bild im Gerät überein', () => {
@@ -57,5 +75,6 @@ describe('Startbild', () => {
     const region = backup.regions.find((r: { addr: string }) => parseInt(r.addr, 16) === BOOT_IMAGE.addr);
     const raw = Buffer.from(region.data, 'base64').subarray(0, BOOT_IMAGE.size);
     expect(Buffer.from(encodeBootImage(px)).equals(raw)).toBe(true);
+    expect(Buffer.from(rgbaToBmp(px)).subarray(54).equals(bmp.subarray(54))).toBe(true);
   });
 });

@@ -3,14 +3,16 @@
   import Device from './lib/ui/Device.svelte';
   import Sources from './lib/ui/Sources.svelte';
   import Contacts from './lib/ui/Contacts.svelte';
+  import BootImage from './lib/ui/BootImage.svelte';
   import { connect, disconnect, radio, serialSupported } from './lib/radio/connection.svelte';
 
-  type Page = 'wizard' | 'contacts' | 'device';
+  type Page = 'wizard' | 'contacts' | 'bootimage' | 'device';
   let page = $state<Page>('wizard');
 
   const pages: { id: Page; label: string }[] = [
     { id: 'wizard', label: 'Einrichten' },
     { id: 'contacts', label: 'Kontakte' },
+    { id: 'bootimage', label: 'Startbild' },
     { id: 'device', label: 'Gerät' },
   ];
   // Kommt später – zeigt die Richtung, ohne die App aufzublähen
@@ -71,6 +73,8 @@
         <Wizard />
       {:else if page === 'contacts'}
         <Contacts />
+      {:else if page === 'bootimage'}
+        <BootImage />
       {:else}
         <Device />
       {/if}

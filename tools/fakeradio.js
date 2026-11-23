@@ -2,7 +2,7 @@
 // Simuliertes AT-D890UV für Web Serial (nur Test). Übernimmt Geschriebenes erst bei END,
 // und nur Bereiche, die lückenlos ab einer Tabellen-Startadresse geschrieben wurden.
 (() => {
-  const STARTS = [0x07000000, 0x07080000, 0x07900000];
+  const isStart = (a) => a % 0x80000 === 0; // Tabellenanfänge X
   const mem = new Map(); // addr -> Uint8Array(16)
   window.__fake = { mem, log: [], sessions: 0 };
   const hdr = new Uint8Array(16).fill(0xff); hdr.set([2,0,0,0,0x70,0,0x90,7]); mem.set(0x07000000, hdr);
@@ -16,8 +16,8 @@
         const s = String.fromCharCode(...inbuf.slice(0, 7));
         if (s === 'PROGRAM') { inbuf.splice(0, 7); window.__fake.sessions++; reply([0x51,0x58,6]); continue; }
         if (s.startsWith('END') && inbuf.length >= 3) { inbuf.splice(0, 3);
-          for (const st of STARTS) { if (!pending.has(st)) continue; for (let a = st; pending.has(a); a += 16) mem.set(a, pending.get(a)); }
-          pending = new Map(); reply([6]); setTimeout(() => ctrl.close(), 10); continue; }
+          for (const st of pending.keys()) { if (!isStart(st)) continue; for (let a = st; pending.has(a); a += 16) mem.set(a, pending.get(a)); }
+          pending = new Map(); reply([6]); setTimeout(() => { try { ctrl.close(); } catch { /* schon getrennt */ } }, 10); continue; }
         if (inbuf[0] === 2) { inbuf.shift(); reply([0x49,0x44,0x38,0x39,0x30,0x55,0x56,0,3,0x56,0x31,0x30,0x30,0,0,6]); continue; }
         if (inbuf[0] === 0x52 && inbuf.length >= 6) {
           const c = inbuf.splice(0, 6); const a = ((c[1]<<24)|(c[2]<<16)|(c[3]<<8)|c[4])>>>0, n = c[5];

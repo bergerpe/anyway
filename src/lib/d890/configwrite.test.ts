@@ -80,7 +80,7 @@ describe('Konfiguration einsetzen', () => {
     const old = empty(cfg);
     const tg = old.get(0x03a00000)!;
     tg.set(hex('01 00 00 00 02 32 41 00 75 00 74 00'), 0); // 232 „Aut“ schon vorhanden
-    tg.fill(0, 12, 200);
+    tg.fill(0, 12, 208); // wie die Original-Software: letzter Block mit 00 aufgefüllt (8 Bytes in den nächsten Platz)
     const cp = decodeCodeplug(image(applyConfig(old, cfg).tables));
     expect(cp.talkgroups.map((t) => [t.index, t.id])).toEqual([[0, 232], [1, 9]]);
     expect(cp.channels[0].talkgroupIndex).toBe(0);
@@ -105,6 +105,16 @@ describe('Konfiguration einsetzen', () => {
     const old = empty(cfg);
     applyConfig(old, cfg);
     expect([...old.values()].every((d) => d.every((b) => b === 0xff))).toBe(true);
+  });
+
+  it('schreibt die Platz-Markierungen des Funkgeräts nicht mit', () => {
+    const d = new Uint8Array(SLOT).fill(0xff);
+    d.set([0x22, 0x33, 0x44, 0x55], 0x3fbf4);
+    d.set([0x55, 0x55, 0xaa, 0xaa], 0x3fffc);
+    d.fill(0, 0, 16);
+    expect(usedRegions(0x01000000, d).map((r) => r.addr)).toEqual([0x01000000]);
+    d[0x3fbf0] = 0;
+    expect(() => usedRegions(0x01000000, d)).toThrow(/Markierung/);
   });
 
   it('schreibt nur belegte Blöcke, jeden Bereich an einer erlaubten Adresse', () => {

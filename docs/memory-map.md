@@ -64,7 +64,15 @@ betroffene Tabelle vollständig (0x40000 Bytes), ändert sie und schreibt alle b
 Kanalbänke, Zonenmitglieder `0x02000000`, Belegungen `0x03480000`, Zonen-A/B in `0x03500000`, Zonennamen
 `0x03600000`, Sprechgruppen `0x03A00000`. Neue Kanäle: unbekannte Bytes 0 wie bei aus CSV importierten Kanälen
 (Kanal 9–12), Vorgaben CTCSS-Index 9, DCS `0x11`, eigener Ton 251,1 Hz, TX-CC 1. Scanlisten-Belegung wird
-geleert (die Listen verweisen auf Kanalnummern). **Am Gerät noch ungeprüft.**
+geleert (die Listen verweisen auf Kanalnummern).
+
+**Platz-Markierungen (Runde 11):** Jeder Tabellenplatz trägt bei +0x3FBF4 `22 33 44 55` und bei +0x3FFFC
+`55 55 aa aa`. Das Funkgerät setzt sie selbst beim Übernehmen; die Original-Software schreibt sie nie, Anyway auch
+nicht. **Sprechgruppen-Ende:** Die Original-Software füllt den letzten Block mit `00` auf; die Liste endet daher am
+ersten Eintrag mit ID 0 oder `ff`.
+
+**Am Gerät geschrieben (Runde 11, 24.11.2026):** 94 Kanäle in 4 Zonen und Sprechgruppe 91 aus dem Assistenten,
+1 366 Blöcke in 6 Tabellen; nach dem Neustart alle sechs Tabellen byte-gleich mit dem Plan (inkl. Markierungen).
 
 ## Allgemein
 

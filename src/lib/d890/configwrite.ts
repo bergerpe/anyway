@@ -135,11 +135,13 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   const tgIndex = new Map<number, number>();
   if (config.talkgroups.length) {
     let count = 0;
+    // Liste endet am ersten ungültigen Eintrag. Dahinter kann ein Rest stehen: Die Original-Software füllt den letzten
+    // Block mit 00 auf (13 Sprechgruppen → 8 Nullbytes bei +0xA28); der neue Eintrag überschreibt ihn.
     for (; count < TG_PER_SLOT; count++) {
       const r = at(ADDR.talkgroups + count * TALKGROUP_SIZE, TALKGROUP_SIZE);
-      if (r.every((x) => x === 0xff)) break;
       const s = Array.from(r.subarray(2, 6), (b) => b.toString(16).padStart(2, '0')).join('');
-      if (/^\d+$/.test(s) && !tgIndex.has(Number(s))) tgIndex.set(Number(s), count);
+      if (!/^\d{8}$/.test(s) || Number(s) === 0) break; // ff, Nullbytes oder Müll
+      if (!tgIndex.has(Number(s))) tgIndex.set(Number(s), count);
     }
     for (const tg of config.talkgroups) {
       if (tgIndex.has(tg.id)) continue;
@@ -193,8 +195,33 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   return { tables, notes };
 }
 
-/** Belegte (nicht ff) 16-Byte-Blöcke einer Tabelle als zusammenhängende Bereiche – so schreibt die Original-Software. */
-export function usedRegions(addr: number, data: Uint8Array): Region[] {
+/**
+ * Markierungen, die das Funkgerät selbst in jeden Tabellenplatz setzt (Runde 11): `22 33 44 55` bei +0x3FBF4 und
+ * `55 55 aa aa` bei +0x3FFFC. Die Original-Software schreibt sie nie – Anyway auch nicht.
+ */
+export const SLOT_MARKERS: [number, number[]][] = [[0x3fbf4, [0x22, 0x33, 0x44, 0x55]], [0x3fffc, [0x55, 0x55, 0xaa, 0xaa]]];
+
+/** Kopie ohne die Platz-Markierungen; andere Daten in deren Blöcken wären unbekannt → Fehler. */
+function withoutMarkers(data: Uint8Array): Uint8Array {
+  const d = data.slice();
+  for (const [o, mark] of SLOT_MARKERS) {
+    if (o + mark.length > d.length) continue;
+    const block = o - (o % 16);
+    for (let i = block; i < block + 16; i++) {
+      const isMark = i >= o && i < o + mark.length && d[i] === mark[i - o];
+      if (d[i] !== 0xff && !isMark) throw new Error(`Unbekannte Daten neben der Platz-Markierung bei +0x${i.toString(16)}`);
+      d[i] = 0xff;
+    }
+  }
+  return d;
+}
+
+/**
+ * Belegte (nicht ff) 16-Byte-Blöcke einer Tabelle als zusammenhängende Bereiche – so schreibt die Original-Software.
+ * Die Platz-Markierungen des Funkgeräts werden nicht mitgeschrieben.
+ */
+export function usedRegions(addr: number, raw: Uint8Array): Region[] {
+  const data = withoutMarkers(raw);
   const out: Region[] = [];
   let start = -1;
   for (let o = 0; o <= data.length; o += 16) {

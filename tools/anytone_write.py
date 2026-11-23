@@ -43,6 +43,7 @@ class WriteRadio(Radio):
 
 
 CONTACT_HEADER, CONTACT_INDEX, CONTACT_DATA = 0x07000000, 0x07080000, 0x07900000
+INDEX_SECTION = 256000  # Index: 32 000 Einträge je Abschnitt bei 0x07080000, 0x07100000, … (Runde 10)
 SECTION = 200000  # Datensätze in Abschnitten zu 200 000 Bytes bei 0x07900000, 0x07980000, … (Runde 9)
 
 
@@ -79,10 +80,12 @@ def encode_contacts(contacts):
         data += contact_record(c)
     header = len(contacts).to_bytes(4, "little") + data_addr(len(data)).to_bytes(4, "little")
     pad = lambda b: b + b"\0" * (-len(b) % BLOCK)
-    data_padded = data + b"\0" * ((-len(data) % 0x100) + 0x10)
-    if len(index) > SECTION:
-        raise SystemExit("Mehr als 25 000 Kontakte: ungeprüft.")
-    regions = {CONTACT_HEADER: pad(header), CONTACT_INDEX: pad(index)}
+    data_padded = data + b"\0" * ((-len(data) % BLOCK) + 0xA0)  # wie die Original-Software (Runde 10)
+    if len(contacts) > 500000:
+        raise SystemExit("Mehr als 500 000 Kontakte.")
+    regions = {CONTACT_HEADER: pad(header)}
+    for off in range(0, len(index), INDEX_SECTION):  # Index in Abschnitten zu 32 000 Einträgen (Runde 10)
+        regions[CONTACT_INDEX + off // INDEX_SECTION * 0x80000] = pad(index[off:off + INDEX_SECTION])
     for off in range(0, len(data_padded), SECTION):  # Abschnitte zu 200 000 Bytes (Runde 9)
         regions[data_addr(off)] = data_padded[off:off + SECTION]
     return regions, len(data)

@@ -322,7 +322,8 @@ export function decodeContacts(mem: MemoryImage): D890Contact[] {
   const count = u32(head, 0);
   const contacts: D890Contact[] = [];
   for (let i = 0; i < count; i++) {
-    const idx = mem.read(ADDR.contactIndex + i * 8, 8);
+    // Index in Abschnitten zu 32 000 Einträgen (contacts.ts)
+    const idx = mem.read(ADDR.contactIndex + Math.floor(i / 32000) * 0x80000 + (i % 32000) * 8, 8);
     if (!idx) break;
     const rec = readRecord(mem, u32(idx, 4));
     if (rec) contacts.push(rec);

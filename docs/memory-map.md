@@ -37,8 +37,7 @@ Mitschnitt `d890/runde-7-mitschnitt/mitschnitt.pcapng`, zerlegt mit `tools/usbca
   gelöscht. Deshalb wechseln die „Kopien“ bei jedem Schreiben.
 - **Kontakte geschrieben (Anyway):** 2 706 Kontakte aus Österreich (radioid.net), Kopf + Index + Datensätze
   ganz ab Tabellenanfang, 15 291 Blöcke in ~9 s. Nach dem Neustart byte-gleich zurückgelesen. Der Kodierer
-  erzeugt für die Testkontakte aus Runde 2 genau die Bytes aus dem Mitschnitt (Daten mit `00` aufgefüllt bis zur
-  nächsten 0x100-Grenze + 0x10).
+  erzeugt für die Testkontakte aus Runde 2 genau die Bytes aus dem Mitschnitt (Auffüllen siehe „Abschnitte“).
   **Fehler (Runde 8):** Die Original-Software zeigte danach nur 59 Kontakte, ab Nr. 6 verschoben und mit
   Sonderzeichen – 447 Kontakte hatten Texte über 15 Zeichen (z. B. „Klagenfurt am Woerthersee“). Behoben durch
   Kürzen (siehe „Längengrenze“ unten). Zweiter Fehler (Runde 9): Abschnitte zu 200 000 Bytes, siehe unten.
@@ -217,15 +216,18 @@ Sonderzeichen vor dem Namen. Eine Simulation dieser Leseregel trifft ihren CSV-E
 der Rest bis auf einzelne Zeichen). Das Rufzeichen zeigt sie mit höchstens 8 Zeichen an; Anyway kürzt es
 deshalb auf 8, alle anderen Texte auf 15. Ob das Funkgerät selbst über den Index liest, ist offen.
 
-**Abschnitte (Runde 9, `d890/runde-9/`):** Die Datensätze liegen in Abschnitten zu **200 000 Bytes** (0x30D40)
-bei `0x07900000`, `0x07980000`, `0x07A00000`, … (Abstand 0x80000, also immer an Tabellenadressen X).
-Index-Offsets zählen fortlaufend, als gäbe es die Lücken nicht; ein Datensatz darf über eine Abschnittsgrenze
-laufen. Der Kopf enthält die echte Speicheradresse des Endes (Runde 9: `0x0798121A`), das Auffüllen
-(`00` bis zur nächsten 0x100-Grenze + 0x10) wird fortlaufend gerechnet. Anyway hatte zuerst alles zusammenhängend
-ab `0x07900000` geschrieben – die Original-Software las dann nur die ersten 2 448 Kontakte und schrieb beim
-nächsten Hochladen die übrigen 257 als leere Einträge mit ID 0 zurück. Mit dieser Aufteilung zeigt die Original-Software alle 2 706 Kontakte vollständig (bestätigt). Offen: ob auch der Index ab 25 000
-Kontakten (200 000 Bytes) in Abschnitte geteilt wird, und was jenseits von `0x08000000` gilt.
-Größenordnung bei radioid.net: ~320 000 IDs, rund 29 MB; Europa allein ~116 000 IDs, ~10 MB.
+**Abschnitte (Runde 9 und 10, `d890/runde-9/`, `d890/runde-10/`):**
+- Datensätze in Abschnitten zu **200 000 Bytes** (0x30D40) bei `0x07900000`, `0x07980000`, … (Abstand 0x80000),
+  über `0x08000000` hinaus ohne Besonderheit (Europa: bis `0x0918DC80`).
+- Index in Abschnitten zu **256 000 Bytes = 32 000 Einträgen** bei `0x07080000`, `0x07100000`, …; 16 Abschnitte
+  (500 000 Kontakte, laut Anleitung die Höchstzahl) enden genau vor `0x07900000`.
+- Index-Offsets zählen fortlaufend über alle Datenabschnitte; ein Datensatz darf über eine Abschnittsgrenze laufen.
+  Der Kopf enthält die echte Speicheradresse des Endes.
+- Auffüllen am Ende: `00` bis zur nächsten 16-Byte-Grenze + 0xA0 (Runde 2 und 10; in Runde 9 schrieb die
+  Original-Software aus ihrem unvollständigen Stand anders auf).
+- Geprüft: Für 116 236 europäische Kontakte erzeugt Anyway exakt die 674 147 Blöcke, die die Original-Software
+  geschrieben hat (Mitschnitt Runde 10).
+
 
 ## Startbild (`0x03F80000`)
 

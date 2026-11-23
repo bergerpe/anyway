@@ -14,12 +14,22 @@
 // Abstand). Offsets im Index und das Auffüllen zählen fortlaufend über alle Abschnitte; ein Datensatz darf über eine
 // Abschnittsgrenze laufen. Der Kopf enthält die echte Speicheradresse des Endes.
 //
-// Offen (siehe aenderungsliste.md, „Noch zu testen“): Bedeutung des untersten Index-Bits (Gruppenruf?),
-// Höchstzahl, ob auch der Index in Abschnitte geteilt wird (über 25 000 Kontakte).
+// Der Index liegt ebenso in Abschnitten: 32 000 Einträge (256 000 Bytes) bei 0x07080000, 0x07100000, … – 16 Abschnitte
+// reichen für 500 000 Kontakte bis vor 0x07900000. Die Daten laufen über 0x08000000 hinaus weiter (Runde 10).
+//
+// Offen (siehe aenderungsliste.md, „Noch zu testen“): Bedeutung des untersten Index-Bits (Gruppenruf?).
 
 /** Größe eines Datenabschnitts und Abstand der Abschnitte im Speicher. */
 export const CONTACT_SECTION = 200000;
 export const CONTACT_SECTION_STEP = 0x80000;
+export const INDEX_SECTION = 256000;
+export const MAX_CONTACTS = 500000;
+
+/** Speicheradresse von Index-Eintrag i (0-basiert). */
+export function contactIndexAddr(i: number): number {
+  const per = INDEX_SECTION / 8;
+  return ADDR.contactIndex + Math.floor(i / per) * CONTACT_SECTION_STEP + (i % per) * 8;
+}
 
 /** Speicheradresse zum fortlaufenden Offset im Datenbereich. */
 export function contactDataAddr(offset: number): number {

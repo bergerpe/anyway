@@ -193,8 +193,7 @@
       </button>
     </div>
     {#if tooBig}
-      <p class="note">Diese Auswahl ist größer als bisher geprüft (etwa 25 000 Kontakte).
-        Wie viel das Gerät fasst, wird noch getestet. Als CSV für die Original-Software geht sie trotzdem.</p>
+      <p class="note">Das Funkgerät fasst höchstens 500 000 Kontakte. Bitte weniger Länder wählen.</p>
     {/if}
     <WriteStatus kind="contacts" what="die Kontakte" done="Die Kontakte stehen vollständig im Funkgerät." />
   </section>

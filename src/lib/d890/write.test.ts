@@ -136,14 +136,41 @@ describe('Kontakte schreiben', () => {
     expect(back.map((c) => c.callsign)).toEqual(many.map((c) => c.callsign)); // auch der über die Grenze laufende Datensatz
   });
 
-  it('weist mehr als 25 000 Kontakte ab, solange das ungeprüft ist', () => {
-    const huge = Array.from({ length: 25001 }, (_, i) => ({ id: 2000000 + i, callsign: 'X' }));
-    expect(() => contactRegions(huge)).toThrow(/25 000/);
+  it('teilt den Index in Abschnitte zu 32 000 Einträgen und schreibt über 0x08000000 hinaus (Runde 10)', async () => {
+    const big = Array.from({ length: 70000 }, (_, i) => ({ id: 2000000 + i, callsign: `X${i}`, name: 'Ein recht langer Name', city: 'Irgendwo', country: 'Europe' }));
+    const regions = contactRegions(big);
+    const idx = regions.filter((r) => r.addr >= 0x07080000 && r.addr < 0x07900000);
+    expect(idx.map((r) => [r.addr, r.data.length])).toEqual([[0x07080000, 256000], [0x07100000, 256000], [0x07180000, 6000 * 8]]);
+    expect(regions.at(-1)!.addr).toBeGreaterThanOrEqual(0x08000000);
+    expect(() => checkRegions(regions)).not.toThrow();
+    const back = decodeContacts(new MemoryImage(regions));
+    expect(back.length).toBe(70000);
+    expect([back[0].callsign, back[32000].callsign, back[69999].callsign]).toEqual(['X0', 'X32000', 'X69999']);
+    expect(() => contactRegions(Array.from({ length: 500001 }, (_, i) => ({ id: 1000000 + i, callsign: 'X' })))).toThrow(/500 000/);
+  });
+
+  // Europa-Liste, wie die Original-Software sie geschrieben hat (Mitschnitt Runde 10, nur lokal vorhanden).
+  const r10 = '../d890/runde-10/writes.json', r10csv = '../d890/runde-10/DMRDigitalContactList-Europa.CSV';
+  it.skipIf(!existsSync(r10) || !existsSync(r10csv))('schreibt 116 236 Kontakte byte-gleich wie die Original-Software', () => {
+    const text = new TextDecoder('windows-1252').decode(readFileSync(r10csv));
+    const cells = (line: string) => [...line.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1].replace(/""/g, '"'));
+    const list = text.split('\r\n').slice(1).filter(Boolean).map(cells)
+      .map(([, id, callsign, name, city, state, country]) => ({ id: Number(id), callsign, name, city, state, country }));
+    expect(list.length).toBe(116236);
+    const cps: Record<string, string> = JSON.parse(readFileSync(r10, 'utf8'));
+    let blocks = 0;
+    for (const r of contactRegions(list)) {
+      for (let o = 0; o < r.data.length; o += 16, blocks++) {
+        const want = cps['0x' + (r.addr + o).toString(16)];
+        if (want !== Buffer.from(r.data.subarray(o, o + 16)).toString('hex')) throw new Error(`Abweichung bei 0x${(r.addr + o).toString(16)}`);
+      }
+    }
+    expect(blocks).toBe(Object.keys(cps).length);
   });
 
   // Stand, den die Original-Software in Runde 9 geschrieben hat (nur lokal vorhanden, nicht im Repo).
   const cps = '../d890/runde-9/nachher.json';
-  it.skipIf(!existsSync(cps))('liest den Stand der Original-Software und rechnet Ende und Auffüllen wie sie', () => {
+  it.skipIf(!existsSync(cps))('liest den Stand der Original-Software (Runde 9) und rechnet das Ende wie sie', () => {
     const mem = new MemoryImage(parseBackup(readFileSync(cps, 'utf8')).regions);
     const read = decodeContacts(mem);
     expect(read.length).toBe(2706);
@@ -153,7 +180,9 @@ describe('Kontakte schreiben', () => {
     const len = read.reduce((s, c) => s + contactRecord(c).length, 0);
     const head = mem.read(ADDR.contactHeader, 8)!;
     expect(new DataView(head.buffer, head.byteOffset).getUint32(4, true)).toBe(contactDataAddr(len)); // 0x0798121A
-    const padded = len + (-len & 0xff) + 0x10; // fortlaufend gerechnet
+    // Hier füllte die Original-Software bis zur nächsten 0x100-Grenze + 0x10 auf, in Runde 10 bis 16er-Grenze + 0xA0 –
+    // die Regel ist offen; Anyway folgt Runde 10 (byte-gleich geprüft). Die Nullen liegen hinter dem Ende im Kopf.
+    const padded = len + (-len & 0xff) + 0x10;
     expect(mem.read(contactDataAddr(padded) - 1, 2)).toEqual(new Uint8Array([0, 0xff]));
   });
 });

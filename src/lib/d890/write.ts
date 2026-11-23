@@ -7,7 +7,7 @@
 import { BLOCK, MAX_READ } from '../radio/protocol';
 import type { Region } from './backup';
 import { ADDR } from './codeplug';
-import { CONTACT_SECTION, contactDataAddr, encodeContacts, type ContactInput } from './contacts';
+import { CONTACT_SECTION, INDEX_SECTION, MAX_CONTACTS, contactDataAddr, contactIndexAddr, encodeContacts, type ContactInput } from './contacts';
 
 /** Was die Schreibfunktion vom Gerät braucht (AnytoneLink oder ein Testdouble). */
 export interface BlockDevice {
@@ -88,24 +88,23 @@ const pad16 = (b: Uint8Array) => {
 };
 
 /**
- * Die drei Kontaktbereiche so, wie die Original-Software sie schreibt: Kopf und Index auf 16 Bytes aufgefüllt,
- * Datensätze mit 00 bis zur nächsten 0x100-Grenze plus 0x10 (Runde 7: 0x70 → 0x110).
+ * Die Kontaktbereiche so, wie die Original-Software sie schreibt (byte-gleich geprüft mit 116 236 Kontakten,
+ * Runde 10): Kopf auf 16 Bytes aufgefüllt; Index in Abschnitten zu 32 000 Einträgen; Datensätze in Abschnitten zu
+ * 200 000 Bytes, am Ende mit 00 bis zur nächsten 16-Byte-Grenze plus 0xA0 (Runde 2: 0x70 → 0x110).
  */
 export function contactRegions(contacts: ContactInput[]): Region[] {
   const enc = encodeContacts(contacts);
-  const dataLen = enc.data.length + (-enc.data.length & 0xff) + 0x10;
+  const dataLen = enc.data.length + (-enc.data.length & 0xf) + 0xa0;
   const data = new Uint8Array(dataLen);
   data.set(enc.data);
-  // Ob der Index über einen Abschnitt hinaus wachsen darf, ist ungeprüft (Runde 9).
-  if (enc.index.length > CONTACT_SECTION) throw new RangeError('Zu viele Kontakte für den Index (höchstens 25 000)');
-  const out: Region[] = [
-    { addr: ADDR.contactHeader, data: pad16(enc.header) },
-    { addr: ADDR.contactIndex, data: pad16(enc.index) },
-  ];
+  if (contacts.length > MAX_CONTACTS) throw new RangeError('Zu viele Kontakte (höchstens 500 000)');
+  const out: Region[] = [{ addr: ADDR.contactHeader, data: pad16(enc.header) }];
+  for (let off = 0; off < enc.index.length; off += INDEX_SECTION) {
+    out.push({ addr: contactIndexAddr(off / 8), data: pad16(enc.index.slice(off, off + INDEX_SECTION)) });
+  }
   // Datensätze in Abschnitte zu 200 000 Bytes (16-Byte-ausgerichtet), jeder an seiner Tabellenadresse.
   for (let off = 0; off < data.length; off += CONTACT_SECTION) {
     const addr = contactDataAddr(off);
-    if (addr >= 0x08000000) throw new RangeError('Zu viele Kontakte: Abschnitte jenseits von 0x08000000 sind ungeprüft');
     out.push({ addr, data: data.slice(off, off + CONTACT_SECTION) });
   }
   return out;

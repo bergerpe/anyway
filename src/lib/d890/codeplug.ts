@@ -324,22 +324,30 @@ export function decodeContacts(mem: MemoryImage): D890Contact[] {
   for (let i = 0; i < count; i++) {
     const idx = mem.read(ADDR.contactIndex + i * 8, 8);
     if (!idx) break;
-    const rec = readRecord(mem, ADDR.contactData + u32(idx, 4));
+    const rec = readRecord(mem, u32(idx, 4));
     if (rec) contacts.push(rec);
   }
   return contacts;
 }
 
-function readRecord(mem: MemoryImage, addr: number): D890Contact | null {
-  const head = mem.read(addr, 6);
-  if (!head || !isBcd(head.subarray(2, 6))) return null;
+/** Datensätze liegen in Abschnitten zu 200 000 Bytes (siehe contacts.ts); `off` zählt fortlaufend. */
+const contactAddr = (off: number) => ADDR.contactData + Math.floor(off / 200000) * 0x80000 + (off % 200000);
+
+function readRecord(mem: MemoryImage, off: number): D890Contact | null {
+  const head = new Uint8Array(6);
+  for (let i = 0; i < 6; i++) {
+    const b = mem.read(contactAddr(off + i), 1);
+    if (!b) return null;
+    head[i] = b[0];
+  }
+  if (!isBcd(head.subarray(2, 6))) return null;
   // sechs nullterminierte UTF-16-Texte: Name, Stadt, Rufzeichen, Bundesland, Land, Bemerkung
   const texts: string[] = [];
-  let p = addr + 6;
+  let p = off + 6;
   while (texts.length < 6) {
     let t = '';
     for (;;) {
-      const c = mem.read(p, 2);
+      const c = mem.read(contactAddr(p), 2);
       p += 2;
       if (!c) return null;
       const v = u16(c, 0);

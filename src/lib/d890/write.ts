@@ -7,7 +7,7 @@
 import { BLOCK, MAX_READ } from '../radio/protocol';
 import type { Region } from './backup';
 import { ADDR } from './codeplug';
-import { encodeContacts, type ContactInput } from './contacts';
+import { CONTACT_SECTION, contactDataAddr, encodeContacts, type ContactInput } from './contacts';
 
 /** Was die Schreibfunktion vom Gerät braucht (AnytoneLink oder ein Testdouble). */
 export interface BlockDevice {
@@ -96,10 +96,17 @@ export function contactRegions(contacts: ContactInput[]): Region[] {
   const dataLen = enc.data.length + (-enc.data.length & 0xff) + 0x10;
   const data = new Uint8Array(dataLen);
   data.set(enc.data);
-  if (enc.index.length > ADDR.contactData - ADDR.contactIndex) throw new RangeError('Zu viele Kontakte für den Index');
-  return [
+  // Ob der Index über einen Abschnitt hinaus wachsen darf, ist ungeprüft (Runde 9).
+  if (enc.index.length > CONTACT_SECTION) throw new RangeError('Zu viele Kontakte für den Index (höchstens 25 000)');
+  const out: Region[] = [
     { addr: ADDR.contactHeader, data: pad16(enc.header) },
     { addr: ADDR.contactIndex, data: pad16(enc.index) },
-    { addr: ADDR.contactData, data },
   ];
+  // Datensätze in Abschnitte zu 200 000 Bytes (16-Byte-ausgerichtet), jeder an seiner Tabellenadresse.
+  for (let off = 0; off < data.length; off += CONTACT_SECTION) {
+    const addr = contactDataAddr(off);
+    if (addr >= 0x08000000) throw new RangeError('Zu viele Kontakte: Abschnitte jenseits von 0x08000000 sind ungeprüft');
+    out.push({ addr, data: data.slice(off, off + CONTACT_SECTION) });
+  }
+  return out;
 }

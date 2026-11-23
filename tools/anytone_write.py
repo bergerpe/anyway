@@ -43,6 +43,11 @@ class WriteRadio(Radio):
 
 
 CONTACT_HEADER, CONTACT_INDEX, CONTACT_DATA = 0x07000000, 0x07080000, 0x07900000
+SECTION = 200000  # Datensätze in Abschnitten zu 200 000 Bytes bei 0x07900000, 0x07980000, … (Runde 9)
+
+
+def data_addr(off):
+    return CONTACT_DATA + off // SECTION * 0x80000 + off % SECTION
 
 
 def bcd(n):
@@ -72,10 +77,15 @@ def encode_contacts(contacts):
     for c in contacts:
         index += (int.from_bytes(bcd(c["id"]), "big") * 2).to_bytes(4, "little") + len(data).to_bytes(4, "little")
         data += contact_record(c)
-    header = len(contacts).to_bytes(4, "little") + (CONTACT_DATA + len(data)).to_bytes(4, "little")
+    header = len(contacts).to_bytes(4, "little") + data_addr(len(data)).to_bytes(4, "little")
     pad = lambda b: b + b"\0" * (-len(b) % BLOCK)
     data_padded = data + b"\0" * ((-len(data) % 0x100) + 0x10)
-    return {CONTACT_HEADER: pad(header), CONTACT_INDEX: pad(index), CONTACT_DATA: data_padded}, len(data)
+    if len(index) > SECTION:
+        raise SystemExit("Mehr als 25 000 Kontakte: ungeprüft.")
+    regions = {CONTACT_HEADER: pad(header), CONTACT_INDEX: pad(index)}
+    for off in range(0, len(data_padded), SECTION):  # Abschnitte zu 200 000 Bytes (Runde 9)
+        regions[data_addr(off)] = data_padded[off:off + SECTION]
+    return regions, len(data)
 
 
 def read_radioid(path, land):

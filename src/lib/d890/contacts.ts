@@ -10,8 +10,21 @@
 // die Datensätze hintereinander und je Text höchstens 16 Einheiten; ein längerer Text verschiebt alle folgenden
 // Felder und Datensätze. Das Rufzeichen zeigt sie nur mit 8 Zeichen an.
 //
+// Abschnitte (Runde 9): Die Datensätze liegen in Abschnitten zu 200 000 Bytes bei 0x07900000, 0x07980000, … (0x80000
+// Abstand). Offsets im Index und das Auffüllen zählen fortlaufend über alle Abschnitte; ein Datensatz darf über eine
+// Abschnittsgrenze laufen. Der Kopf enthält die echte Speicheradresse des Endes.
+//
 // Offen (siehe aenderungsliste.md, „Noch zu testen“): Bedeutung des untersten Index-Bits (Gruppenruf?),
-// Höchstzahl und Platz für große Listen.
+// Höchstzahl, ob auch der Index in Abschnitte geteilt wird (über 25 000 Kontakte).
+
+/** Größe eines Datenabschnitts und Abstand der Abschnitte im Speicher. */
+export const CONTACT_SECTION = 200000;
+export const CONTACT_SECTION_STEP = 0x80000;
+
+/** Speicheradresse zum fortlaufenden Offset im Datenbereich. */
+export function contactDataAddr(offset: number): number {
+  return ADDR.contactData + Math.floor(offset / CONTACT_SECTION) * CONTACT_SECTION_STEP + (offset % CONTACT_SECTION);
+}
 
 import { ADDR } from './codeplug';
 
@@ -94,7 +107,7 @@ export function encodeContacts(contacts: ContactInput[]): EncodedContacts {
 
   const header = new Uint8Array(8);
   putU32(header, 0, records.length);
-  putU32(header, 4, ADDR.contactData + data.length);
+  putU32(header, 4, contactDataAddr(data.length));
   return { header, index, data };
 }
 

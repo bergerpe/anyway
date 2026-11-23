@@ -1,7 +1,10 @@
+/// <reference types="node" />
 import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
 import { checksum, encodeWrite } from '../radio/protocol';
 import { MemoryImage, parseBackup } from './backup';
 import { ADDR, decodeContacts } from './codeplug';
+import { CONTACT_SECTION, contactDataAddr, contactRecord } from './contacts';
 import { checkRegions, contactRegions, isReserveSlot, readRegions, verifyRegions, writeRegions, type BlockDevice } from './write';
 import round2 from './fixtures/round2-backup.json?raw';
 
@@ -110,8 +113,47 @@ describe('Kontakte schreiben', () => {
     expect(decodeContacts(back).map((c) => c.callsign)).toEqual(['OE2TST', 'OE2TSU']);
   });
 
-  it('weist zu große Listen ab, solange die Kapazität ungeprüft ist', () => {
-    const many = Array.from({ length: 3000 }, (_, i) => ({ id: 2320000 + i, callsign: `OE${i}`, name: 'Ein recht langer Name', city: 'Salzburg', country: 'Austria' }));
-    expect(() => checkRegions(contactRegions(many))).toThrow(/Reserveplatz/);
+  // 3000 Kontakte zu je ~76 Bytes: mehr als ein Abschnitt (200 000 Bytes).
+  const many = Array.from({ length: 3000 }, (_, i) => ({ id: 2320000 + i, callsign: `OE${i}`, name: 'Ein Name', city: 'Salzburg', country: 'Austria' }));
+
+  it('teilt große Listen in Abschnitte zu 200 000 Bytes (Runde 9)', async () => {
+    const regions = contactRegions(many);
+    const total = regions.slice(2).reduce((s, r) => s + r.data.length, 0);
+    expect(regions.map((r) => r.addr)).toEqual([ADDR.contactHeader, ADDR.contactIndex, 0x07900000, 0x07980000]);
+    expect(regions[2].data.length).toBe(CONTACT_SECTION);
+    expect(() => checkRegions(regions)).not.toThrow();
+    // Kopf: echte Endadresse im zweiten Abschnitt
+    const dataLen = new DataView(regions[0].data.buffer).getUint32(4, true);
+    expect(dataLen).toBeGreaterThan(0x07980000);
+    expect(contactDataAddr(CONTACT_SECTION + 5)).toBe(0x07980005);
+    expect(total % 16).toBe(0);
+
+    const dev = new FakeRadio(regions.map((r) => r.addr));
+    await writeRegions(dev, regions);
+    dev.end();
+    const back = decodeContacts(new MemoryImage(await readRegions(dev, regions)));
+    expect(back.length).toBe(many.length);
+    expect(back.map((c) => c.callsign)).toEqual(many.map((c) => c.callsign)); // auch der über die Grenze laufende Datensatz
+  });
+
+  it('weist mehr als 25 000 Kontakte ab, solange das ungeprüft ist', () => {
+    const huge = Array.from({ length: 25001 }, (_, i) => ({ id: 2000000 + i, callsign: 'X' }));
+    expect(() => contactRegions(huge)).toThrow(/25 000/);
+  });
+
+  // Stand, den die Original-Software in Runde 9 geschrieben hat (nur lokal vorhanden, nicht im Repo).
+  const cps = '../d890/runde-9/nachher.json';
+  it.skipIf(!existsSync(cps))('liest den Stand der Original-Software und rechnet Ende und Auffüllen wie sie', () => {
+    const mem = new MemoryImage(parseBackup(readFileSync(cps, 'utf8')).regions);
+    const read = decodeContacts(mem);
+    expect(read.length).toBe(2706);
+    // Die Original-Software hatte nur 200 000 Bytes gelesen; den Rest schrieb sie als leere Einträge mit ID 0 zurück.
+    expect(read.filter((c) => c.id === 0).length).toBe(257);
+    expect(read.find((c) => c.id === 2320006)?.city).toBe('Klagenfurt am W');
+    const len = read.reduce((s, c) => s + contactRecord(c).length, 0);
+    const head = mem.read(ADDR.contactHeader, 8)!;
+    expect(new DataView(head.buffer, head.byteOffset).getUint32(4, true)).toBe(contactDataAddr(len)); // 0x0798121A
+    const padded = len + (-len & 0xff) + 0x10; // fortlaufend gerechnet
+    expect(mem.read(contactDataAddr(padded) - 1, 2)).toEqual(new Uint8Array([0, 0xff]));
   });
 });

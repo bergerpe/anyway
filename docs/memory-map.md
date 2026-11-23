@@ -41,7 +41,7 @@ Mitschnitt `d890/runde-7-mitschnitt/mitschnitt.pcapng`, zerlegt mit `tools/usbca
   nächsten 0x100-Grenze + 0x10).
   **Fehler (Runde 8):** Die Original-Software zeigte danach nur 59 Kontakte, ab Nr. 6 verschoben und mit
   Sonderzeichen – 447 Kontakte hatten Texte über 15 Zeichen (z. B. „Klagenfurt am Woerthersee“). Behoben durch
-  Kürzen (siehe „Längengrenze“ unten); neu schreiben steht aus.
+  Kürzen (siehe „Längengrenze“ unten). Zweiter Fehler (Runde 9): Abschnitte zu 200 000 Bytes, siehe unten.
 - **Regel für Anyway:** Tabellen immer vollständig ab ihrem Anfang schreiben, so wie die Original-Software – nie
   einzelne Blöcke. Ein unvollständiges Schreiben verwirft das Funkgerät, ohne den aktiven Stand zu beschädigen.
 - Nachgelesen: Alle geschriebenen Bereiche stimmen mit dem Mitschnitt überein, auch `0x18000000` ff. Der Adressraum
@@ -206,6 +206,15 @@ und der Datensatz endet 2 Bytes zu früh – der nächste beginnt dann mit falsc
 Sonderzeichen vor dem Namen. Eine Simulation dieser Leseregel trifft ihren CSV-Export (45 von 59 Zeilen exakt,
 der Rest bis auf einzelne Zeichen). Das Rufzeichen zeigt sie mit höchstens 8 Zeichen an; Anyway kürzt es
 deshalb auf 8, alle anderen Texte auf 15. Ob das Funkgerät selbst über den Index liest, ist offen.
+
+**Abschnitte (Runde 9, `d890/runde-9/`):** Die Datensätze liegen in Abschnitten zu **200 000 Bytes** (0x30D40)
+bei `0x07900000`, `0x07980000`, `0x07A00000`, … (Abstand 0x80000, also immer an Tabellenadressen X).
+Index-Offsets zählen fortlaufend, als gäbe es die Lücken nicht; ein Datensatz darf über eine Abschnittsgrenze
+laufen. Der Kopf enthält die echte Speicheradresse des Endes (Runde 9: `0x0798121A`), das Auffüllen
+(`00` bis zur nächsten 0x100-Grenze + 0x10) wird fortlaufend gerechnet. Anyway hatte zuerst alles zusammenhängend
+ab `0x07900000` geschrieben – die Original-Software las dann nur die ersten 2 448 Kontakte und schrieb beim
+nächsten Hochladen die übrigen 257 als leere Einträge mit ID 0 zurück. Offen: ob auch der Index ab 25 000
+Kontakten (200 000 Bytes) in Abschnitte geteilt wird, und was jenseits von `0x08000000` gilt.
 Größenordnung bei radioid.net: ~320 000 IDs, rund 29 MB; Europa allein ~116 000 IDs, ~10 MB.
 
 ## Startbild (`0x03F80000`)

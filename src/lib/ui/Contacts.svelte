@@ -231,7 +231,7 @@
       </button>
     </div>
     {#if tooBig}
-      <p class="note">Diese Auswahl ist zu groß für den bisher geprüften Speicherbereich der Kontaktdaten (256 KB, etwa 2 800 Kontakte).
+      <p class="note">Diese Auswahl ist größer als bisher geprüft (etwa 25 000 Kontakte).
         Wie viel das Gerät fasst, wird noch getestet. Als CSV für die Original-Software geht sie trotzdem.</p>
     {/if}
     {#if writeJob.phase === 'undo' || writeJob.phase === 'write' || writeJob.phase === 'verify'}

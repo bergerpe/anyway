@@ -1,0 +1,214 @@
+// Konfiguration aus dem Assistenten (model/config.ts) in die Tabellen des AT-D890UV einsetzen.
+//
+// Schreibregel (docs/memory-map.md, „Schreiben“): Beim Schreiben wird der Reserveplatz einer Tabelle gelöscht und
+// nur das Geschriebene übernommen. Deshalb liest Anyway jede betroffene Tabelle vollständig, ändert sie und schreibt
+// alle belegten (nicht ff) Blöcke zurück – genau so, wie die Original-Software ihre Tabellen schreibt (Runde 7).
+//
+// Ersetzt werden: alle Kanäle (Bitmap), alle Zonen; Scanlisten werden abgeschaltet (sie verweisen auf Kanalnummern).
+// Sprechgruppen werden ergänzt, vorhandene bleiben.
+// Alles andere (Einstellungen, Scanlisten, APRS, Kontakte …) bleibt unverändert.
+
+import type { Channel, RadioConfig, Squelch } from '../model/config';
+import type { Region } from './backup';
+import { ADDR, CHANNEL_BANK, CHANNEL_SIZE, CTCSS, TALKGROUP_SIZE, channelAddr } from './codeplug';
+
+export const SLOT = 0x40000; // Größe eines Tabellenplatzes (Tabelle X, Kopie X ± 0x40000)
+export const MAX_ZONES = 250;
+export const ZONE_MEMBERS = 0x200 / 2 - 1; // u16-Liste mit ffff-Ende
+const TG_PER_SLOT = Math.floor(SLOT / TALKGROUP_SIZE);
+
+const tableOf = (addr: number) => addr - (addr % 0x80000);
+
+// ---------- Kodierung einzelner Einträge ----------
+
+const bcd = (value: number, digits = 8) => {
+  const s = String(Math.round(value)).padStart(digits, '0');
+  if (s.length > digits) throw new RangeError(`${value} passt nicht in ${digits} BCD-Stellen`);
+  return Uint8Array.from({ length: digits / 2 }, (_, i) => parseInt(s.slice(i * 2, i * 2 + 2), 16));
+};
+
+function putUtf16(r: Uint8Array, o: number, text: string, bytes: number) {
+  const t = text.slice(0, bytes / 2);
+  for (let i = 0; i < bytes / 2; i++) {
+    const v = i < t.length ? t.charCodeAt(i) : 0;
+    r[o + i * 2] = v & 0xff;
+    r[o + i * 2 + 1] = v >> 8;
+  }
+}
+
+/** Ton → [Art (0 aus, 1 CTCSS, 2 DCS), CTCSS-Index, DCS-Wert]. DCS-Codes sind Oktalziffern (754 = D754). */
+function toneFields(t: Squelch | undefined): [number, number, number] {
+  if (!t) return [0, 9, 0x11];
+  if (t.kind === 'ctcss') {
+    const i = CTCSS.findIndex((hz) => Math.abs(hz - t.hz) < 0.05);
+    if (i < 0) throw new RangeError(`CTCSS ${t.hz} Hz gibt es am D890UV nicht`);
+    return [1, i, 0x11];
+  }
+  return [2, 9, parseInt(String(t.code), 8) + (t.inverted ? 0x200 : 0)];
+}
+
+const POWER = { low: 0, mid: 1, high: 2, turbo: 3 } as const;
+
+/**
+ * Ein Kanal (128 Bytes). Unbekannte Bytes bleiben 0 wie bei Kanälen, die die Original-Software aus einer CSV
+ * importiert hat; Vorgaben (88,5 Hz, D021N, 251,1 Hz, TX-CC 1) wie dort.
+ */
+export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
+  if (ch.mode !== 'fm' && ch.mode !== 'dmr') throw new RangeError(`${ch.name}: Betriebsart ${ch.mode} wird noch nicht geschrieben`);
+  const r = new Uint8Array(CHANNEL_SIZE);
+  const rx = Math.round(ch.rxMHz * 1e5); // 10 Hz
+  const tx = ch.txMHz == null ? rx : Math.round(ch.txMHz * 1e5);
+  r.set(bcd(rx), 0);
+  r.set(bcd(Math.abs(tx - rx)), 4);
+  const dir = tx > rx ? 1 : tx < rx ? 2 : 0;
+  const digital = ch.mode === 'dmr';
+  r[0x08] = (digital ? 1 : 0) | (POWER[ch.power] << 2) | (!digital && ch.bandwidthKHz === 25 ? 0x10 : 0) | (dir << 6);
+
+  const [encKind, encIdx, encDcs] = digital ? toneFields(null) : toneFields(ch.txTone);
+  const [decKind, decIdx, decDcs] = digital ? toneFields(null) : toneFields(ch.rxTone);
+  r[0x09] = decKind | (encKind << 2) | (ch.txMHz == null ? 0x20 : 0); // Bit 5: PTT gesperrt (nur Empfang)
+  r[0x0a] = encIdx;
+  r[0x0b] = decIdx;
+  r[0x0c] = encDcs & 0xff; r[0x0d] = encDcs >> 8;
+  r[0x0e] = decDcs & 0xff; r[0x0f] = decDcs >> 8;
+  r[0x10] = 2511 & 0xff; r[0x11] = 2511 >> 8; // eigener CTCSS-Ton 251,1 Hz (Vorgabe)
+
+  new DataView(r.buffer).setUint32(0x14, digital ? talkgroupIndex : 0, true);
+  r[0x1b] = 0xff; // keine Scanliste
+  r[0x1c] = 0xff; // keine RX-Gruppenliste
+  r[0x20] = digital ? (ch.dmr?.colorCode ?? 1) : 1;
+  r[0x21] = digital && ch.dmr?.timeslot === 2 ? 1 : 0;
+  r[0x34] = digital && tx === rx ? 0x02 : 0; // DMR direkt statt über Repeater
+  r[0x43] = r[0x20];
+  putUtf16(r, 0x44, ch.name, 0x20);
+  return r;
+}
+
+export function encodeTalkGroup(id: number, name: string, group = true): Uint8Array {
+  const r = new Uint8Array(TALKGROUP_SIZE);
+  r[0] = group ? 1 : 0;
+  r.set(bcd(id), 2);
+  putUtf16(r, 6, name, 0x20);
+  return r;
+}
+
+// ---------- Tabellen ----------
+
+/** Tabellen, die gelesen und geschrieben werden müssen. */
+export function tablesFor(config: RadioConfig): number[] {
+  const n = writableChannels(config).length;
+  const banks = Array.from({ length: Math.ceil(n / CHANNEL_BANK) }, (_, b) => tableOf(channelAddr(b * CHANNEL_BANK + 1)));
+  const t = [...banks, tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
+  if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroups));
+  return [...new Set(t)].sort((a, b) => a - b);
+}
+
+const writableChannels = (config: RadioConfig) => config.channels.filter((c) => c.mode === 'fm' || c.mode === 'dmr');
+
+export interface ConfigPlan {
+  /** Neue Tabelleninhalte (je SLOT Bytes, ab Tabellenadresse). */
+  tables: Map<number, Uint8Array>;
+  notes: string[];
+}
+
+/**
+ * Konfiguration in die gelesenen Tabellen einsetzen. `old` enthält je Tabelle (aus `tablesFor`) den vollständigen
+ * Platz von SLOT Bytes. Gibt neue Kopien zurück; `old` bleibt unverändert (für die Rückgängig-Datei).
+ */
+export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): ConfigPlan {
+  const tables = new Map([...old].map(([a, d]) => [a, d.slice()]));
+  const notes: string[] = [];
+  const at = (addr: number, len: number) => {
+    const t = tables.get(tableOf(addr));
+    if (!t || t.length < SLOT) throw new Error(`Tabelle 0x${tableOf(addr).toString(16)} wurde nicht vollständig gelesen`);
+    const o = addr - tableOf(addr);
+    if (o + len > SLOT) throw new RangeError(`0x${addr.toString(16)} liegt außerhalb der Tabelle`);
+    return t.subarray(o, o + len);
+  };
+
+  const channels = writableChannels(config);
+  const skipped = config.channels.length - channels.length;
+  if (skipped) notes.push(`${skipped} Kanäle (AM/NXDN) werden noch nicht geschrieben.`);
+  if (channels.length > 4000) throw new RangeError('Mehr als 4000 Kanäle');
+
+  // Sprechgruppen: vorhandene behalten, fehlende hinten anfügen (Einträge liegen lückenlos, dahinter ff)
+  const tgIndex = new Map<number, number>();
+  if (config.talkgroups.length) {
+    let count = 0;
+    for (; count < TG_PER_SLOT; count++) {
+      const r = at(ADDR.talkgroups + count * TALKGROUP_SIZE, TALKGROUP_SIZE);
+      if (r.every((x) => x === 0xff)) break;
+      const s = Array.from(r.subarray(2, 6), (b) => b.toString(16).padStart(2, '0')).join('');
+      if (/^\d+$/.test(s) && !tgIndex.has(Number(s))) tgIndex.set(Number(s), count);
+    }
+    for (const tg of config.talkgroups) {
+      if (tgIndex.has(tg.id)) continue;
+      if (count >= TG_PER_SLOT) throw new RangeError('Sprechgruppen-Tabelle voll');
+      at(ADDR.talkgroups + count * TALKGROUP_SIZE, TALKGROUP_SIZE).set(encodeTalkGroup(tg.id, tg.name, tg.kind === 'group'));
+      tgIndex.set(tg.id, count++);
+    }
+  }
+
+  // Kanäle 1…n; Bitmap nur für 1–4000 neu, VFO A/B (4001/4002) bleiben
+  const number = new Map<string, number>();
+  channels.forEach((c, i) => {
+    const tg = c.dmr ? tgIndex.get(c.dmr.talkgroup) : undefined;
+    if (c.mode === 'dmr' && tg == null) throw new Error(`${c.name}: Sprechgruppe ${c.dmr?.talkgroup} fehlt in der Liste`);
+    at(channelAddr(i + 1), CHANNEL_SIZE).set(encodeChannel(c, tg ?? 0));
+    number.set(c.id, i + 1);
+  });
+  const bitmap = at(ADDR.channelBitmap, 500);
+  for (let n = 1; n <= 4000; n++) {
+    const bit = 1 << ((n - 1) & 7);
+    if (n <= channels.length) bitmap[(n - 1) >> 3] |= bit;
+    else bitmap[(n - 1) >> 3] &= ~bit;
+  }
+
+  // Zonen ersetzen
+  const zones = config.zones.slice(0, MAX_ZONES);
+  if (config.zones.length > MAX_ZONES) notes.push(`Nur die ersten ${MAX_ZONES} Zonen werden geschrieben.`);
+  const zoneBits = at(ADDR.zoneBitmap, 32);
+  zoneBits.fill(0);
+  zones.forEach((z, i) => {
+    const members = z.channelIds.map((id) => number.get(id)).filter((n): n is number => n != null).slice(0, ZONE_MEMBERS);
+    const m = at(ADDR.zoneMembers + i * 0x200, 0x200);
+    m.fill(0xff);
+    members.forEach((n, k) => { m[k * 2] = (n - 1) & 0xff; m[k * 2 + 1] = (n - 1) >> 8; });
+    const name = at(ADDR.zoneNames + i * 0x40, 0x40);
+    name.fill(0xff);
+    putUtf16(name, 0, z.name, 0x20);
+    at(ADDR.zoneChannelA + i * 2, 2).set([0, 0]);
+    at(ADDR.zoneChannelB + i * 2, 2).set([members.length > 1 ? 1 : 0, 0]);
+    if (members.length) zoneBits[i >> 3] |= 1 << (i & 7);
+  });
+  // Plätze früherer Zonen leeren, damit nichts Altes stehen bleibt
+  for (let i = zones.length; i < MAX_ZONES; i++) {
+    at(ADDR.zoneMembers + i * 0x200, 0x200).fill(0xff);
+    at(ADDR.zoneNames + i * 0x40, 0x40).fill(0xff);
+  }
+  // Scanlisten verweisen auf Kanalnummern, die jetzt andere Kanäle sind → als unbenutzt markieren
+  const scanBits = at(ADDR.scanListBitmap, 32);
+  if (scanBits.some((b) => b !== 0)) notes.push('Bisherige Scanlisten wurden entfernt, weil sich die Kanalnummern ändern.');
+  scanBits.fill(0);
+  return { tables, notes };
+}
+
+/** Belegte (nicht ff) 16-Byte-Blöcke einer Tabelle als zusammenhängende Bereiche – so schreibt die Original-Software. */
+export function usedRegions(addr: number, data: Uint8Array): Region[] {
+  const out: Region[] = [];
+  let start = -1;
+  for (let o = 0; o <= data.length; o += 16) {
+    const used = o < data.length && data.subarray(o, o + 16).some((b) => b !== 0xff);
+    if (used && start < 0) start = o;
+    if (!used && start >= 0) {
+      out.push({ addr: addr + start, data: data.slice(start, o) });
+      start = -1;
+    }
+  }
+  return out;
+}
+
+/** Alle zu schreibenden Bereiche, Tabellen in aufsteigender Reihenfolge. */
+export function planRegions(tables: Map<number, Uint8Array>): Region[] {
+  return [...tables].sort(([a], [b]) => a - b).flatMap(([a, d]) => usedRegions(a, d));
+}

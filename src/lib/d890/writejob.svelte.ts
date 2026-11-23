@@ -5,7 +5,7 @@ import { radio, disconnect } from '../radio/connection.svelte';
 import { serializeBackup, type Region } from './backup';
 import { checkRegions, readRegions, verifyRegions, writeRegions } from './write';
 
-export type WriteKind = 'contacts' | 'bootimage';
+export type WriteKind = 'contacts' | 'bootimage' | 'config';
 
 export const writeJob = $state<{
   kind: WriteKind | null;
@@ -46,6 +46,41 @@ export async function startWrite(kind: WriteKind, regions: Region[], undoPrefix:
     await writeRegions(link, regions, (d, t) => (writeJob.progress = d / t));
     writeJob.phase = 'restart';
     await disconnect(); // END: erst jetzt übernimmt das Gerät die Daten
+  } catch (e) {
+    writeJob.phase = 'idle';
+    writeJob.error = (e as Error).message;
+  }
+}
+
+/**
+ * Tabellen ganz lesen, ändern, belegte Blöcke schreiben (configwrite.ts). `plan` bekommt die gelesenen Tabellen
+ * und liefert die zu schreibenden Bereiche; die Rückgängig-Datei enthält die belegten Blöcke des alten Stands.
+ */
+export async function startTableWrite(
+  kind: WriteKind, tables: number[], slot: number,
+  plan: (old: Map<number, Uint8Array>) => Region[], undoOf: (old: Map<number, Uint8Array>) => Region[], undoPrefix: string,
+): Promise<void> {
+  const link = radio.link;
+  if (!link || !radio.identity || writeBusy()) return;
+  Object.assign(writeJob, { kind, regions: null, error: null, progress: 0 });
+  try {
+    writeJob.phase = 'undo';
+    const read = await readRegions(link, tables.map((addr) => ({ addr, data: new Uint8Array(slot) })), (d, t) => (writeJob.progress = d / t));
+    const old = new Map(read.map((r) => [r.addr, r.data]));
+    const regions = plan(old);
+    checkRegions(regions);
+    writeJob.regions = regions;
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    saveFile(`${undoPrefix}-${stamp}.json`, serializeBackup({
+      createdAt: new Date().toISOString(),
+      radio: { model: radio.identity.model, variant: radio.identity.variant, hardware: radio.identity.hardware },
+      regions: undoOf(old),
+    }));
+    writeJob.phase = 'write';
+    writeJob.progress = 0;
+    await writeRegions(link, regions, (d, t) => (writeJob.progress = d / t));
+    writeJob.phase = 'restart';
+    await disconnect();
   } catch (e) {
     writeJob.phase = 'idle';
     writeJob.error = (e as Error).message;

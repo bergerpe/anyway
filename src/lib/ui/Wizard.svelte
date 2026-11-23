@@ -3,6 +3,10 @@
   import { REGIONS, guessRegion, regionById } from '../model/regions';
   import { latLonToLocator, locatorToLatLon } from '../geo';
   import { data, ensureData } from '../data/store.svelte';
+  import { radio } from '../radio/connection.svelte';
+  import { SLOT, applyConfig, planRegions, tablesFor, usedRegions } from '../d890/configwrite';
+  import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
+  import WriteStatus from './WriteStatus.svelte';
 
   const STORAGE_KEY = 'anyway.wizard.v1';
   const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
@@ -51,6 +55,21 @@
     if (step === 3) return a.modes.fm || a.modes.dmr || a.modes.nxdn;
     return true;
   });
+
+  let writeNotes = $state<string[]>([]);
+  async function writeToRadio() {
+    if (!config) return;
+    const cfg = $state.snapshot(config);
+    const n = cfg.channels.length;
+    if (!confirm(`${n} Kanäle in ${cfg.zones.length} Zonen ins Funkgerät schreiben?\n\n` +
+      'Alle bisherigen Kanäle und Zonen im Gerät werden ersetzt, bisherige Scanlisten abgeschaltet. ' +
+      'Sprechgruppen werden ergänzt; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
+      'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
+    await startTableWrite('config', tablesFor(cfg), SLOT,
+      (old) => { const plan = applyConfig(old, cfg); writeNotes = plan.notes; return planRegions(plan.tables); },
+      (old) => [...old].flatMap(([a, d]) => usedRegions(a, d)),
+      'd890uv-kanaele-vorher');
+  }
 
   function download() {
     if (!config) return;
@@ -201,8 +220,13 @@
     {/each}
     <div class="row" style="margin-top: 1rem">
       <button onclick={download}>Konfiguration speichern (.json)</button>
-      <button class="primary" disabled title="Kommt, sobald die Speicherbelegung des D890UV entschlüsselt ist">Ins Funkgerät schreiben</button>
+      <button class="primary" disabled={radio.state !== 'connected' || writeBusy()}
+              title={radio.state !== 'connected' ? 'Zuerst oben mit dem Funkgerät verbinden' : ''} onclick={writeToRadio}>
+        Ins Funkgerät schreiben
+      </button>
     </div>
+    {#each writeNotes as n (n)}<p class="note">{n}</p>{/each}
+    <WriteStatus kind="config" what="Kanäle und Zonen" done="Kanäle und Zonen stehen vollständig im Funkgerät." />
   {/if}
 </section>
 

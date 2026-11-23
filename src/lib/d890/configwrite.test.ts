@@ -1,0 +1,145 @@
+/// <reference types="node" />
+import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import type { Channel, RadioConfig } from '../model/config';
+import { MemoryImage, parseBackup } from './backup';
+import { ADDR, channelAddr, decodeChannel, decodeCodeplug } from './codeplug';
+import { SLOT, applyConfig, encodeChannel, planRegions, tablesFor, usedRegions } from './configwrite';
+import { checkRegions } from './write';
+
+const hex = (s: string) => new Uint8Array(s.trim().split(/\s+/).map((x) => parseInt(x, 16)));
+
+const fm: Channel = {
+  id: 'a', name: 'OE2XZR 2m', mode: 'fm', rxMHz: 145.6875, txMHz: 145.0875, bandwidthKHz: 25, power: 'mid',
+  txTone: { kind: 'ctcss', hz: 88.5 }, rxTone: null, scan: true,
+};
+const dmr: Channel = {
+  id: 'b', name: 'OE2XZR DMR1', mode: 'dmr', rxMHz: 438.6, txMHz: 431.0, bandwidthKHz: 12.5, power: 'high',
+  dmr: { colorCode: 1, timeslot: 1, talkgroup: 232 }, scan: true,
+};
+const pmr: Channel = { id: 'c', name: 'PMR 1', mode: 'fm', rxMHz: 446.00625, txMHz: null, bandwidthKHz: 12.5, power: 'low', scan: true };
+
+const config = (channels: Channel[], zones = [{ id: 'z1', name: 'Repeater', channelIds: channels.map((c) => c.id) }]): RadioConfig => ({
+  version: 1, createdAt: '2026-11-24T00:00:00Z', owner: { callsign: 'OE2XXX' }, region: 'AUT', channels, zones,
+  talkgroups: [{ id: 9, name: 'Lokal', kind: 'group' }, { id: 232, name: 'Österreich', kind: 'group' }],
+  gps: false, bluetooth: false, notes: [],
+});
+
+const empty = (cfg: RadioConfig) => new Map(tablesFor(cfg).map((a) => [a, new Uint8Array(SLOT).fill(0xff)]));
+const image = (tables: Map<number, Uint8Array>) => new MemoryImage([...tables].map(([addr, data]) => ({ addr, data })));
+
+describe('Kanal kodieren', () => {
+  it('trifft die Bytes, die die Original-Software für einen importierten FM-Repeater schreibt (Kanal 10)', () => {
+    const r = encodeChannel(fm);
+    // Kanal 10 aus Runde 9, aber ohne CTCSS-Decode (der Assistent setzt nur den Sendeton) und Leistung Mid
+    expect([...r.subarray(0, 0x12)]).toEqual([...hex('14 56 87 50 00 06 00 00 94 04 09 09 11 00 11 00 cf 09')]);
+    expect([r[0x1b], r[0x1c], r[0x20], r[0x43]]).toEqual([0xff, 0xff, 1, 1]);
+    const back = decodeChannel(r, 1)!;
+    expect([back.rxMHz, back.txMHz, back.type, back.power, back.bandwidthKHz, back.toneEncode, back.toneDecode, back.name])
+      .toEqual([145.6875, 145.0875, 'Analog', 'Mid', 25, '88.5', null, 'OE2XZR 2m']);
+  });
+
+  it('kodiert DMR mit Sprechgruppe, Color Code und Zeitschlitz', () => {
+    const back = decodeChannel(encodeChannel({ ...dmr, dmr: { colorCode: 3, timeslot: 2, talkgroup: 232 } }, 5), 1)!;
+    expect([back.type, back.rxMHz, back.txMHz, back.colorCode, back.txColorCode, back.timeslot, back.talkgroupIndex, back.dmrMode, back.bandwidthKHz])
+      .toEqual(['Digital', 438.6, 431.0, 3, 3, 2, 5, 'Repeater', 12.5]);
+    expect(decodeChannel(encodeChannel({ ...dmr, txMHz: 433.45, rxMHz: 433.45 }), 1)!.dmrMode).toBe('Simplex');
+  });
+
+  it('sperrt das Senden bei reinen Empfangskanälen', () => {
+    const back = decodeChannel(encodeChannel(pmr), 1)!;
+    expect([back.pttProhibit, back.txMHz, back.bandwidthKHz]).toEqual([true, 446.00625, 12.5]);
+  });
+
+  it('kodiert DCS als Oktalziffern', () => {
+    const r = encodeChannel({ ...fm, txTone: { kind: 'dcs', code: 754, inverted: true } });
+    expect(decodeChannel(r, 1)!.toneEncode).toBe('D754I');
+    expect(() => encodeChannel({ ...fm, txTone: { kind: 'ctcss', hz: 99.9 } })).toThrow(/CTCSS/);
+  });
+});
+
+describe('Konfiguration einsetzen', () => {
+  it('liest nur die nötigen Tabellen', () => {
+    expect(tablesFor(config([fm])).map((a) => a.toString(16))).toEqual(['1000000', '2000000', '3480000', '3500000', '3600000', '3a00000']);
+    const many = Array.from({ length: 200 }, (_, i) => ({ ...fm, id: `c${i}` }));
+    expect(tablesFor(config(many))).toContain(0x01080000); // Kanal 129 liegt in der zweiten Bank
+  });
+
+  it('schreibt Kanäle, Zonen und Sprechgruppen so, dass der Leser sie wiederfindet', () => {
+    const cfg = config([fm, dmr, pmr]);
+    const plan = applyConfig(empty(cfg), cfg);
+    const cp = decodeCodeplug(image(plan.tables));
+    expect(cp.channels.map((c) => [c.number, c.name])).toEqual([[1, 'OE2XZR 2m'], [2, 'OE2XZR DMR1'], [3, 'PMR 1']]);
+    expect(cp.talkgroups.map((t) => [t.id, t.name])).toEqual([[9, 'Lokal'], [232, 'Österreich']]);
+    expect(cp.channels[1].talkgroupIndex).toBe(1);
+    expect(cp.zones.map((z) => [z.name, z.members, z.channelA, z.channelB])).toEqual([['Repeater', [1, 2, 3], 1, 2]]);
+  });
+
+  it('behält vorhandene Sprechgruppen und hängt fehlende an', () => {
+    const cfg = config([dmr]);
+    const old = empty(cfg);
+    const tg = old.get(0x03a00000)!;
+    tg.set(hex('01 00 00 00 02 32 41 00 75 00 74 00'), 0); // 232 „Aut“ schon vorhanden
+    tg.fill(0, 12, 200);
+    const cp = decodeCodeplug(image(applyConfig(old, cfg).tables));
+    expect(cp.talkgroups.map((t) => [t.index, t.id])).toEqual([[0, 232], [1, 9]]);
+    expect(cp.channels[0].talkgroupIndex).toBe(0);
+  });
+
+  it('löscht überzählige alte Kanäle und Zonen aus der Belegung, VFO bleibt', () => {
+    const cfg = config([fm]);
+    const old = empty(cfg);
+    const bm = old.get(0x03480000)!;
+    bm.set([0xff, 0x7f], 0x2a00); // 15 Kanäle
+    bm[0x2a00 + 500] = 0x03; // 4001/4002 (VFO) liegen hinter Kanal 4000
+    bm[0x2c00] = 0x07; // 3 Zonen
+    bm[0x2c40] = 0x03; // 2 Scanlisten
+    const plan = applyConfig(old, cfg);
+    const t = plan.tables.get(0x03480000)!;
+    expect([t[0x2a00], t[0x2a01], t[0x2a00 + 500], t[0x2c00], t[0x2c40]]).toEqual([0x01, 0x00, 0x03, 0x01, 0x00]);
+    expect(plan.notes.join(' ')).toMatch(/Scanlisten/);
+  });
+
+  it('ändert die alten Tabellen nicht (Rückgängig-Datei)', () => {
+    const cfg = config([fm]);
+    const old = empty(cfg);
+    applyConfig(old, cfg);
+    expect([...old.values()].every((d) => d.every((b) => b === 0xff))).toBe(true);
+  });
+
+  it('schreibt nur belegte Blöcke, jeden Bereich an einer erlaubten Adresse', () => {
+    const d = new Uint8Array(SLOT).fill(0xff);
+    d.fill(0, 0x10, 0x30);
+    d.fill(1, 0x100, 0x110);
+    expect(usedRegions(0x02000000, d).map((r) => [r.addr.toString(16), r.data.length])).toEqual([['2000010', 0x20], ['2000100', 0x10]]);
+    const cfg = config([fm, dmr]);
+    const regions = planRegions(applyConfig(empty(cfg), cfg).tables);
+    expect(() => checkRegions(regions)).not.toThrow();
+    expect(regions[0].addr).toBe(channelAddr(1));
+  });
+});
+
+// Gegenprobe mit dem echten Gerätestand (nur lokal vorhanden)
+const backupPath = '../d890/runde-9/nachher.json';
+describe.skipIf(!existsSync(backupPath))('mit dem Stand aus dem Funkgerät', () => {
+  it('lässt alles außer Kanälen, Zonen und Scanlisten-Belegung unverändert', () => {
+    const mem = new MemoryImage(parseBackup(readFileSync(backupPath, 'utf8')).regions);
+    const cfg = config([fm, dmr]);
+    const old = new Map(tablesFor(cfg).map((a) => {
+      const d = new Uint8Array(SLOT).fill(0xff);
+      for (let o = 0; o < SLOT; o += 0x1000) { const r = mem.read(a + o, 0x1000); if (r) d.set(r, o); }
+      return [a, d];
+    }));
+    const before = decodeCodeplug(mem);
+    const after = decodeCodeplug(image(applyConfig(old, cfg).tables));
+    expect(after.channels.map((c) => c.name)).toEqual(['OE2XZR 2m', 'OE2XZR DMR1']);
+    expect(after.talkgroups.slice(0, before.talkgroups.length)).toEqual(before.talkgroups);
+    expect(after.talkgroups.map((t) => t.id)).toContain(9);
+    expect(after.zones.map((z) => z.name)).toEqual(['Repeater']);
+    // Einstellungs-Tabelle: nur die Zonen-A/B-Positionen dürfen sich ändern
+    const s0 = old.get(0x03500000)!, s1 = applyConfig(old, cfg).tables.get(0x03500000)!;
+    const changed = [...s0.keys()].filter((i) => s0[i] !== s1[i]);
+    expect(changed.every((i) => (i >= 0x400 && i < 0x400 + 500) || (i >= 0x600 && i < 0x600 + 500))).toBe(true);
+    void ADDR;
+  });
+});

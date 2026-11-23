@@ -57,6 +57,16 @@ Mitschnitt `d890/runde-7-mitschnitt/mitschnitt.pcapng`, zerlegt mit `tools/usbca
   (`0x03980000` 0x4F0 Bytes, `0x04F80020`, `0x18080000`, Belegungs-Bitmaps, Einstellungen), dann die belegten
   Einträge laut Bitmaps.
 
+## Kanäle und Zonen schreiben (`src/lib/d890/configwrite.ts`)
+
+Die Original-Software schreibt von jeder Tabelle genau die belegten 16-Byte-Blöcke (nicht `ff`), auch mit Lücken
+und nicht unbedingt ab X (Kanalbank 31 beginnt bei `0x01F80F80`, Mitschnitt Runde 7). Anyway liest deshalb jede
+betroffene Tabelle vollständig (0x40000 Bytes), ändert sie und schreibt alle belegten Blöcke zurück:
+Kanalbänke, Zonenmitglieder `0x02000000`, Belegungen `0x03480000`, Zonen-A/B in `0x03500000`, Zonennamen
+`0x03600000`, Sprechgruppen `0x03A00000`. Neue Kanäle: unbekannte Bytes 0 wie bei aus CSV importierten Kanälen
+(Kanal 9–12), Vorgaben CTCSS-Index 9, DCS `0x11`, eigener Ton 251,1 Hz, TX-CC 1. Scanlisten-Belegung wird
+geleert (die Listen verweisen auf Kanalnummern). **Am Gerät noch ungeprüft.**
+
 ## Allgemein
 
 - **Texte** sind UTF-16LE, nullterminiert (Kanalnamen 16 Zeichen = 32 Bytes). ASCII nur bei einzelnen Feldern

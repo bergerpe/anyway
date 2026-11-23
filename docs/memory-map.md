@@ -15,6 +15,27 @@ Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 - Sicherungsdatei: JSON `{"format": "anyway.d890uv.backup", "version": 1, "radio": …, "regions": [{"addr", "data" (Base64)}]}`.
 - Vergleich zweier Sicherungen: `tools/backup_diff.py --nur-tabellen VORHER.json NACHHER.json` (ohne Kopien).
 
+## Schreiben (USB-Mitschnitt der Original-Software, Runde 7)
+
+Mitschnitt `d890/runde-7-mitschnitt/mitschnitt.pcapng`, zerlegt mit `tools/usbcap.py`.
+
+- Ablauf: `PROGRAM` → `QX\x06`, `02` → Kennung, dann Befehle, am Ende `END` (Funkgerät startet neu).
+- Schreibbefehl: `W` + Adresse (u32 BE) + Länge `0x10` + 16 Datenbytes + Prüfsumme + `06` (24 Bytes).
+  Prüfsumme = Summe von Adresse, Länge und Daten, unterstes Byte (wie bei der Leseantwort).
+  Das Funkgerät bestätigt jeden Befehl mit einem einzelnen `06`. Die Original-Software schreibt nur 16 Bytes je Befehl.
+- Vor dem Schreiben liest die Original-Software einmal `0x04F80020` (16 Bytes: `ff`×8, `00`×8) – Zweck offen.
+- Geschrieben werden **nur die Tabellen bei X**, nie die Kopien bei X ± 0x40000. Die Kopien pflegt das Funkgerät selbst.
+- Geschrieben wird alles Belegte, auch Unverändertes (Runde 7: 7585 Befehle, 121 KB in 3,5 s).
+  Die Daten waren byte-gleich mit der Sicherung nach Runde 6.
+- Zusätzlich geschrieben, außerhalb unserer Sicherung: `0x18000000`–`0x18000FA0` (4000 Bytes, 1 Byte je Kanal?),
+  `0x18080000` (0x80), `0x04C80000`–`0x04C83F40` (3 × 0x1F40) – alle `ff`. `0x03900000` wird mit 0x9C40 Bytes
+  (40 000) geschrieben, aber nur 0x40 gelesen.
+- Kontakte: Datensätze werden bis `0x07900110` geschrieben (aufgefüllt mit `00`) – daher die Nullbytes nach dem
+  letzten Datensatz. Das Startbild wurde nicht geschrieben (unverändert?).
+- Lesen der Original-Software: nur belegte Bereiche, 16 Bytes je Befehl, 71 KB in 2,6 s. Zuerst feste Bereiche
+  (`0x03980000` 0x4F0 Bytes, `0x04F80020`, `0x18080000`, Belegungs-Bitmaps, Einstellungen), dann die belegten
+  Einträge laut Bitmaps.
+
 ## Allgemein
 
 - **Texte** sind UTF-16LE, nullterminiert (Kanalnamen 16 Zeichen = 32 Bytes). ASCII nur bei einzelnen Feldern

@@ -35,6 +35,10 @@ Mitschnitt `d890/runde-7-mitschnitt/mitschnitt.pcapng`, zerlegt mit `tools/usbca
 - **Doppelte Speicherplätze:** Jede Tabelle X hat zwei Plätze, X − 0x40000 und X + 0x40000. Lesen bei X zeigt den
   aktiven. Geschrieben wird in den Reserveplatz (erst gelöscht), beim Übernehmen wird er aktiv und der bisherige
   gelöscht. Deshalb wechseln die „Kopien“ bei jedem Schreiben.
+- **Kontakte geschrieben (Anyway):** 2 706 Kontakte aus Österreich (radioid.net), Kopf + Index + Datensätze
+  ganz ab Tabellenanfang, 15 291 Blöcke in ~9 s. Nach dem Neustart byte-gleich zurückgelesen. Der Kodierer
+  erzeugt für die Testkontakte aus Runde 2 genau die Bytes aus dem Mitschnitt (Daten mit `00` aufgefüllt bis zur
+  nächsten 0x100-Grenze + 0x10).
 - **Regel für Anyway:** Tabellen immer vollständig ab ihrem Anfang schreiben, so wie die Original-Software – nie
   einzelne Blöcke. Ein unvollständiges Schreiben verwirft das Funkgerät, ohne den aktiven Stand zu beschädigen.
 - Nachgelesen: Alle geschriebenen Bereiche stimmen mit dem Mitschnitt überein, auch `0x18000000` ff. Der Adressraum

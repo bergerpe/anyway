@@ -6,8 +6,12 @@
 //   0x07900000  Datensätze dicht hintereinander: Rufart, Rufton, 4 Bytes BCD-ID,
 //               dann 6 nullterminierte UTF-16-Texte: Name, Stadt, Rufzeichen, Bundesland, Land, Bemerkung
 //
+// Längengrenze (Runde 8): Jeder Text hat höchstens 15 UTF-16-Zeichen + Nullterminator. Die Original-Software liest
+// die Datensätze hintereinander und je Text höchstens 16 Einheiten; ein längerer Text verschiebt alle folgenden
+// Felder und Datensätze. Das Rufzeichen zeigt sie nur mit 8 Zeichen an.
+//
 // Offen (siehe aenderungsliste.md, „Noch zu testen“): Bedeutung des untersten Index-Bits (Gruppenruf?),
-// Höchstzahl und Platz für große Listen, Längengrenzen der Texte.
+// Höchstzahl und Platz für große Listen.
 
 import { ADDR } from './codeplug';
 
@@ -29,6 +33,23 @@ export interface EncodedContacts {
   data: Uint8Array; // an ADDR.contactData
 }
 
+export const MAX_TEXT = 15;
+export const MAX_CALLSIGN = 8;
+
+/** Auf höchstens `max` UTF-16-Einheiten kürzen, ohne ein Ersatzzeichenpaar zu teilen. */
+export function clip(t: string | undefined, max = MAX_TEXT): string {
+  let s = (t ?? '').trim();
+  if (s.length <= max) return s;
+  s = s.slice(0, max);
+  if (/[\ud800-\udbff]$/.test(s)) s = s.slice(0, -1);
+  return s.trimEnd();
+}
+
+/** Die sechs Texte eines Kontakts in Speicherreihenfolge, gekürzt wie das Funkgerät sie verlangt. */
+export function contactTexts(c: ContactInput): string[] {
+  return [clip(c.name), clip(c.city), clip(c.callsign, MAX_CALLSIGN), clip(c.state), clip(c.country), clip(c.remarks)];
+}
+
 const toBcd = (n: number) => {
   const s = String(n).padStart(8, '0');
   return Uint8Array.from({ length: 4 }, (_, i) => parseInt(s.slice(i * 2, i * 2 + 2), 16));
@@ -36,7 +57,7 @@ const toBcd = (n: number) => {
 const putU32 = (b: Uint8Array, o: number, v: number) => new DataView(b.buffer, b.byteOffset).setUint32(o, v >>> 0, true);
 
 export function contactRecord(c: ContactInput): Uint8Array {
-  const texts = [c.name, c.city, c.callsign, c.state, c.country, c.remarks].map((t) => t ?? '');
+  const texts = contactTexts(c);
   const len = 6 + texts.reduce((s, t) => s + (t.length + 1) * 2, 0);
   const r = new Uint8Array(len);
   r[0] = c.callType ?? 0;
@@ -79,7 +100,7 @@ export function encodeContacts(contacts: ContactInput[]): EncodedContacts {
 
 /** Speicherbedarf in Bytes (Index + Datensätze), um die Auswahl vor dem Schreiben einzuschätzen. */
 export function contactsSize(contacts: ContactInput[]): number {
-  return contacts.reduce((s, c) => s + 8 + 6 + [c.name, c.city, c.callsign, c.state, c.country, c.remarks].reduce((t, x) => t + ((x ?? '').length + 1) * 2, 0), 0);
+  return contacts.reduce((s, c) => s + 8 + 6 + contactTexts(c).reduce((t, x) => t + (x.length + 1) * 2, 0), 0);
 }
 
 /**
@@ -89,8 +110,10 @@ export function contactsSize(contacts: ContactInput[]): number {
 export function contactsToCpsCsv(contacts: ContactInput[]): string {
   const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
   const head = ['No.', 'Radio ID', 'Callsign', 'Name', 'City', 'State', 'Country', 'Remarks', 'Call Type', 'Call Alert'];
-  const rows = [...contacts].sort((a, b) => a.id - b.id).map((c, i) =>
-    [i + 1, c.id, c.callsign, c.name ?? '', c.city ?? '', c.state ?? '', c.country ?? '', c.remarks ?? '',
-      c.callType === 1 ? 'Group Call' : 'Private Call', 'None'].map(q).join(','));
+  const rows = [...contacts].sort((a, b) => a.id - b.id).map((c, i) => {
+    const [name, city, callsign, state, country, remarks] = contactTexts(c);
+    return [i + 1, c.id, callsign, name, city, state, country, remarks,
+      c.callType === 1 ? 'Group Call' : 'Private Call', 'None'].map(q).join(',');
+  });
   return [head.map(q).join(','), ...rows].join('\r\n') + '\r\n';
 }

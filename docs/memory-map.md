@@ -39,6 +39,9 @@ Mitschnitt `d890/runde-7-mitschnitt/mitschnitt.pcapng`, zerlegt mit `tools/usbca
   ganz ab Tabellenanfang, 15 291 Blöcke in ~9 s. Nach dem Neustart byte-gleich zurückgelesen. Der Kodierer
   erzeugt für die Testkontakte aus Runde 2 genau die Bytes aus dem Mitschnitt (Daten mit `00` aufgefüllt bis zur
   nächsten 0x100-Grenze + 0x10).
+  **Fehler (Runde 8):** Die Original-Software zeigte danach nur 59 Kontakte, ab Nr. 6 verschoben und mit
+  Sonderzeichen – 447 Kontakte hatten Texte über 15 Zeichen (z. B. „Klagenfurt am Woerthersee“). Behoben durch
+  Kürzen (siehe „Längengrenze“ unten); neu schreiben steht aus.
 - **Regel für Anyway:** Tabellen immer vollständig ab ihrem Anfang schreiben, so wie die Original-Software – nie
   einzelne Blöcke. Ein unvollständiges Schreiben verwirft das Funkgerät, ohne den aktiven Stand zu beschädigen.
 - Nachgelesen: Alle geschriebenen Bereiche stimmen mit dem Mitschnitt überein, auch `0x18000000` ff. Der Adressraum
@@ -194,7 +197,15 @@ byte-genau dieselben Bereiche wie die Original-Software.
 Offen: Nach dem letzten Datensatz (Ende `0x07900070`) stehen bis `0x07900110` Nullbytes, erst dann `ff`.
 Ebenfalls offen: das unterste Bit des Index-Schlüssels (Gruppenruf?), die Höchstzahl an Kontakten, wie
 die Tabellen bei großen Listen weiterlaufen (der Index hat bis `0x07900000` Platz für 917 504 Einträge;
-wohin die Datensätze über `0x08000000` hinaus wachsen, ist ungeprüft), Längengrenzen der Texte.
+wohin die Datensätze über `0x08000000` hinaus wachsen, ist ungeprüft).
+
+**Längengrenze (Runde 8, `d890/runde-8/`):** Jeder Text höchstens **15 UTF-16-Zeichen** + Nullterminator.
+Die Original-Software liest die Datensätze beim Auslesen *hintereinander* (nicht über den Index) und je Text
+höchstens 16 Einheiten. Fehlt darin der Terminator, zeigt sie das Feld leer, liest den Rest als nächstes Feld,
+und der Datensatz endet 2 Bytes zu früh – der nächste beginnt dann mit falscher ID („232“) und einem
+Sonderzeichen vor dem Namen. Eine Simulation dieser Leseregel trifft ihren CSV-Export (45 von 59 Zeilen exakt,
+der Rest bis auf einzelne Zeichen). Das Rufzeichen zeigt sie mit höchstens 8 Zeichen an; Anyway kürzt es
+deshalb auf 8, alle anderen Texte auf 15. Ob das Funkgerät selbst über den Index liest, ist offen.
 Größenordnung bei radioid.net: ~320 000 IDs, rund 29 MB; Europa allein ~116 000 IDs, ~10 MB.
 
 ## Startbild (`0x03F80000`)

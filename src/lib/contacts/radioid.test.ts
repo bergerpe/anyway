@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countriesByDistance, countryCounts, nearestCountries, ownCountry, parseRadioIdCsv, regionOf, selectContacts } from './radioid';
-import { encodeContacts, contactsSize } from '../d890/contacts';
+import { encodeContacts, contactsSize, clip, contactsToCpsCsv } from '../d890/contacts';
 import { decodeContacts, ADDR } from '../d890/codeplug';
 import { MemoryImage, parseBackup } from '../d890/backup';
 import round2 from '../d890/fixtures/round2-backup.json?raw';
@@ -69,6 +69,44 @@ describe('Kontakte schreiben (Format)', () => {
       [2320001, 'OE2TST', 'Test Eins', 'Salzburg'],
       [2320002, 'OE2TSU', 'Test Zwei', ''],
     ]);
+  });
+
+  it('kürzt Texte auf 15 Zeichen, damit die Original-Software nicht aus dem Tritt kommt (Runde 8)', () => {
+    expect(clip('Klagenfurt am Woerthersee')).toBe('Klagenfurt am W');
+    expect(clip('Niederoesterreich')).toBe('Niederoesterrei');
+    expect(clip('Maria Enzersdorf')).toBe('Maria Enzersdor'); // 16 Zeichen sind schon zu viel
+    expect(clip(' Ötztal-Bahnhof ')).toBe('Ötztal-Bahnhof');
+    expect(clip('abcdefghijklmn😀x')).toBe('abcdefghijklmn'); // kein halbes Ersatzzeichenpaar
+
+    const long = [
+      { id: 2320006, callsign: 'OE8PPK', name: 'Peter', city: 'Klagenfurt am Woerthersee', state: 'Kaernten', country: 'Austria' },
+      { id: 2320007, callsign: 'OE7JUM', name: 'Michael', city: 'Innsbruck', state: 'Tirol', country: 'Austria' },
+      { id: 2320016, callsign: 'OE3KUS', name: 'Kurt', state: 'Niederoesterreich', country: 'Austria' },
+    ];
+    const e = encodeContacts(long);
+    // Lesen wie die Original-Software: Datensätze hintereinander, je Text höchstens 16 UTF-16-Einheiten.
+    let p = 0;
+    const seq: string[][] = [];
+    for (let n = 0; n < long.length; n++) {
+      p += 6;
+      const f: string[] = [];
+      for (let k = 0; k < 6; k++) {
+        let t = '', found = false;
+        for (let u = 0; u < 16; u++, p += 2) {
+          const v = e.data[p] | (e.data[p + 1] << 8);
+          if (v === 0) { found = true; p += 2; break; }
+          t += String.fromCharCode(v);
+        }
+        expect(found).toBe(true);
+        f.push(t);
+      }
+      seq.push(f);
+    }
+    expect(p).toBe(e.data.length);
+    expect(seq.map((f) => f[2])).toEqual(['OE8PPK', 'OE7JUM', 'OE3KUS']);
+    expect(seq[0][1]).toBe('Klagenfurt am W');
+    expect(contactsSize(long)).toBe(e.data.length + e.index.length);
+    expect(contactsToCpsCsv(long)).toContain('"Niederoesterrei"');
   });
 
   it('weist doppelte IDs zurück', () => {

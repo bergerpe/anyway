@@ -50,8 +50,15 @@ def bcd(n):
     return bytes(int(s[i:i + 2], 16) for i in range(0, 8, 2))
 
 
+MAX_TEXT, MAX_CALLSIGN = 15, 8  # Runde 8: längere Texte verschieben beim Lesen alle folgenden Datensätze
+
+
+def clip(t, n=MAX_TEXT):
+    return t.strip()[:n].rstrip()
+
+
 def contact_record(c):
-    texts = [c["name"], c["city"], c["callsign"], c["state"], c["country"], ""]
+    texts = [clip(c["name"]), clip(c["city"]), clip(c["callsign"], MAX_CALLSIGN), clip(c["state"]), clip(c["country"]), ""]
     r = bytes([0, 0]) + bcd(c["id"])
     for t in texts:
         r += t.encode("utf-16-le") + b"\0\0"

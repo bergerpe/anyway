@@ -18,7 +18,14 @@ Anyway bedeuten:
 1. Link zur Download-Seite (`https://radioid.net/database/dumps`) bzw. direkt zu `user.csv`.
 2. Datei auswählen; sie wird nur im Browser gelesen.
 3. Auswahl nach Region (erste Ziffer der DMR-ID), Land oder Rufzeichen-Präfix; Anzeige von Anzahl und
-   Speicherbedarf.
+   Speicherbedarf. Die Länderliste ist nach Entfernung zum Standort aus dem Assistenten gereiht; das eigene
+   Land (erkannt am eigenen Rufzeichen in der Liste) steht immer oben. „Die nächsten Länder bis N Kontakte“
+   nimmt ganze Länder der Reihe nach, bis das nächste nicht mehr passt.
+
+   Lage der Länder: `src/lib/contacts/countries.ts`, für größere Länder mehrere Punkte (Großstädte), damit
+   Nachbarländer richtig gereiht werden. Beispiel ab Salzburg: Österreich, Deutschland (112 km, München),
+   Tschechien, Italien, Slowenien, Liechtenstein, Schweiz, Kroatien, Slowakei, Ungarn, Frankreich …
+   Bis 50 000 Kontakte: Österreich bis Polen (13 Länder).
 4. Schreiben ins Gerät, sobald der Schreibweg geprüft ist.
 
 Größenordnung (2026-11-23): 318 000 IDs, ~29 MB im Gerätformat; Europa ~116 000 IDs, ~10 MB.

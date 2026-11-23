@@ -11,6 +11,10 @@
 // Spalten: RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY (Felder können leer sein).
 // NXDN-IDs stehen getrennt in nxdn.csv und dürfen DMR-IDs mit gleicher Nummer nicht überschreiben.
 
+import type { LatLon } from '../geo';
+import { contactsSize } from '../d890/contacts';
+import { countryDistanceKm } from './countries';
+
 export const RADIOID_CSV_URL = 'https://radioid.net/static/user.csv';
 export const RADIOID_DUMPS_URL = 'https://radioid.net/database/dumps';
 export const RADIOID_ATTRIBUTION = { text: 'Callsign data from RadioID.net', url: 'https://radioid.net/' };
@@ -118,4 +122,52 @@ export function countryCounts(users: RadioIdUser[]): { country: string; region: 
     m.set(u.country, e);
   }
   return [...m.values()].sort((a, b) => b.count - a.count);
+}
+
+export interface CountryChoice {
+  country: string;
+  region: RegionKey | null;
+  count: number;
+  bytes: number; // Speicherbedarf im Gerät (Index + Datensätze)
+  km: number | null; // Entfernung vom Standort, null = Lage unbekannt
+  own: boolean;
+}
+
+/** Land des eigenen Rufzeichens laut Liste (z. B. „OE2PDR“ → „Austria“). */
+export function ownCountry(users: RadioIdUser[], callsign: string): string | null {
+  const c = callsign.trim().toUpperCase().split('/')[0];
+  return (c && users.find((u) => u.callsign === c)?.country) || null;
+}
+
+/** Länder mit Anzahl und Größe; eigenes Land zuerst, dann nach Entfernung, unbekannte Lage zuletzt. */
+export function countriesByDistance(users: RadioIdUser[], from: LatLon | null, own: string | null = null): CountryChoice[] {
+  const m = new Map<string, RadioIdUser[]>();
+  for (const u of users) (m.get(u.country) ?? m.set(u.country, []).get(u.country)!).push(u);
+  const list = [...m].map(([country, us]): CountryChoice => ({
+    country,
+    region: regionOf(us[0].id),
+    count: us.length,
+    bytes: contactsSize(us),
+    km: from ? countryDistanceKm(country, from) : null,
+    own: country === own,
+  }));
+  const rank = (c: CountryChoice) => (c.own ? -1 : c.km ?? Infinity);
+  return list.sort((a, b) => rank(a) - rank(b) || b.count - a.count);
+}
+
+/**
+ * Die nächstgelegenen Länder, bis die Grenze erreicht ist (Anzahl und/oder Bytes).
+ * Beim ersten Land, das nicht mehr passt, wird aufgehört, damit die Auswahl wirklich „die nächsten“ bleibt.
+ */
+export function nearestCountries(choices: CountryChoice[], limit: { contacts?: number; bytes?: number }): string[] {
+  const out: string[] = [];
+  let n = 0, b = 0;
+  for (const c of choices) {
+    if (c.km == null && !c.own) break;
+    if ((limit.contacts != null && n + c.count > limit.contacts) || (limit.bytes != null && b + c.bytes > limit.bytes)) break;
+    out.push(c.country);
+    n += c.count;
+    b += c.bytes;
+  }
+  return out;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryCounts, parseRadioIdCsv, regionOf, selectContacts } from './radioid';
+import { countriesByDistance, countryCounts, nearestCountries, ownCountry, parseRadioIdCsv, regionOf, selectContacts } from './radioid';
 import { encodeContacts, contactsSize } from '../d890/contacts';
 import { decodeContacts, ADDR } from '../d890/codeplug';
 import { MemoryImage, parseBackup } from '../d890/backup';
@@ -73,5 +73,38 @@ describe('Kontakte schreiben (Format)', () => {
 
   it('weist doppelte IDs zurück', () => {
     expect(() => encodeContacts([{ id: 1, callsign: 'A' }, { id: 1, callsign: 'B' }])).toThrow(/doppelt/);
+  });
+});
+
+describe('Länder nach Entfernung', () => {
+  const users = parseRadioIdCsv(`RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY
+2321111,OE2PDR,Peter,,Salzburg,,Austria
+2322222,OE9XYZ,A,,Bregenz,,Austria
+2621111,DL1AAA,B,,Berlin,,Germany
+2281111,HB9AAA,C,,Zürich,,Switzerland
+2341111,G4AAA,D,,London,,United Kingdom
+3101111,W1AW,E,,Newington,,United States
+2999999,XX1XX,F,,,,Atlantis
+`);
+  const salzburg = { lat: 47.8, lon: 13.04 };
+
+  it('erkennt das eigene Land am Rufzeichen', () => {
+    expect(ownCountry(users, 'oe2pdr/p')).toBe('Austria');
+    expect(ownCountry(users, 'N0CALL')).toBeNull();
+  });
+
+  it('reiht eigenes Land zuerst, dann nach Nähe, unbekannte zuletzt', () => {
+    const list = countriesByDistance(users, salzburg, 'Austria');
+    expect(list.map((c) => c.country)).toEqual(['Austria', 'Germany', 'Switzerland', 'United Kingdom', 'United States', 'Atlantis']);
+    expect(list[0]).toMatchObject({ own: true, count: 2 });
+    expect(list[1].km).toBeLessThan(150); // München, nicht die Mitte Deutschlands
+    expect(list.at(-1)!.km).toBeNull();
+  });
+
+  it('nimmt die nächsten Länder bis zur Grenze', () => {
+    const list = countriesByDistance(users, salzburg, 'Austria');
+    expect(nearestCountries(list, { contacts: 4 })).toEqual(['Austria', 'Germany', 'Switzerland']);
+    expect(nearestCountries(list, { contacts: 100 })).toEqual(['Austria', 'Germany', 'Switzerland', 'United Kingdom', 'United States']);
+    expect(nearestCountries(list, { bytes: list[0].bytes })).toEqual(['Austria']);
   });
 });

@@ -8,6 +8,10 @@
   import { contactsSize, contactsToCpsCsv } from '../d890/contacts';
   import { defaultAnswers, resolvePosition, type WizardAnswers } from '../planner';
   import { latLonToLocator, locatorToLatLon } from '../geo';
+  import { radio, disconnect } from '../radio/connection.svelte';
+  import { checkRegions, contactRegions, readRegions, verifyRegions, writeRegions } from '../d890/write';
+  import { serializeBackup, type Region } from '../d890/backup';
+  import { writeJob } from '../d890/writejob.svelte';
 
   // Rufzeichen und Standort aus dem Assistenten
   const wizard: WizardAnswers = (() => {
@@ -104,6 +108,58 @@
   // Lesen lief mit ~34 KB/s; Schreiben ist ungeprüft und vermutlich ähnlich
   const minutes = (b: number) => Math.max(1, Math.round(b / 34000 / 60));
   const age = $derived(meta ? Math.floor((Date.now() - meta.fileDate) / 86400000) : 0);
+
+  // --- Schreiben ins Funkgerät (Regeln: src/lib/d890/write.ts) ---
+  const regions = $derived.by((): Region[] | null => {
+    if (!chosen.length) return null;
+    try { const r = contactRegions(chosen); checkRegions(r); return r; } catch { return null; }
+  });
+  const tooBig = $derived(chosen.length > 0 && !regions);
+
+  function saveFile(name: string, text: string) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function writeToRadio() {
+    const link = radio.link;
+    if (!link || !regions || !radio.identity) return;
+    if (!confirm(`${nf.format(chosen.length)} Kontakte ins Funkgerät schreiben?\n\nDie bisherigen Kontakte im Gerät werden ersetzt. Vorher wird ihr Stand als Rückgängig-Datei gespeichert.\nDanach startet das Funkgerät neu.`)) return;
+    writeJob.error = null;
+    writeJob.regions = regions;
+    try {
+      writeJob.phase = 'undo';
+      const old = await readRegions(link, regions, (d, t) => (writeJob.progress = d / t));
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      saveFile(`d890uv-kontakte-vorher-${stamp}.json`, serializeBackup({
+        createdAt: new Date().toISOString(),
+        radio: { model: radio.identity.model, variant: radio.identity.variant, hardware: radio.identity.hardware },
+        regions: old,
+      }));
+      writeJob.phase = 'write';
+      await writeRegions(link, regions, (d, t) => (writeJob.progress = d / t));
+      writeJob.phase = 'restart';
+      await disconnect(); // END: erst jetzt übernimmt das Gerät die Daten
+    } catch (e) {
+      writeJob.phase = 'idle';
+      writeJob.error = (e as Error).message;
+    }
+  }
+
+  async function verify() {
+    const link = radio.link;
+    if (!link || !writeJob.regions) return;
+    writeJob.phase = 'verify';
+    try {
+      const bad = await verifyRegions(link, writeJob.regions, (d, t) => (writeJob.progress = d / t));
+      writeJob.phase = bad == null ? 'ok' : 'idle';
+      if (bad != null) writeJob.error = `Abweichung bei 0x${bad.toString(16).padStart(8, '0')} – das Funkgerät hat die Kontakte nicht vollständig übernommen.`;
+    } catch (e) {
+      writeJob.phase = 'restart';
+      writeJob.error = (e as Error).message;
+    }
+  }
 </script>
 
 <section class="card">
@@ -169,8 +225,26 @@
     </p>
     <div class="buttons">
       <button disabled={!chosen.length} onclick={exportCsv}>Als CSV für die Original-Software speichern</button>
-      <button disabled title="Kommt, sobald das Schreiben ins Gerät geprüft ist">Ins Funkgerät schreiben</button>
+      <button class="primary" disabled={!regions || radio.state !== 'connected' || ['undo', 'write', 'verify'].includes(writeJob.phase)}
+              title={radio.state !== 'connected' ? 'Zuerst oben mit dem Funkgerät verbinden' : ''} onclick={writeToRadio}>
+        Ins Funkgerät schreiben
+      </button>
     </div>
+    {#if tooBig}
+      <p class="note">Diese Auswahl ist zu groß für den bisher geprüften Speicherbereich der Kontaktdaten (256 KB, etwa 2 800 Kontakte).
+        Wie viel das Gerät fasst, wird noch getestet. Als CSV für die Original-Software geht sie trotzdem.</p>
+    {/if}
+    {#if writeJob.phase === 'undo' || writeJob.phase === 'write' || writeJob.phase === 'verify'}
+      <p>{writeJob.phase === 'undo' ? 'Sichere bisherige Kontakte …' : writeJob.phase === 'write' ? 'Schreibe …' : 'Prüfe …'}
+        <progress value={writeJob.progress}></progress></p>
+    {:else if writeJob.phase === 'restart'}
+      <p class="note">Geschrieben. Das Funkgerät übernimmt die Kontakte beim Neustart (ca. 15 Sekunden).
+        Danach oben wieder verbinden und
+        <button onclick={verify} disabled={radio.state !== 'connected'}>Prüfen</button></p>
+    {:else if writeJob.phase === 'ok'}
+      <p class="note">Geprüft: Die Kontakte stehen vollständig im Funkgerät.</p>
+    {/if}
+    {#if writeJob.error}<p class="note error">{writeJob.error}</p>{/if}
   </section>
 
   <section class="card">

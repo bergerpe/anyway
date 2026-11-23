@@ -1,9 +1,9 @@
 // Verbindung zum Funkgerät über Web Serial (Chrome/Edge/Chromium).
-// Bewusst nur lesend: Schreiben kommt erst, wenn die Speicherbelegung bestätigt ist.
+// Schreiben nur über src/lib/d890/write.ts (ganze Bereiche, Regeln aus Runde 7).
 
 import {
   BLOCK, MAX_READ, CMD_END, CMD_IDENT, CMD_PROGRAM, IDENT_REPLY_LEN, PROGRAM_REPLY, ProtocolError,
-  decodeIdent, decodeReadReply, encodeRead, equal, hex, readReplyLen, type Identity,
+  decodeIdent, decodeReadReply, encodeRead, encodeWrite, ACK, equal, hex, readReplyLen, type Identity,
 } from './protocol';
 
 /** USB-Kennung des AT-D890UV (STM32 Virtual ComPort). */
@@ -109,6 +109,14 @@ export class AnytoneLink {
   async readBlock(addr: number, len = BLOCK): Promise<Uint8Array> {
     if (len < 1 || len > MAX_READ) throw new RangeError(`Leselänge ${len} außerhalb 1…${MAX_READ}`);
     return decodeReadReply(await this.xfer(encodeRead(addr, len), readReplyLen(len)), addr, len);
+  }
+
+  /** Schreibt genau 16 Bytes. Das Gerät übernimmt sie erst beim Verlassen des Programmiermodus. */
+  async writeBlock(addr: number, data: Uint8Array): Promise<void> {
+    const r = await this.xfer(encodeWrite(addr, data), 1);
+    if (r.length !== 1 || r[0] !== ACK) {
+      throw new ProtocolError(`Schreiben 0x${addr.toString(16).padStart(8, '0')}: Antwort ${hex(r) || 'nichts'} statt 06`);
+    }
   }
 
   /** Liest einen Bereich in 16-Byte-Blöcken; `onProgress` bekommt gelesene und gesamte Bytes. */

@@ -41,6 +41,17 @@ export function checksum(bytes: ArrayLike<number>): number {
   return s & 0xff;
 }
 
+/**
+ * Schreibbefehl "W" addr(4) 0x10 data[16] csum ACK – 24 Bytes; das Gerät antwortet mit ACK.
+ * Aus dem USB-Mitschnitt der Original-Software (docs/memory-map.md, „Schreiben“).
+ */
+export function encodeWrite(addr: number, data: Uint8Array): Uint8Array {
+  if (data.length !== BLOCK) throw new RangeError(`Schreiben nur in ${BLOCK}-Byte-Blöcken`);
+  if (addr % BLOCK) throw new RangeError(`Adresse 0x${addr.toString(16)} nicht auf ${BLOCK} Bytes ausgerichtet`);
+  const body = new Uint8Array([...addrBytes(addr), BLOCK, ...data]);
+  return new Uint8Array([0x57, ...body, checksum(body), ACK]);
+}
+
 /** Antwort: "W" addr(4) len(1) data[len] csum ACK */
 export function decodeReadReply(reply: Uint8Array, addr: number, len = BLOCK): Uint8Array {
   const where = `Lesen 0x${addr.toString(16).padStart(8, '0')}`;

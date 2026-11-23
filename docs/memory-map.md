@@ -73,6 +73,12 @@ ersten Eintrag mit ID 0 oder `ff`.
 
 **Am Gerät geschrieben (Runde 11, 24.11.2026):** 94 Kanäle in 4 Zonen und Sprechgruppe 91 aus dem Assistenten,
 1 366 Blöcke in 6 Tabellen; nach dem Neustart alle sechs Tabellen byte-gleich mit dem Plan (inkl. Markierungen).
+**Aber:** Das Funkgerät meldete beim Start „Program Error – Please initialize the radio“. Alter Stand aus der
+Rückgängig-Datei zurückgeschrieben (byte-gleich geprüft). Außerhalb der sechs Tabellen hatte sich nichts geändert
+(`d890/runde-11-kanaele/fehlerstand.json`). Verdacht: 51 Kanalnamen mit genau 16 Zeichen ohne Endzeichen (kam
+bei der Original-Software nie vor; bei Kontakten sind es höchstens 15 + Endzeichen), danach ein möglicher Zähler
+der Sprechgruppen. Klärung: dieselbe Konfiguration per CSV über die Original-Software schreiben und vergleichen
+(`tools/config_to_cps_csv.py`). Bis dahin ist das Schreiben im Assistenten gesperrt.
 
 ## Allgemein
 

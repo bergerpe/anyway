@@ -43,7 +43,8 @@ Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 | `0x03180000` | Vordefinierte SMS | Texte |
 | `0x03400000` | UKW-Rundfunkkanäle | „FM CH 1“ |
 | `0x03482A00` | Kanal-Belegung: 1 Bit je Kanal (Bit 0 von Byte 0 = Kanal 1), inkl. 4001/4002 = VFO A/B | 2049, 4000 ✓ |
-| `0x03500900` | Einschalttext „WELCOME“ / „ANYTONE“ | Texte |
+| `0x03500000` | Allgemeine Einstellungen („Optional Setting“), siehe unten | 65 Felder ✓ |
+| `0x03500900` | Einschalttext Zeile 1 (+0x20 Zeile 2), je 16 Zeichen UTF-16; Passwort ASCII bei +0x40 | ✓ |
 | `0x02000000` | Zonenmitglieder: je Zone 0x200 Bytes, u16 Kanalindex (0 = Kanal 1), `ffff` = Ende | 3 Zonen ✓ |
 | `0x03482C00` | Belegungs-Bitmaps: Zonen (+0), Scanlisten (+0x40), Radio-IDs (+0x60) | ✓ |
 | `0x03500400` | A-Kanal je Zone: u16 Position in der Mitgliederliste (+0x200: B-Kanal) | ✓ |
@@ -145,3 +146,27 @@ Revert Channel war in beiden Beispielen „Selected“; Ort noch offen.
 
 Die Datensätze liegen lückenlos hintereinander. Beim Schreiben müssen Kopf, Index (nach ID sortiert) und
 Datensätze zusammenpassen.
+
+## Allgemeine Einstellungen (`0x03500000`)
+
+Ermittelt in Runde 3. Die Reihenfolge entspricht weitgehend den Spalten von `OptionalSetting.CSV`, aber
+nicht durchgehend. Die bestätigten Einzelbyte-Felder (Wert = CSV-Wert) stehen in `src/lib/d890/settings.ts`
+(`SETTING_BYTES`), ein Test prüft alle 65 gegen den CSV-Export.
+
+Achtung: Der CSV-Export vor Runde 3 enthielt bei fast allen Feldern 0, obwohl das Gerät andere Werte hatte.
+Er taugt nur als „Vorher“, wenn die Einstellungen in der Original-Software zuvor einmal geändert wurden.
+
+| Offset | Inhalt |
+| --- | --- |
+| `0x58`, `0x5C` | VFO-Scan UHF von/bis, u32 LE in 10 Hz ✓ |
+| `0x60`, `0x64` | VFO-Scan VHF von/bis ✓ |
+| `0x72` | Hinweiston 1: 5 × u16 Frequenz (Hz), danach 5 × u16 Dauer (10 ms) ✓ |
+| `0x86`, `0x9A` | Hinweiston 2 und 3 ✓ |
+| `0xC4`–`0xD3` | Auto Repeater 1: VHF von/bis, UHF von/bis (u32, 10 Hz) ✓ |
+| `0xF4`–`0x103` | Auto Repeater 2: VHF von/bis, UHF von/bis ✓ |
+| `0x116`, `0x12A` | Hinweiston 4 und 5 ✓ |
+
+Geänderte, noch nicht zugeordnete Bytes: `0x16`, `0x4D`, `0x51`, `0x52`, `0x57`, `0x68`, `0x69`, `0xBC`,
+`0xC0`–`0xC2`, `0xF1`, `0xF2`, `0x144`–`0x146`, `0x15A`, `0x15B`. Kandidaten aus dem CSV: AnaHoldTime,
+ManDownWait, LastCallDis, EarMaxVol, DateDisKind, UhfAutoRep/VhfAutoRep, UhfAutoRep2/VhfAutoRep2,
+StartTestGps, StartResetEn, RepCcLimit, RepSlotPathA, WorkCharDisColour, bkpic, Ext_Opt1, AprsTxFreq.

@@ -40,8 +40,8 @@ Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 | `0x02080000` | Roaming-Kanäle | Text „Roaming CH 1“ |
 | `0x02085040` | Roaming-Zonen | Text „ROAM ZONE 1“ |
 | `0x02100000` | Scanlisten | Text + Mitglieder ✓ |
-| `0x03180000` | Vordefinierte SMS | Texte |
-| `0x03400000` | UKW-Rundfunkkanäle | „FM CH 1“ |
+| `0x03180000` | SMS-Vorlagen, je 0x200 Bytes UTF-16 | ✓ |
+| `0x03400000` | UKW-Rundfunk, je 0x40: 4 Bytes BCD in 100 Hz, Name UTF-16; Belegung `0x03402040`, Suchlauf `0x03402050` | ✓ |
 | `0x03482A00` | Kanal-Belegung: 1 Bit je Kanal (Bit 0 von Byte 0 = Kanal 1), inkl. 4001/4002 = VFO A/B | 2049, 4000 ✓ |
 | `0x03500000` | Allgemeine Einstellungen („Optional Setting“), siehe unten | 65 Felder ✓ |
 | `0x03501000` | APRS-Einstellungen, siehe unten; Text „Enter Your Sending Text“ UTF-16 bei `0x03501200` | ✓ |
@@ -56,8 +56,10 @@ Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 | `0x07900000` | Kontakt-Datensätze, variable Länge (siehe unten) | 2 Kontakte ✓ |
 | `0x03680000` | Radio-ID-Liste, je 0x40 Bytes: ID (BCD) + Name | 2 IDs ✓ |
 | `0x03700100` | Statusmeldungen | „Status Message 1“ |
+| `0x03701000` | Hot Keys, je 0x30: Modus (0 Call, 1 Menu), Menüpunkt (1 SMS, 2 New SMS …) | ✓ |
+| `0x03502000` | GPS-Roaming, je 0x10: an, Zone, Breite (Grad, Min, Hundertstel, N/S), Länge ebenso, Radius u16 bei +0x0C | ✓ |
 | `0x03800000` | Analoges Adressbuch? („Contact1“ stand in der Kopie bei 0x037C1008) | Text |
-| `0x03880000` | AM-Flugfunkkanäle | „AM CH 001“ |
+| `0x03880000` | AM-Flugfunk, 256 × 0x40: 4 Bytes BCD in 10 Hz, Name UTF-16; Belegung `0x03884200` | ✓ |
 | `0x03888000` | AM-Zonen | „AM ZONE 1“ |
 | `0x03A00000` | DMR-Sprechgruppen, je 200 Bytes | 13/13 ✓ |
 
@@ -196,7 +198,7 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 | `0x50` | Sprechgruppen 1–8, je 4 Bytes BCD ✓ |
 | `0x79` | Slot von Kanal 1 (weitere vermutlich folgend) ✓ |
 | `0xAC` | Analoge Sendefrequenzen 1–8, je 4 Bytes BCD in 10 Hz ✓ |
-| `0xCD` | Positionen „FIX 2“–„FIX 8“: acht Felder zu je 7 Bytes nebeneinander (Breite Grad `0xCD`, Minuten `0xD4`, Hundertstel `0xDB`, N/S `0xE2`, Länge Grad `0xE9`, Minuten `0xF0`, Hundertstel `0xF7`, E/W `0xFE`). In Runde 5 wurde „47.802000“ bei deutscher Ländereinstellung als 90°/180° gespeichert (Punkt als Tausendertrenner gelesen?) – Umrechnung noch prüfen |
+| `0xCD` | Positionen „FIX 2“–„FIX 8“: acht Felder zu je 7 Bytes nebeneinander (Breite Grad `0xCD`, Minuten `0xD4`, Hundertstel `0xDB`, N/S `0xE2`, Länge Grad `0xE9`, Minuten `0xF0`, Hundertstel `0xF7`, E/W `0xFE`). Dezimalgrad werden auf Hundertstelminuten gerundet (47.802 → 47°48.12′) ✓. Mit deutscher Ländereinstellung speichert die Original-Software „47.802000“ als 90°/180° |
 
 „Fixed Location Beacon“ steht nicht hier, sondern bei den allgemeinen Einstellungen (`0x0350014E`,
 im CSV auch „SateLocalKind“).

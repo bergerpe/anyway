@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryImage, createBackup, parseBackup, serializeBackup, BLOCK_SIZE, SCAN_START } from './backup';
+import { MemoryImage, createBackup, isEmptyProbe, parseBackup, serializeBackup, BLOCK_SIZE, SCAN_END, SCAN_START } from './backup';
 import { channelAddr, dcs, decodeCodeplug, utf16 } from './codeplug';
 import type { AnytoneLink } from '../radio/serial';
 
@@ -9,6 +9,8 @@ import fixture from './fixtures/sample-backup.json?raw';
 import round1 from './fixtures/round1-backup.json?raw';
 // Nach Runde 1b: je Kanal genau eine Änderung (d890/runde-1b)
 import round1b from './fixtures/round1b-backup.json?raw';
+// Nach Runde 2: Zonen, Scanliste, Radio-ID, Kontakte, RX-Gruppenliste (d890/runde-2)
+import round2 from './fixtures/round2-backup.json?raw';
 
 
 // Erwartung laut CSV-Export der Original-Software (Channel.CSV, DMRTalkGroups.CSV)
@@ -129,6 +131,48 @@ describe('Änderungsrunde 1b', () => {
   });
 });
 
+describe('Änderungsrunde 2', () => {
+  const cp = decodeCodeplug(new MemoryImage(parseBackup(round2).regions));
+
+  it('Zonen mit Mitgliedern und A/B-Kanal', () => {
+    expect(cp.zones).toEqual([
+      { index: 0, name: 'Zone 1', members: [10, 11, 12, 13, 14, 15], channelA: 11, channelB: 14 },
+      { index: 1, name: 'ZONE ZWEI', members: [10, 12, 14], channelA: 12, channelB: 14 },
+      { index: 2, name: 'ZONE DREI', members: [15], channelA: 15, channelB: 15 },
+    ]);
+  });
+
+  it('Scanlisten', () => {
+    expect(cp.scanLists[0]).toMatchObject({
+      name: 'Scan List 1', members: [1, 2, 3, 4, 5, 6, 7, 8], prioritySelect: 0, priorityChannel1: 1, priorityChannel2: 2,
+      lookBackA: 1.5, lookBackB: 2.5, dropoutDelay: 2.9, dwellTime: 2.9,
+    });
+    expect(cp.scanLists[1]).toMatchObject({
+      name: 'SCAN ZWEI', members: [10, 11], prioritySelect: 1, priorityChannel1: 10, priorityChannel2: null,
+      lookBackA: 1, lookBackB: 3, dropoutDelay: 3.1, dwellTime: 3.5,
+    });
+  });
+
+  it('Radio-IDs', () => {
+    expect(cp.radioIds.map((r) => [r.id, r.name])).toEqual([[12345678, 'My Radio'], [2329999, 'ZWEITE ID']]);
+  });
+
+  it('RX-Gruppenliste, bei Kanal 12 eingetragen', () => {
+    expect(cp.rxGroupLists).toHaveLength(1);
+    expect(cp.rxGroupLists[0].name).toBe('RX Gruppe');
+    expect(cp.rxGroupLists[0].talkgroups.map((i) => cp.talkgroups[i].name)).toEqual(['Austria', 'Salzburg']);
+    expect(cp.channels.find((c) => c.number === 12)!.rxGroupList).toBe(0);
+    expect(cp.channels.find((c) => c.number === 13)!.rxGroupList).toBeNull();
+  });
+
+  it('Digitale Kontakte', () => {
+    expect(cp.contacts).toEqual([
+      { id: 2320001, callsign: 'OE2TST', name: 'Test Eins', city: 'Salzburg', state: '', country: '', remarks: '', callType: 0, callAlert: 0 },
+      { id: 2320002, callsign: 'OE2TSU', name: 'Test Zwei', city: '', state: '', country: '', remarks: '', callType: 0, callAlert: 0 },
+    ]);
+  });
+});
+
 describe('Sicherungsdatei', () => {
   it('Speichern und Laden ergibt dieselben Daten', () => {
     const b = parseBackup(fixture);
@@ -163,6 +207,9 @@ describe('Sicherung erstellen', () => {
     expect(img.read(SCAN_START + 0x300, 1)?.[0]).toBe(0x22); // lag hinter leerem 256-B-Anfang
     expect(img.read(SCAN_START + 0x10, 1)?.[0]).toBe(0x11);
     expect(img.size).toBe(2 * BLOCK_SIZE);
-    expect(reads).toBeLessThan(250_000);
+    expect(isEmptyProbe(0x00440000, new Uint8Array([...Array(10).fill(0x55), ...Array(6).fill(0xff)]))).toBe(true);
+    expect(isEmptyProbe(0x00441000, new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, ...Array(6).fill(0xff)]))).toBe(true);
+    expect(isEmptyProbe(0x00441100, new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, ...Array(6).fill(0xff)]))).toBe(false);
+    expect(reads).toBeLessThan((SCAN_END - SCAN_START) / 0x100 + 2 * 512); // Proben + 2 Blöcke
   });
 });

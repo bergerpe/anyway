@@ -6,6 +6,18 @@ import type { MemoryImage } from './backup';
 export const ADDR = {
   channels: 0x01000000,
   channelBitmap: 0x03482a00, // 1 Bit je Kanal (Bit 0 = Kanal 1), auch VFO A/B (4001/4002)
+  zoneBitmap: 0x03482c00,
+  scanListBitmap: 0x03482c40,
+  radioIdBitmap: 0x03482c60,
+  zoneNames: 0x03600000, // je 0x40 Bytes, Name UTF-16
+  zoneMembers: 0x02000000, // je 0x200 Bytes: u16 Kanalindex (0 = Kanal 1), ffff = Ende
+  zoneChannelA: 0x03500400, // u16 je Zone: Position in der Mitgliederliste
+  zoneChannelB: 0x03500600,
+  scanLists: 0x02100000, // je 0x200 Bytes
+  rxGroupLists: 0x03780000, // Mitglieder u32 (Sprechgruppen-Index), Name bei +0x100
+  contactHeader: 0x07000000, // u32 Anzahl, u32 Ende der Datensätze
+  contactIndex: 0x07080000, // je 8 Bytes: u32 (BCD-ID << 1), u32 Offset des Datensatzes
+  contactData: 0x07900000, // Datensätze variabler Länge
   talkgroups: 0x03a00000,
   radioIds: 0x03680000,
 } as const;
@@ -65,6 +77,7 @@ export interface D890Channel {
   aprsRx: boolean;
   correctHz: number; // Correct Frequency
   scanList: number | null; // Index, null = keine
+  rxGroupList: number | null; // Index, null = keine
   colorCode: number; // RX Color Code
   txColorCode: number;
   timeslot: 1 | 2;
@@ -78,10 +91,54 @@ export interface D890TalkGroup {
   raw0: number; // Ruftyp? (1 = Gruppenruf)
 }
 
+export interface D890Zone {
+  index: number;
+  name: string;
+  members: number[]; // Kanalnummern (1-basiert)
+  channelA: number | null; // Kanalnummer
+  channelB: number | null;
+}
+
+export interface D890ScanList {
+  index: number;
+  name: string;
+  members: number[]; // Kanalnummern
+  priorityChannel1: number | null; // Kanalnummer, null = Off
+  priorityChannel2: number | null;
+  prioritySelect: number; // 0 Off, 1 Priority Channel Select1, …
+  lookBackA: number; // Sekunden
+  lookBackB: number;
+  dropoutDelay: number;
+  dwellTime: number;
+}
+
+export interface D890RxGroupList {
+  index: number;
+  name: string;
+  talkgroups: number[]; // Indizes in der Sprechgruppen-Tabelle
+}
+
+export interface D890Contact {
+  id: number;
+  callsign: string;
+  name: string;
+  city: string;
+  state: string;
+  country: string;
+  remarks: string;
+  callType: number; // Rohwert, 0 = Private Call (bisher einziges Beispiel)
+  callAlert: number; // 0 = None
+}
+
 export interface D890Codeplug {
   channels: D890Channel[];
   talkgroups: D890TalkGroup[];
   radioId: { id: number; name: string } | null;
+  radioIds: { index: number; id: number; name: string }[];
+  zones: D890Zone[];
+  scanLists: D890ScanList[];
+  rxGroupLists: D890RxGroupList[];
+  contacts: D890Contact[];
 }
 
 const bcd = (b: Uint8Array) => Number(Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''));
@@ -150,6 +207,7 @@ export function decodeChannel(r: Uint8Array, number: number): D890Channel | null
     aprsRx: !!(r[0x21] & 0x20),
     correctHz: r[0x39] * 10,
     scanList: r[0x1b] === 0xff ? null : r[0x1b],
+    rxGroupList: r[0x1c] === 0xff ? null : r[0x1c],
     colorCode: r[0x20],
     txColorCode: r[0x43],
     timeslot: r[0x21] & 1 ? 2 : 1,
@@ -185,8 +243,112 @@ export function decodeCodeplug(mem: MemoryImage): D890Codeplug {
     talkgroups.push(tg);
   }
 
-  const id = mem.read(ADDR.radioIds, 0x24);
-  const radioId = id && !erased(id) && isBcd(id.subarray(0, 4)) ? { id: bcd(id.subarray(0, 4)), name: utf16(id.subarray(4, 0x24)) } : null;
+  const radioIds: D890Codeplug['radioIds'] = [];
+  for (const i of used(mem, ADDR.radioIdBitmap, 250)) {
+    const r = mem.read(ADDR.radioIds + i * 0x40, 0x24);
+    if (r && !erased(r) && isBcd(r.subarray(0, 4))) radioIds.push({ index: i, id: bcd(r.subarray(0, 4)), name: utf16(r.subarray(4, 0x24)) });
+  }
 
-  return { channels, talkgroups, radioId };
+  const zones: D890Zone[] = [];
+  for (const i of used(mem, ADDR.zoneBitmap, 250)) {
+    const name = mem.read(ADDR.zoneNames + i * 0x40, 0x20);
+    if (!name || erased(name)) continue;
+    const members = u16List(mem.read(ADDR.zoneMembers + i * 0x200, 0x200)).map((x) => x + 1);
+    const pick = (base: number) => {
+      const p = mem.read(base + i * 2, 2);
+      return p ? (members[u16(p, 0)] ?? null) : null;
+    };
+    zones.push({ index: i, name: utf16(name), members, channelA: pick(ADDR.zoneChannelA), channelB: pick(ADDR.zoneChannelB) });
+  }
+
+  const scanLists: D890ScanList[] = [];
+  for (const i of used(mem, ADDR.scanListBitmap, 250)) {
+    const r = mem.read(ADDR.scanLists + i * 0x200, 0x200);
+    if (!r || erased(r.subarray(0, 0x30))) continue;
+    const prio = (o: number) => (u16(r, o) === 0xffff ? null : u16(r, o));
+    scanLists.push({
+      index: i,
+      name: utf16(r.subarray(0x0e, 0x2e)),
+      members: u16List(r.subarray(0x30)).map((x) => x + 1),
+      prioritySelect: r[0x01],
+      priorityChannel1: prio(0x02),
+      priorityChannel2: prio(0x04),
+      lookBackA: u16(r, 0x06) / 10,
+      lookBackB: u16(r, 0x08) / 10,
+      dropoutDelay: u16(r, 0x0a) / 10,
+      dwellTime: u16(r, 0x0c) / 10,
+    });
+  }
+
+  // RX-Gruppenlisten: bisher nur ein Beispiel, daher nur die erste (Abstand weiterer Listen unbekannt)
+  const rxGroupLists: D890RxGroupList[] = [];
+  const g = mem.read(ADDR.rxGroupLists, 0x120);
+  if (g && !erased(g.subarray(0x100, 0x120))) {
+    const tgs: number[] = [];
+    for (let o = 0; o < 0x100; o += 4) {
+      const v = u32(g, o);
+      if (v === 0xffffffff) break;
+      tgs.push(v);
+    }
+    rxGroupLists.push({ index: 0, name: utf16(g.subarray(0x100, 0x120)), talkgroups: tgs });
+  }
+
+  return {
+    channels, talkgroups, radioId: radioIds[0] ? { id: radioIds[0].id, name: radioIds[0].name } : null, radioIds,
+    zones, scanLists, rxGroupLists, contacts: decodeContacts(mem),
+  };
+}
+
+/** Indizes der gesetzten Bits; fehlt die Bitmap in der Sicherung, alle Plätze. */
+function used(mem: MemoryImage, bitmapAddr: number, max: number): number[] {
+  const bm = mem.read(bitmapAddr, Math.ceil(max / 8));
+  return Array.from({ length: max }, (_, i) => i).filter((i) => !bm || bm[i >> 3] & (1 << (i & 7)));
+}
+
+function u16List(b: Uint8Array | null): number[] {
+  const out: number[] = [];
+  for (let o = 0; b && o + 1 < b.length; o += 2) {
+    const v = u16(b, o);
+    if (v === 0xffff) break;
+    out.push(v);
+  }
+  return out;
+}
+
+/** Digitale Kontakte: Kopf, sortierter Index und Datensätze variabler Länge. */
+export function decodeContacts(mem: MemoryImage): D890Contact[] {
+  const head = mem.read(ADDR.contactHeader, 8);
+  if (!head || erased(head)) return [];
+  const count = u32(head, 0);
+  const contacts: D890Contact[] = [];
+  for (let i = 0; i < count; i++) {
+    const idx = mem.read(ADDR.contactIndex + i * 8, 8);
+    if (!idx) break;
+    const rec = readRecord(mem, ADDR.contactData + u32(idx, 4));
+    if (rec) contacts.push(rec);
+  }
+  return contacts;
+}
+
+function readRecord(mem: MemoryImage, addr: number): D890Contact | null {
+  const head = mem.read(addr, 6);
+  if (!head || !isBcd(head.subarray(2, 6))) return null;
+  // sechs nullterminierte UTF-16-Texte: Name, Stadt, Rufzeichen, Bundesland, Land, Bemerkung
+  const texts: string[] = [];
+  let p = addr + 6;
+  while (texts.length < 6) {
+    let t = '';
+    for (;;) {
+      const c = mem.read(p, 2);
+      p += 2;
+      if (!c) return null;
+      const v = u16(c, 0);
+      if (v === 0 || v === 0xffff) break;
+      t += String.fromCharCode(v);
+      if (t.length > 64) return null;
+    }
+    texts.push(t);
+  }
+  const [name, city, callsign, state, country, remarks] = texts;
+  return { id: bcd(head.subarray(2, 6)), callsign, name, city, state, country, remarks, callType: head[0], callAlert: head[1] };
 }

@@ -10,7 +10,7 @@ import { BLOCK, MAX_READ, type Identity } from '../radio/protocol';
 
 export const FORMAT = 'anyway.d890uv.backup';
 export const SCAN_START = 0x00440000; // darunter: Firmware-Ressourcen
-export const SCAN_END = 0x04000000;
+export const SCAN_END = 0x08000000; // darüber nur noch ff
 export const PROBE_STEP = 0x100;
 export const BLOCK_SIZE = 0x10000;
 
@@ -26,6 +26,13 @@ export type Phase = 'scan' | 'read';
 export type Progress = (phase: Phase, done: number, total: number) => void;
 
 const isErased = (b: Uint8Array) => b.every((x) => x === 0xff);
+// Leere, formatierte Blöcke tragen nur Markierungen: bei +0 zehnmal 0x55, bei +0x1000 die Bytes 0…9.
+const MARK_0 = [...Array(10).fill(0x55), ...Array(6).fill(0xff)];
+const MARK_1000 = [...Array.from({ length: 10 }, (_, i) => i), ...Array(6).fill(0xff)];
+const same = (b: Uint8Array, m: number[]) => b.length === m.length && b.every((x, i) => x === m[i]);
+/** Enthält die Probe bei `addr` keine Nutzdaten? */
+export const isEmptyProbe = (addr: number, b: Uint8Array) =>
+  isErased(b) || (addr % BLOCK_SIZE === 0 && same(b, MARK_0)) || (addr % BLOCK_SIZE === 0x1000 && same(b, MARK_1000));
 const checkAbort = (signal?: AbortSignal) => {
   if (signal?.aborted) throw new DOMException('Abgebrochen', 'AbortError');
 };
@@ -39,7 +46,7 @@ export async function createBackup(link: AnytoneLink, radio: Identity, onProgres
     const block = addr - (addr % BLOCK_SIZE);
     if (used.has(block)) continue;
     checkAbort(signal);
-    if (!isErased(await link.readBlock(addr, BLOCK))) used.add(block);
+    if (!isEmptyProbe(addr, await link.readBlock(addr, BLOCK))) used.add(block);
     if (done % 256 === 0) onProgress?.('scan', done, probes);
   }
   onProgress?.('scan', probes, probes);

@@ -13,7 +13,7 @@ csum = sum(addr bytes + len + data) & 0xff
 Usage:
   anytone.py ident [PORT]
   anytone.py read ADDR[:BLOCKS] ... [--port P] [--outdir DIR]   (ADDR in hex, BLOCKS of 16 bytes)
-  anytone.py backup OUT.json      komplette Sicherung im Format der App (ca. 2 Minuten)
+  anytone.py backup OUT.json      komplette Sicherung im Format der App (ca. 3 Minuten)
 """
 import argparse, base64, datetime, json, os, select, sys, termios, time
 
@@ -105,7 +105,13 @@ def parse_ident(r):
             "variant": r[8], "hw": r[9:14].split(b"\x00")[0].decode("ascii", "replace"), "raw": r.hex(" ")}
 
 
-SCAN_START, SCAN_END, PROBE_STEP, BLOCK_SIZE, MAX_READ = 0x00440000, 0x04000000, 0x100, 0x10000, 0x80
+SCAN_START, SCAN_END, PROBE_STEP, BLOCK_SIZE, MAX_READ = 0x00440000, 0x08000000, 0x100, 0x10000, 0x80
+MARK_0 = b"\x55" * 10 + b"\xff" * 6          # leere, formatierte Blöcke: Markierung bei +0
+MARK_1000 = bytes(range(10)) + b"\xff" * 6     # … und bei +0x1000
+
+
+def empty_probe(addr, d):
+    return d == b"\xff" * BLOCK or (addr % BLOCK_SIZE == 0 and d == MARK_0) or (addr % BLOCK_SIZE == 0x1000 and d == MARK_1000)
 
 
 def backup(radio, info, out):
@@ -114,7 +120,7 @@ def backup(radio, info, out):
     used = set()
     for addr in range(SCAN_START, SCAN_END, PROBE_STEP):
         block = addr - addr % BLOCK_SIZE
-        if block not in used and radio.read(addr) != b"\xff" * BLOCK:
+        if block not in used and not empty_probe(addr, radio.read(addr)):
             used.add(block)
     print(f"Abgetastet in {time.time() - t0:.0f} s: {len(used)} belegte Blöcke")
     regions = []

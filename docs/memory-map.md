@@ -10,7 +10,7 @@ Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 
 - Lesebefehl `R`: bis **0x80 Bytes** pro Befehl (0,9 ms); 0xFF wird nicht beantwortet.
 - Komplette Sicherung (`src/lib/d890/backup.ts`, `tools/anytone.py backup`): 16 Bytes alle 256 Bytes von
-  `0x00440000` bis `0x04000000` abtasten, dann jeden 64-KB-Block mit Daten vollständig lesen (ca. 2 Minuten).
+  `0x00440000` bis `0x08000000` abtasten, dann jeden 64-KB-Block mit Daten vollständig lesen (ca. 3 Minuten).
   Grund: Es gibt Seiten, deren erste 16 Bytes leer (`ff`) sind, obwohl dahinter Daten stehen.
 - Sicherungsdatei: JSON `{"format": "anyway.d890uv.backup", "version": 1, "radio": …, "regions": [{"addr", "data" (Base64)}]}`.
 - Vergleich zweier Sicherungen: `tools/backup_diff.py --nur-tabellen VORHER.json NACHHER.json` (ohne Kopien).
@@ -44,15 +44,26 @@ Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 | `0x03400000` | UKW-Rundfunkkanäle | „FM CH 1“ |
 | `0x03482A00` | Kanal-Belegung: 1 Bit je Kanal (Bit 0 von Byte 0 = Kanal 1), inkl. 4001/4002 = VFO A/B | 2049, 4000 ✓ |
 | `0x03500900` | Einschalttext „WELCOME“ / „ANYTONE“ | Texte |
-| `0x03600000` | Zonen (Namen; Mitglieder noch suchen) | „Zone 1“ |
-| `0x03680000` | Radio-ID-Liste: ID (BCD) + Name | 12345678 „My Radio“ ✓ |
+| `0x02000000` | Zonenmitglieder: je Zone 0x200 Bytes, u16 Kanalindex (0 = Kanal 1), `ffff` = Ende | 3 Zonen ✓ |
+| `0x03482C00` | Belegungs-Bitmaps: Zonen (+0), Scanlisten (+0x40), Radio-IDs (+0x60) | ✓ |
+| `0x03500400` | A-Kanal je Zone: u16 Position in der Mitgliederliste (+0x200: B-Kanal) | ✓ |
+| `0x03600000` | Zonennamen, je 0x40 Bytes | 3 Zonen ✓ |
+| `0x03780000` | RX-Gruppenlisten: u32 Sprechgruppen-Indizes (`ffffffff` = Ende), Name bei +0x100; Abstand weiterer Listen offen | 1 Liste ✓ |
+| `0x07000000` | Digitale Kontakte, Kopf: u32 Anzahl, u32 Endadresse der Datensätze | ✓ |
+| `0x07080000` | Kontakt-Index, nach ID sortiert, je 8 Bytes: u32 (BCD-ID « 1), u32 Offset ab `0x07900000` | ✓ |
+| `0x07900000` | Kontakt-Datensätze, variable Länge (siehe unten) | 2 Kontakte ✓ |
+| `0x03680000` | Radio-ID-Liste, je 0x40 Bytes: ID (BCD) + Name | 2 IDs ✓ |
 | `0x03700100` | Statusmeldungen | „Status Message 1“ |
 | `0x03800000` | Analoges Adressbuch? („Contact1“ stand in der Kopie bei 0x037C1008) | Text |
 | `0x03880000` | AM-Flugfunkkanäle | „AM CH 001“ |
 | `0x03888000` | AM-Zonen | „AM ZONE 1“ |
 | `0x03A00000` | DMR-Sprechgruppen, je 200 Bytes | 13/13 ✓ |
 
-Offen: Zonenmitglieder, Optionale Einstellungen, APRS, Kontakte (Digital Contact List), NXDN-Tabellen.
+Oberhalb von `0x04000000` liegen weitere Daten bis etwa `0x07A00000` (Kontakte, Texte mit dem Rufzeichen,
+„CHECKING DATA…“); darüber nur noch `ff`. Leere, formatierte 64-KB-Blöcke tragen nur zwei Markierungen
+(+0: zehnmal `55`, +0x1000: `00 01 … 09`) und werden bei der Sicherung übersprungen.
+
+Offen: Optionale Einstellungen, APRS, NXDN-Tabellen, Bereiche `0x04000000–0x04F80000` und `0x06FC0000`.
 `0x00FC0000` ist die Kopie der Kanalbank 0 (X − 0x40000).
 
 ### Kanaladresse
@@ -78,6 +89,7 @@ Jede Bank belegt 0x4000 Bytes; der Abstand 0x80000 lässt Platz für die Kopie.
 | `0x19` | 1 | Bits 0–1 PTT ID (0 Off, 1 Start, 2 End) ✓ · Bit 4 Squelch Mode CTCSS/DCS ✓ |
 | `0x1A` | 1 | Bits 0–1 Busy Lock (analog: 0 Off, 1 Different CDT, 2 Channel Free; digital: 0 Always) ✓ · Bits 4–5 Optional Signal (1 = DTMF) ✓ |
 | `0x1B` | 1 | Scanliste, Index (`ff` = keine) ✓ |
+| `0x1C` | 1 | RX-Gruppenliste, Index (`ff` = keine) ✓ |
 | `0x20` | 1 | RX Color Code ✓ |
 | `0x21` | 1 | Bit 0 Zeitschlitz (0 = TS1, 1 = TS2) ✓ · Bit 2 Double Slot/DCDM ✓ · Bit 5 APRS RX ✓ · Bit 7 Work Alone ✓ |
 | `0x34` | 1 | Bit 1 DMR direkt (nicht über Repeater) ✓ · Bit 2 Exclude Roaming ✓ · Bit 3 ? (bei Kanal 1–8 gesetzt) · Bit 4 Auto Scan ✓ · Bit 5 Idle TX ✓ |
@@ -105,10 +117,31 @@ CSV-Export „DMR MODE“ und „2TONE Decode“, ohne dass sich im Speicher etw
 | `0x02` | 4 | ID, BCD ✓ |
 | `0x06` | … | Name, UTF-16LE ✓ |
 
-## Scanliste
+## Scanliste (je 0x200 Bytes ab `0x02100000`)
 
 | Offset | Inhalt |
 | --- | --- |
-| `0x00` | Kopf mit u16-Werten (Prioritätskanäle, Zeiten – zu prüfen) |
+| `0x00` | Scan Mode (0 = Off; weitere Werte offen) |
+| `0x01` | Priority Channel Select (0 Off, 1 = Select1) ✓ |
+| `0x02` | u16 Priority Channel 1: Kanalnummer (1-basiert), `ffff` = Off ✓ |
+| `0x04` | u16 Priority Channel 2 ✓ |
+| `0x06` | u16 Look Back Time A in 0,1 s ✓ |
+| `0x08` | u16 Look Back Time B in 0,1 s ✓ |
+| `0x0A` | u16 Dropout Delay in 0,1 s ✓ |
+| `0x0C` | u16 Dwell Time in 0,1 s ✓ |
 | `0x0E` | Name, UTF-16LE ✓ |
-| `0x30` | Mitglieder als u16-Kanalindizes (0 = Kanal 1) ✓ |
+| `0x30` | Mitglieder als u16-Kanalindizes (0 = Kanal 1), `ffff` = Ende ✓ |
+
+Revert Channel war in beiden Beispielen „Selected“; Ort noch offen.
+
+## Digitaler Kontakt (variable Länge ab `0x07900000`)
+
+| Offset | Inhalt |
+| --- | --- |
+| `0x00` | Ruftyp (0 = Private Call; Gruppenruf noch offen) |
+| `0x01` | Call Alert (0 = None) |
+| `0x02` | ID, BCD (4 Bytes) ✓ |
+| `0x06` | sechs nullterminierte UTF-16-Texte: Name, Stadt, Rufzeichen, Bundesland, Land, Bemerkung ✓ |
+
+Die Datensätze liegen lückenlos hintereinander. Beim Schreiben müssen Kopf, Index (nach ID sortiert) und
+Datensätze zusammenpassen.

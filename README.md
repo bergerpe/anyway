@@ -13,7 +13,7 @@ Grundkonfiguration mit Repeatern in der Nähe, Simplexkanälen, APRS und PMR zum
   Repeater im Umkreis → fertige Konfiguration mit Zonen (als JSON speicherbar).
 - **Repeaterlisten** aus ÖVSV, DARC, USKA und weiteren, aufbereitet mit dem
   [Memory Channels Processor](https://gitlab.com/oe3lrt/memory-channels-processor) von OE3LRT.
-- **Gerät:** Verbinden über Web Serial, komplette Sicherung lesen (ca. 2 Minuten) und als Datei speichern,
+- **Gerät:** Verbinden über Web Serial, komplette Sicherung lesen (ca. 3 Minuten) und als Datei speichern,
   Kanäle und Sprechgruppen anzeigen. Gespeicherte Sicherungen lassen sich auch ohne Funkgerät öffnen.
 - **Offline:** Nach dem ersten Besuch läuft die App samt Repeaterlisten ohne Internet (Service Worker).
 

@@ -66,7 +66,7 @@
         <dt>Modell</dt><dd>AT-{radio.identity?.model}</dd>
         <dt>Hardware</dt><dd>{radio.identity?.hardware} · Variante 0x{radio.identity?.variant.toString(16).padStart(2, '0')}</dd>
       </dl>
-      <p class="hint">Liest den gesamten Speicher, nichts wird verändert. Dauer etwa 2 Minuten.</p>
+      <p class="hint">Liest den gesamten Speicher, nichts wird verändert. Dauer etwa 3 Minuten.</p>
       {#if !busy}
         <button class="primary" onclick={readBackup}>Komplette Sicherung lesen</button>
       {:else if progress}

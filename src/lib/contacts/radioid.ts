@@ -1,12 +1,19 @@
 // Kontaktliste von radioid.net (https://radioid.net/database/dumps).
 //
-// radioid.net erlaubt keinen direkten Abruf aus dem Browser (keine CORS-Kopfzeilen, Browser-Prüfung vor
-// der Dump-Seite). Die App verlinkt deshalb die Datei `user.csv` (~17 MB, ~320 000 Einträge);
-// der Benutzer lädt sie herunter und wählt sie aus. Danach geht alles offline.
+// Regeln laut https://radioid.net/data-access-guide (Stand 2026-11-23, docs/kontakte.md):
+// - Ein API-Token darf nicht in ein Browser-Paket oder öffentliches Repo. Anyway enthält deshalb keinen
+//   Token und ruft radioid.net nicht selbst ab (ginge ohnehin nicht: keine CORS-Kopfzeilen).
+// - Weitergabe der Daten nur mit Vereinbarung: Anyway liefert keine Liste mit, der Benutzer lädt
+//   `user.csv` (~17 MB, ~320 000 Einträge) selbst herunter und wählt sie aus. Danach geht alles offline.
+// - Quelle nennen: RADIOID_ATTRIBUTION mit Link zu radioid.net.
+// - Seitenweises Abfragen der API statt Dump ist nicht erlaubt; „zuletzt gehört“ gibt es im Dump nicht.
 //
-// Spalten: RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY
+// Spalten: RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY (Felder können leer sein).
+// NXDN-IDs stehen getrennt in nxdn.csv und dürfen DMR-IDs mit gleicher Nummer nicht überschreiben.
 
 export const RADIOID_CSV_URL = 'https://radioid.net/static/user.csv';
+export const RADIOID_DUMPS_URL = 'https://radioid.net/database/dumps';
+export const RADIOID_ATTRIBUTION = { text: 'Callsign data from RadioID.net', url: 'https://radioid.net/' };
 
 export interface RadioIdUser {
   id: number;

@@ -219,7 +219,7 @@ Größenordnung bei radioid.net: ~320 000 IDs, rund 29 MB; Europa allein ~116 00
 
 ## Startbild (`0x03F80000`)
 
-Wird angezeigt, wenn „StartDspSet“ (Einstellung `0x06`) auf Bild steht. Pixel (x, y) liegt bei
+Wird angezeigt, wenn „StartDspSet“ (Einstellung `0x06`) auf 2 = eigenes Bild steht. Pixel (x, y) liegt bei
 `(x · 128 + y) · 2`, Wert `RRRRRGGG GGGBBBBB` (Big Endian). Die Original-Software schneidet beim
 Umrechnen ab (kein Runden, kein Dithering). Kodierung: `src/lib/d890/bootimage.ts`.
 
@@ -227,7 +227,9 @@ Laut Bedienungsanleitung hat „Start Display“ drei Werte: AnyTone-Bild, Text,
 am Gerät unter Menü → Settings → Radio Set → Display Func → Start Display. Die Original-Software schreibt das
 Bild nicht beim normalen Hochladen, sondern gesondert (Tool → Boot Image); diesen Vorgang hat noch niemand
 mitgeschnitten. In der Tabelle steht nur das Bild (danach `ff`). Anyway schreibt deshalb nach der allgemeinen Regel
-die ganzen 0xA000 Bytes ab `0x03F80000` (Seite „Startbild“). **Am Gerät noch ungeprüft.**
+die ganzen 0xA000 Bytes ab `0x03F80000` (Seite „Startbild“). **Am Gerät bestätigt (24.11.2026):** Testbild
+nach dem Neustart byte-gleich zurückgelesen und beim Einschalten korrekt angezeigt. `StartDspSet` = 2 ist dabei
+„Customer's Pic“.
 Die Original-Software kennt außerdem zwei Standby-Hintergrundbilder (Tool → Standby BK Picture1/2), Ort offen.
 
 ## Allgemeine Einstellungen (`0x03500000`)

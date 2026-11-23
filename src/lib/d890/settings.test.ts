@@ -1,33 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryImage, parseBackup } from './backup';
-import { SETTING_BYTES, decodeSettings, type SettingName } from './settings';
+import { SETTING_BYTES, SETTING_BYTES_MINUS_ONE, decodeSettings, type SettingName } from './settings';
 import round3 from './fixtures/round3-backup.json?raw';
-// OptionalSetting.CSV aus Runde 3 als Objekt Spalte → Wert
-import csv from './fixtures/round3-optional-setting.json';
+import round4 from './fixtures/round4-backup.json?raw';
+// OptionalSetting.CSV der jeweiligen Runde als Objekt Spalte → Wert
+import csv3 from './fixtures/round3-optional-setting.json';
+import csv4 from './fixtures/round4-optional-setting.json';
 
-const s = decodeSettings(new MemoryImage(parseBackup(round3).regions))!;
+const s3 = decodeSettings(new MemoryImage(parseBackup(round3).regions))!;
+const s4 = decodeSettings(new MemoryImage(parseBackup(round4).regions))!;
+const names = [...Object.keys(SETTING_BYTES), ...Object.keys(SETTING_BYTES_MINUS_ONE)] as SettingName[];
 
-describe('Allgemeine Einstellungen (Runde 3)', () => {
-  it.each(Object.keys(SETTING_BYTES) as SettingName[])('%s wie im CSV-Export', (name) => {
-    expect(s.raw[name]).toBe(Number((csv as Record<string, string>)[name]));
+describe('Allgemeine Einstellungen', () => {
+  it.each(names)('%s wie im CSV-Export (Runde 3 und 4)', (name) => {
+    expect(s3.raw[name]).toBe(Number((csv3 as Record<string, string>)[name]));
+    expect(s4.raw[name]).toBe(Number((csv4 as Record<string, string>)[name]));
   });
 
   it('Einschalttext und Passwort', () => {
-    expect(s.powerOnText).toEqual(['HALLO OE2PDR', 'ANYWAY']);
-    expect(s.password).toBe('12345678');
+    expect(s3.powerOnText).toEqual(['HALLO OE2PDR', 'ANYWAY']);
+    expect(s3.password).toBe('12345678');
   });
 
   it('Hinweistöne', () => {
-    expect(s.alertTones[0]).toEqual([
+    expect(s3.alertTones[0]).toEqual([
       { hz: 701, ms: 160 }, { hz: 800, ms: 170 }, { hz: 900, ms: 180 }, { hz: 500, ms: 120 }, { hz: 400, ms: 130 },
     ]);
-    expect(s.alertTones[3]).toEqual([{ hz: 1200, ms: 100 }, { hz: 800, ms: 100 }]);
-    expect(s.alertTones[4]).toEqual([{ hz: 900, ms: 100 }, { hz: 1600, ms: 100 }]);
+    expect(s3.alertTones[3]).toEqual([{ hz: 1200, ms: 100 }, { hz: 800, ms: 100 }]);
+    expect(s3.alertTones[4]).toEqual([{ hz: 900, ms: 100 }, { hz: 1600, ms: 100 }]);
   });
 
   it('Frequenzbereiche', () => {
-    expect(s.vfoScan).toEqual({ uhf: [431, 439], vhf: [144.5, 145.5] });
-    expect(s.autoRepeater1).toEqual({ vhf: [137, 173], uhf: [401, 479] });
-    expect(s.autoRepeater2).toEqual({ vhf: [127, 163], uhf: [400, 480] });
+    expect(s3.vfoScan).toEqual({ uhf: [431, 439], vhf: [144.5, 145.5] });
+    expect(s3.autoRepeater1).toEqual({ vhf: [137, 173], uhf: [401, 479] });
+    expect(s3.autoRepeater2).toEqual({ vhf: [127, 163], uhf: [400, 480] });
   });
 });

@@ -149,9 +149,10 @@ Datensätze zusammenpassen.
 
 ## Allgemeine Einstellungen (`0x03500000`)
 
-Ermittelt in Runde 3. Die Reihenfolge entspricht weitgehend den Spalten von `OptionalSetting.CSV`, aber
+Ermittelt in den Runden 3 und 4. Die Reihenfolge folgt grob den Spalten von `OptionalSetting.CSV`, aber
 nicht durchgehend. Die bestätigten Einzelbyte-Felder (Wert = CSV-Wert) stehen in `src/lib/d890/settings.ts`
-(`SETTING_BYTES`), ein Test prüft alle 65 gegen den CSV-Export.
+(`SETTING_BYTES`, dazu `SETTING_BYTES_MINUS_ONE` für die Auto-Repeater-Auswahl, gespeichert = CSV − 1).
+Ein Test prüft alle gegen die CSV-Exporte beider Runden.
 
 Achtung: Der CSV-Export vor Runde 3 enthielt bei fast allen Feldern 0, obwohl das Gerät andere Werte hatte.
 Er taugt nur als „Vorher“, wenn die Einstellungen in der Original-Software zuvor einmal geändert wurden.
@@ -164,9 +165,13 @@ Er taugt nur als „Vorher“, wenn die Einstellungen in der Original-Software z
 | `0x86`, `0x9A` | Hinweiston 2 und 3 ✓ |
 | `0xC4`–`0xD3` | Auto Repeater 1: VHF von/bis, UHF von/bis (u32, 10 Hz) ✓ |
 | `0xF4`–`0x103` | Auto Repeater 2: VHF von/bis, UHF von/bis ✓ |
-| `0x116`, `0x12A` | Hinweiston 4 und 5 ✓ |
+| `0x116`, `0x12A` | Hinweiston 4 und 5 ✓ (Runde 4) |
+| `0x6F`, `0x70` | PriZoneA/B **oder** Work_Zone1/2 (gleiche Werte in Runde 4, nicht unterscheidbar) |
 
-Geänderte, noch nicht zugeordnete Bytes: `0x16`, `0x4D`, `0x51`, `0x52`, `0x57`, `0x68`, `0x69`, `0xBC`,
-`0xC0`–`0xC2`, `0xF1`, `0xF2`, `0x144`–`0x146`, `0x15A`, `0x15B`. Kandidaten aus dem CSV: AnaHoldTime,
-ManDownWait, LastCallDis, EarMaxVol, DateDisKind, UhfAutoRep/VhfAutoRep, UhfAutoRep2/VhfAutoRep2,
-StartTestGps, StartResetEn, RepCcLimit, RepSlotPathA, WorkCharDisColour, bkpic, Ext_Opt1, AprsTxFreq.
+Geänderte Bytes ohne CSV-Gegenstück, vermutlich Einstellungen, die der CSV-Export nicht enthält
+(Tastenbelegung aus „Key Function“?): `0x10`–`0x14` (Runde 4 je +1 bis +3), `0x1B`, `0x34`, `0x41`–`0x45`,
+`0x4A`–`0x4C`, `0x4E`, `0xBE`, `0xC0`, `0xC1`, `0xC3`, `0x10F` (ApoKind oder SmsFormat), `0x114`, `0x13E`,
+`0x143`, `0x158`, `0x15A`, `0x15B`.
+Nicht gefunden: RMV1/RMV2, Work_Zone1/2 (oder PriZone), DigiMoniCc/Id, comVersion, CurWxChan, Ext_Opt1,
+ZoneBarsEn, ApoKind/SmsFormat (eines davon), StartTestGps, WorkCharDisColour, bkpic, VcallRpheader.
+Die APRS-Sendefrequenz steht nicht hier (laut Original-Software bei APRS, Runde 5).

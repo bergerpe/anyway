@@ -196,7 +196,7 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 | `0x50` | Sprechgruppen 1–8, je 4 Bytes BCD ✓ |
 | `0x79` | Slot von Kanal 1 (weitere vermutlich folgend) ✓ |
 | `0xAC` | Analoge Sendefrequenzen 1–8, je 4 Bytes BCD in 10 Hz ✓ |
-| `0xCD`… | Sieben Felder zu je 7 Bytes mit Positionen (Grad/Min/Hundertstel für Breite und Länge); in Runde 5 wurde der erste Eintrag zu 90°00.00′ / 180°00.00′ – Zweck offen |
+| `0xCD` | Positionen „FIX 2“–„FIX 8“: acht Felder zu je 7 Bytes nebeneinander (Breite Grad `0xCD`, Minuten `0xD4`, Hundertstel `0xDB`, N/S `0xE2`, Länge Grad `0xE9`, Minuten `0xF0`, Hundertstel `0xF7`, E/W `0xFE`). In Runde 5 wurde „47.802000“ bei deutscher Ländereinstellung als 90°/180° gespeichert (Punkt als Tausendertrenner gelesen?) – Umrechnung noch prüfen |
 
 „Fixed Location Beacon“ steht nicht hier, sondern bei den allgemeinen Einstellungen (`0x0350014E`,
 im CSV auch „SateLocalKind“).

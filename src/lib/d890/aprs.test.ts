@@ -25,6 +25,11 @@ describe('APRS (Runde 5, Werte laut APRS.CSV)', () => {
     expect(a.fixedPosition.lon).toBeCloseTo(108 + 49.99 / 60, 5);
   });
 
+  it('FIX 2: in der Original-Software mit Punkt eingegeben, bei deutscher Ländereinstellung als 90°/180° gespeichert', () => {
+    expect(a.fixedPositions[0]).toEqual({ lat: 90, lon: 180 });
+    expect(a.fixedPositions[1].lat).toBeCloseTo(34 + 12.73 / 60, 5);
+  });
+
   it('Digitale APRS-Kanäle', () => {
     expect(a.digital[0]).toEqual({ channel: 12, talkgroup: 2322, slot: 2 });
     expect(a.digital[1]).toEqual({ channel: 4001, talkgroup: 5057, slot: 0 });

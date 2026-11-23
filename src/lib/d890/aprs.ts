@@ -19,7 +19,9 @@ const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 export interface D890Aprs {
   manualTxIntervalS: number;
   autoTxIntervalIndex: number; // Auswahlliste der Original-Software (CSV-Wert)
-  fixedPosition: { lat: number; lon: number }; // Grad, Süd/West negativ
+  fixedPosition: { lat: number; lon: number }; // „FIX 1“, Grad, Süd/West negativ
+  /** „FIX 2“ bis „FIX 8“ (Auswahl bei Fixed Location Beacon) */
+  fixedPositions: { lat: number; lon: number }[];
   tocall: string;
   tocallSsid: number;
   callsign: string;
@@ -36,7 +38,7 @@ export interface D890Aprs {
 }
 
 export function decodeAprs(mem: MemoryImage): D890Aprs | null {
-  const b = mem.read(APRS, 0x100);
+  const b = mem.read(APRS, 0x108);
   const t = mem.read(APRS + 0x200, 0x80);
   if (!b || !t) return null;
   const coord = (deg: number, min: number, frac: number, neg: number) =>
@@ -45,6 +47,11 @@ export function decodeAprs(mem: MemoryImage): D890Aprs | null {
     manualTxIntervalS: b[0x0a],
     autoTxIntervalIndex: b[0x0b],
     fixedPosition: { lat: coord(b[0x0e], b[0x0f], b[0x10], b[0x11]), lon: coord(b[0x12], b[0x13], b[0x14], b[0x15]) },
+    // je Feld 7 Bytes nebeneinander: Grad, Minuten, Hundertstel, N/S, dann Länge ebenso
+    fixedPositions: Array.from({ length: 7 }, (_, i) => ({
+      lat: coord(b[0xcd + i], b[0xd4 + i], b[0xdb + i], b[0xe2 + i]),
+      lon: coord(b[0xe9 + i], b[0xf0 + i], b[0xf7 + i], b[0xfe + i]),
+    })),
     tocall: ascii(b.subarray(0x16, 0x1c)),
     tocallSsid: b[0x1c],
     callsign: ascii(b.subarray(0x1d, 0x23)),

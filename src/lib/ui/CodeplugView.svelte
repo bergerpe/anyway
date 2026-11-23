@@ -35,7 +35,7 @@
             <td>{c.type}</td>
             <td>{c.power}</td>
             <td class="num">{c.bandwidthKHz}</td>
-            <td>{c.ctcssEncode ? `${c.ctcssEncode} Hz` : c.toneRaw.encodeKind ? 'DCS' : ''}</td>
+            <td>{c.toneEncode ?? ''}{c.toneDecode && c.toneDecode !== c.toneEncode ? ` / ${c.toneDecode}` : ''}</td>
             <td>{#if isDigital(c.type)}CC{c.colorCode} · TS{c.timeslot} · {codeplug.talkgroups[c.talkgroupIndex]?.name ?? `#${c.talkgroupIndex}`}{/if}</td>
           </tr>
         {/each}

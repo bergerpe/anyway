@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryImage, createBackup, parseBackup, serializeBackup, BLOCK_SIZE, SCAN_START } from './backup';
-import { decodeCodeplug, utf16 } from './codeplug';
+import { channelAddr, dcs, decodeCodeplug, utf16 } from './codeplug';
 import type { AnytoneLink } from '../radio/serial';
 
 // Ausschnitt aus einem echten AT-D890UV (FW 1.05), erzeugt mit tools/dump_to_backup.py
 import fixture from './fixtures/sample-backup.json?raw';
+// Nach Änderungsrunde 1 (Kanäle 1–3 geändert, 2049 und 4000 neu, siehe d890/runde-1/Channel.CSV)
+import round1 from './fixtures/round1-backup.json?raw';
 
 
 // Erwartung laut CSV-Export der Original-Software (Channel.CSV, DMRTalkGroups.CSV)
@@ -36,6 +38,7 @@ describe('AT-D890UV Codeplug', () => {
     const c = cp.channels.find((x) => x.number === n)!;
     expect(c).toMatchObject({ name, rxMHz: rx, txMHz: tx, type, power, bandwidthKHz: bw, colorCode: cc, timeslot: ts });
     expect(c.ctcssEncode).toBe(ctcss);
+    expect(c.toneEncode).toBe(ctcss ? ctcss.toFixed(1) : null);
     expect(c.ctcssDecode).toBe(ctcss);
     expect(cp.talkgroups[c.talkgroupIndex].name).toBe(tg);
   });
@@ -55,6 +58,46 @@ describe('AT-D890UV Codeplug', () => {
   it('UTF-16 endet an 0 oder ffff', () => {
     expect(utf16(new Uint8Array([0x41, 0, 0x42, 0, 0, 0, 0x43, 0]))).toBe('AB');
     expect(utf16(new Uint8Array([0x41, 0, 0xff, 0xff]))).toBe('A');
+  });
+});
+
+describe('Änderungsrunde 1', () => {
+  const cp = decodeCodeplug(new MemoryImage(parseBackup(round1).regions));
+  const ch = (n: number) => cp.channels.find((c) => c.number === n)!;
+
+  it('Kanaladressen in Bänken zu 128', () => {
+    expect(channelAddr(1)).toBe(0x01000000);
+    expect(channelAddr(2049)).toBe(0x01800000);
+    expect(channelAddr(4000)).toBe(0x01f80f80);
+    expect(channelAddr(4001)).toBe(0x01f81000); // VFO A
+  });
+
+  it('findet Kanäle laut Belegungs-Bitmap, auch 2049 und 4000', () => {
+    expect(cp.channels.map((c) => c.number)).toEqual([...Array.from({ length: 15 }, (_, i) => i + 1), 2049, 4000]);
+    expect(ch(2049)).toMatchObject({ name: 'TEST 2049', rxMHz: 145.125 });
+    expect(ch(4000)).toMatchObject({ name: 'TEST 4000', rxMHz: 433.125 });
+  });
+
+  it('Kanal 1: DCS, Squelch, Reverse, eigener CTCSS, Korrektur, keine Scanliste', () => {
+    expect(ch(1)).toMatchObject({
+      toneDecode: 'D023N', toneEncode: 'D754I', squelchTone: true, reverse: true,
+      customCtcssHz: 210, correctHz: 50, scanList: null,
+    });
+  });
+
+  it('Kanal 2: Color Codes, Slot, Sprechgruppe, PTT-Sperre, Rufbestätigung', () => {
+    expect(ch(2)).toMatchObject({ colorCode: 5, txColorCode: 9, timeslot: 2, pttProhibit: true, callConfirm: true, bandwidthKHz: 12.5 });
+    expect(cp.talkgroups[ch(2).talkgroupIndex].name).toBe('Local');
+  });
+
+  it('Kanal 3: APRS RX', () => {
+    expect(ch(3).aprsRx).toBe(true);
+    expect(ch(4).aprsRx).toBe(false);
+  });
+
+  it('DCS-Codes', () => {
+    expect(dcs(0x13)).toBe('D023N');
+    expect(dcs(0x3ec)).toBe('D754I');
   });
 });
 

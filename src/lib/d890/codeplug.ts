@@ -5,12 +5,18 @@ import type { MemoryImage } from './backup';
 
 export const ADDR = {
   channels: 0x01000000,
+  channelBitmap: 0x03482a00, // 1 Bit je Kanal (Bit 0 = Kanal 1), auch VFO A/B (4001/4002)
   talkgroups: 0x03a00000,
   radioIds: 0x03680000,
 } as const;
 
 export const CHANNEL_SIZE = 0x80;
-export const CHANNEL_SLOTS = 2048; // dahinter (+0x40000) liegt die Kopie; Kanal 2049–4000: noch offen
+export const CHANNELS = 4000; // dazu VFO A/B als 4001/4002
+export const CHANNEL_BANK = 128; // Kanäle je Bank; Bänke im Abstand 0x80000 (Tabelle + Kopie)
+
+/** Adresse von Kanal n (1-basiert, 4001/4002 = VFO A/B). */
+export const channelAddr = (n: number) =>
+  ADDR.channels + Math.floor((n - 1) / CHANNEL_BANK) * 0x80000 + ((n - 1) % CHANNEL_BANK) * CHANNEL_SIZE;
 export const TALKGROUP_SIZE = 200;
 export const TALKGROUP_SLOTS = 10000;
 
@@ -33,9 +39,19 @@ export interface D890Channel {
   bandwidthKHz: 12.5 | 25;
   ctcssEncode: number | null; // Hz
   ctcssDecode: number | null;
-  /** Codes, die noch nicht dekodiert sind (z. B. DCS) – Rohwert zur Anzeige. */
-  toneRaw: { encodeKind: number; decodeKind: number };
-  colorCode: number;
+  /** Ton als Text wie in der Original-Software: "88.5", "D023N", "D754I" oder null. */
+  toneEncode: string | null;
+  toneDecode: string | null;
+  squelchTone: boolean; // Squelch Mode CTCSS/DCS statt Carrier
+  customCtcssHz: number;
+  reverse: boolean;
+  pttProhibit: boolean;
+  callConfirm: boolean;
+  aprsRx: boolean;
+  correctHz: number; // Correct Frequency
+  scanList: number | null; // Index, null = keine
+  colorCode: number; // RX Color Code
+  txColorCode: number;
   timeslot: 1 | 2;
   talkgroupIndex: number;
 }
@@ -71,6 +87,15 @@ export function utf16(b: Uint8Array): string {
 
 const tone = (kind: number, idx: number) => (kind === 1 && idx < CTCSS.length ? CTCSS[idx] : null);
 
+/** DCS: Code als Oktalziffern im Wert (u16 LE), +512 = invertiert. */
+export const dcs = (v: number) => `D${(v & 0x1ff).toString(8).padStart(3, '0')}${v & 0x200 ? 'I' : 'N'}`;
+
+function toneText(kind: number, ctcssIdx: number, dcsValue: number): string | null {
+  if (kind === 1) return ctcssIdx < CTCSS.length ? CTCSS[ctcssIdx].toFixed(1) : `CTCSS #${ctcssIdx}`;
+  if (kind === 2) return dcs(dcsValue);
+  return kind ? `? (${kind})` : null;
+}
+
 export function decodeChannel(r: Uint8Array, number: number): D890Channel | null {
   if (erased(r) || !isBcd(r.subarray(0, 8))) return null;
   const rx = bcd(r.subarray(0, 4)) / 1e5;
@@ -89,8 +114,18 @@ export function decodeChannel(r: Uint8Array, number: number): D890Channel | null
     bandwidthKHz: flags & 0x10 ? 25 : 12.5,
     ctcssEncode: tone((r[0x09] >> 2) & 3, r[0x0a]),
     ctcssDecode: tone(r[0x09] & 3, r[0x0b]),
-    toneRaw: { encodeKind: (r[0x09] >> 2) & 3, decodeKind: r[0x09] & 3 },
+    toneEncode: toneText((r[0x09] >> 2) & 3, r[0x0a], u16(r, 0x0c)),
+    toneDecode: toneText(r[0x09] & 3, r[0x0b], u16(r, 0x0e)),
+    squelchTone: !!(r[0x19] & 0x10),
+    customCtcssHz: u16(r, 0x10) / 10,
+    reverse: !!(r[0x09] & 0x10),
+    pttProhibit: !!(r[0x09] & 0x20),
+    callConfirm: !!(r[0x09] & 0x40),
+    aprsRx: !!(r[0x21] & 0x20),
+    correctHz: r[0x39] * 10,
+    scanList: r[0x1b] === 0xff ? null : r[0x1b],
     colorCode: r[0x20],
+    txColorCode: r[0x43],
     timeslot: r[0x21] & 1 ? 2 : 1,
     talkgroupIndex: u32(r, 0x14),
   };
@@ -104,11 +139,14 @@ export function decodeTalkGroup(r: Uint8Array, index: number): D890TalkGroup | n
 }
 
 export function decodeCodeplug(mem: MemoryImage): D890Codeplug {
+  // Belegte Kanäle laut Bitmap; fehlt sie in der Sicherung, alle Plätze prüfen.
+  const bitmap = mem.read(ADDR.channelBitmap, Math.ceil(CHANNELS / 8));
   const channels: D890Channel[] = [];
-  for (let i = 0; i < CHANNEL_SLOTS; i++) {
-    const r = mem.read(ADDR.channels + i * CHANNEL_SIZE, CHANNEL_SIZE);
+  for (let n = 1; n <= CHANNELS; n++) {
+    if (bitmap && !(bitmap[(n - 1) >> 3] & (1 << ((n - 1) & 7)))) continue;
+    const r = mem.read(channelAddr(n), CHANNEL_SIZE);
     if (!r) continue;
-    const ch = decodeChannel(r, i + 1);
+    const ch = decodeChannel(r, n);
     if (ch) channels.push(ch);
   }
 

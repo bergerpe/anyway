@@ -28,6 +28,11 @@ export const CTCSS = [
 ];
 export const CHANNEL_TYPES = ['Analog', 'Digital', 'A+D TX A', 'D+A TX D'] as const;
 export const POWERS = ['Low', 'Mid', 'High', 'Turbo'] as const;
+export const PTT_IDS = ['Off', 'Start', 'End', 'Start & End'] as const; // 3 vermutet
+export const OPTIONAL_SIGNALS = ['Off', 'DTMF', '2Tone', '5Tone'] as const; // 2, 3 vermutet
+/** Busy Lock bei analogen Kanälen; bei digitalen heißt 0 „Always“ (TX Permit, Werte 1–3 noch offen). */
+export const BUSY_LOCKS = ['Off', 'Different CDT', 'Channel Free', '?'] as const;
+export const DMR_MODES = ['Simplex', 'Repeater', 'Double Slot'] as const; // Werte wie im CSV-Export
 
 export interface D890Channel {
   number: number; // 1-basiert wie in der Original-Software
@@ -45,8 +50,18 @@ export interface D890Channel {
   squelchTone: boolean; // Squelch Mode CTCSS/DCS statt Carrier
   customCtcssHz: number;
   reverse: boolean;
+  talkAround: boolean;
   pttProhibit: boolean;
   callConfirm: boolean;
+  pttId: (typeof PTT_IDS)[number];
+  optionalSignal: (typeof OPTIONAL_SIGNALS)[number];
+  busyLock: number; // 0 = Off bzw. Always, siehe BUSY_LOCKS
+  workAlone: boolean;
+  dmrMode: (typeof DMR_MODES)[number];
+  smsForbid: boolean;
+  excludeRoaming: boolean;
+  autoScan: boolean;
+  idleTx: boolean;
   aprsRx: boolean;
   correctHz: number; // Correct Frequency
   scanList: number | null; // Index, null = keine
@@ -119,8 +134,19 @@ export function decodeChannel(r: Uint8Array, number: number): D890Channel | null
     squelchTone: !!(r[0x19] & 0x10),
     customCtcssHz: u16(r, 0x10) / 10,
     reverse: !!(r[0x09] & 0x10),
+    talkAround: !!(r[0x09] & 0x80),
     pttProhibit: !!(r[0x09] & 0x20),
     callConfirm: !!(r[0x09] & 0x40),
+    pttId: PTT_IDS[r[0x19] & 3],
+    optionalSignal: OPTIONAL_SIGNALS[(r[0x1a] >> 4) & 3],
+    busyLock: r[0x1a] & 3,
+    workAlone: !!(r[0x21] & 0x80),
+    // 0x34 Bit 1 = direkt statt über Repeater, 0x21 Bit 2 = Double Slot (DCDM)
+    dmrMode: !(r[0x34] & 0x02) ? 'Repeater' : r[0x21] & 0x04 ? 'Double Slot' : 'Simplex',
+    smsForbid: !!(r[0x3b] & 0x04),
+    excludeRoaming: !!(r[0x34] & 0x04),
+    autoScan: !!(r[0x34] & 0x10),
+    idleTx: !!(r[0x34] & 0x20),
     aprsRx: !!(r[0x21] & 0x20),
     correctHz: r[0x39] * 10,
     scanList: r[0x1b] === 0xff ? null : r[0x1b],

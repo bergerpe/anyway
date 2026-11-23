@@ -68,25 +68,33 @@ Jede Bank belegt 0x4000 Bytes; der Abstand 0x80000 lässt Platz für die Kopie.
 | `0x00` | 4 | Empfangsfrequenz, BCD ✓ |
 | `0x04` | 4 | Ablage, BCD ✓ (bei Simplex steht trotzdem ein Wert, z. B. 0,1 MHz) |
 | `0x08` | 1 | Bits 0–1 Kanaltyp (0 Analog, 1 Digital, 2 A+D TX A, 3 D+A TX D) ✓ · Bits 2–3 Leistung (0 Low, 1 Mid, 2 High, 3 Turbo) ✓ · Bit 4 Bandbreite 25 kHz ✓ · Bits 6–7 Ablagerichtung (0 keine, 1 +, 2 −) ✓ |
-| `0x09` | 1 | Bits 0–1 Decode-Art, Bits 2–3 Encode-Art (0 aus, 1 CTCSS, 2 DCS) ✓ · Bit 4 Reverse ✓ · Bit 5 PTT Prohibit ✓ · Bit 6 Call Confirmation ✓ · Bit 7 Talk Around? |
+| `0x09` | 1 | Bits 0–1 Decode-Art, Bits 2–3 Encode-Art (0 aus, 1 CTCSS, 2 DCS) ✓ · Bit 4 Reverse ✓ · Bit 5 PTT Prohibit ✓ · Bit 6 Call Confirmation ✓ · Bit 7 Talk Around ✓ |
 | `0x0A` | 1 | CTCSS Encode, Index in der Standard-Tonliste (9 = 88,5 Hz) ✓ |
 | `0x0B` | 1 | CTCSS Decode, Index ✓ |
 | `0x0C` | 2 | DCS Encode (LE): Code als Oktalziffern, + 0x200 = invertiert (`0x3EC` = D754I) ✓ |
 | `0x0E` | 2 | DCS Decode (LE), `0x13` = D023N ✓ |
 | `0x10` | 2 | Eigener CTCSS-Ton in 0,1 Hz (LE), 1318 = 131,8 Hz ✓ |
 | `0x14` | 4 | Sprechgruppe: Index in der Tabelle `0x03A00000` (LE) ✓ |
-| `0x19` | 1 | Bits 0–1 Optional Signal (1 = DTMF) ✓ · Bit 4 Squelch Mode CTCSS/DCS ✓ |
-| `0x1A` | 1 | Busy Lock und PTT ID: Bits 0–1 = 2 und Bits 4–5 = 1 bei „Channel Free“ + „Start“ – Zuordnung offen (Runde 1b) |
+| `0x19` | 1 | Bits 0–1 PTT ID (0 Off, 1 Start, 2 End) ✓ · Bit 4 Squelch Mode CTCSS/DCS ✓ |
+| `0x1A` | 1 | Bits 0–1 Busy Lock (analog: 0 Off, 1 Different CDT, 2 Channel Free; digital: 0 Always) ✓ · Bits 4–5 Optional Signal (1 = DTMF) ✓ |
 | `0x1B` | 1 | Scanliste, Index (`ff` = keine) ✓ |
 | `0x20` | 1 | RX Color Code ✓ |
-| `0x21` | 1 | Bit 0 Zeitschlitz (0 = TS1, 1 = TS2) ✓ · Bit 5 APRS RX ✓ · Bit 7: Work Alone / Idle TX / DMR Mode / SMS Forbid? |
-| `0x34` | 1 | Bit 1 und Bits 2/4/5: Exclude Roaming, Auto Scan, idle_tx, … – Zuordnung offen (Runde 1b) |
+| `0x21` | 1 | Bit 0 Zeitschlitz (0 = TS1, 1 = TS2) ✓ · Bit 2 Double Slot/DCDM ✓ · Bit 5 APRS RX ✓ · Bit 7 Work Alone ✓ |
+| `0x34` | 1 | Bit 1 DMR direkt (nicht über Repeater) ✓ · Bit 2 Exclude Roaming ✓ · Bit 3 ? (bei Kanal 1–8 gesetzt) · Bit 4 Auto Scan ✓ · Bit 5 Idle TX ✓ |
 | `0x39` | 1 | Correct Frequency in 10 Hz (5 = 50 Hz) ✓ |
-| `0x3B` | 1 | Bit 2: eine der Kanal-2-Optionen aus Runde 1 (offen) |
+| `0x3B` | 1 | Bit 2 SMS Forbid ✓ |
 | `0x43` | 1 | TX Color Code ✓ |
 | `0x44` | 32 | Name, UTF-16LE ✓ |
 
 Busy Lock „Off“ (analog) und „Always“ (digital) sind derselbe Wert 0; die Bedeutung hängt vom Kanaltyp ab.
+
+DMR Mode: 0x34 Bit 1 = 0 → Repeater; Bit 1 = 1 → Simplex, zusätzlich 0x21 Bit 2 = 1 → Double Slot (DCDM) ✓.
+Der CSV-Export führt dafür die Spalten „DMR MODE“ (0 Simplex, 1 Repeater, 2 Double Slot), „Idle TX“ (= 0x34 Bit 1)
+und „Digital Duplex“ (= 0x21 Bit 2); das Kästchen „Idle TX“ der Oberfläche erscheint im CSV als `idle_tx`.
+
+Eigenheiten der Original-Software beim Schreiben: Bei jedem bearbeiteten Kanal, der nicht rein analog ist, stellt
+sie die Bandbreite auf 12,5 kHz. Reverse und Talk Around schließen sich aus. Bei analogen Kanälen ändert sie im
+CSV-Export „DMR MODE“ und „2TONE Decode“, ohne dass sich im Speicher etwas ändert.
 
 ## DMR-Sprechgruppe (200 Bytes)
 

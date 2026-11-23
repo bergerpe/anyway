@@ -7,6 +7,8 @@ import type { AnytoneLink } from '../radio/serial';
 import fixture from './fixtures/sample-backup.json?raw';
 // Nach Änderungsrunde 1 (Kanäle 1–3 geändert, 2049 und 4000 neu, siehe d890/runde-1/Channel.CSV)
 import round1 from './fixtures/round1-backup.json?raw';
+// Nach Runde 1b: je Kanal genau eine Änderung (d890/runde-1b)
+import round1b from './fixtures/round1b-backup.json?raw';
 
 
 // Erwartung laut CSV-Export der Original-Software (Channel.CSV, DMRTalkGroups.CSV)
@@ -81,12 +83,15 @@ describe('Änderungsrunde 1', () => {
   it('Kanal 1: DCS, Squelch, Reverse, eigener CTCSS, Korrektur, keine Scanliste', () => {
     expect(ch(1)).toMatchObject({
       toneDecode: 'D023N', toneEncode: 'D754I', squelchTone: true, reverse: true,
-      customCtcssHz: 210, correctHz: 50, scanList: null,
+      customCtcssHz: 210, correctHz: 50, scanList: null, pttId: 'Start', optionalSignal: 'DTMF', busyLock: 2,
     });
   });
 
   it('Kanal 2: Color Codes, Slot, Sprechgruppe, PTT-Sperre, Rufbestätigung', () => {
-    expect(ch(2)).toMatchObject({ colorCode: 5, txColorCode: 9, timeslot: 2, pttProhibit: true, callConfirm: true, bandwidthKHz: 12.5 });
+    expect(ch(2)).toMatchObject({
+      colorCode: 5, txColorCode: 9, timeslot: 2, pttProhibit: true, callConfirm: true, bandwidthKHz: 12.5,
+      workAlone: true, dmrMode: 'Simplex', smsForbid: true,
+    });
     expect(cp.talkgroups[ch(2).talkgroupIndex].name).toBe('Local');
   });
 
@@ -98,6 +103,29 @@ describe('Änderungsrunde 1', () => {
   it('DCS-Codes', () => {
     expect(dcs(0x13)).toBe('D023N');
     expect(dcs(0x3ec)).toBe('D754I');
+  });
+});
+
+describe('Änderungsrunde 1b', () => {
+  const cp = decodeCodeplug(new MemoryImage(parseBackup(round1b).regions));
+  const ch = (n: number) => cp.channels.find((c) => c.number === n)!;
+
+  it.each([
+    [1, { talkAround: true, reverse: false }],
+    [5, { pttId: 'End' }],
+    [7, { busyLock: 1 }], // Different CDT
+    [4, { workAlone: true }],
+    [6, { idleTx: true }],
+    [8, { dmrMode: 'Double Slot' }],
+    [9, { smsForbid: true }],
+    [2049, { excludeRoaming: true, autoScan: false }],
+    [4000, { autoScan: true, excludeRoaming: false }],
+  ] as const)('Kanal %i', (n, fields) => {
+    expect(ch(n)).toMatchObject(fields);
+  });
+
+  it('unveränderte Kanäle behalten ihre Werte', () => {
+    expect(ch(12)).toMatchObject({ dmrMode: 'Repeater', workAlone: false, idleTx: false, pttId: 'Off', busyLock: 0 });
   });
 });
 

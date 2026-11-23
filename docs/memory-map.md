@@ -213,7 +213,7 @@ Index-Offsets zählen fortlaufend, als gäbe es die Lücken nicht; ein Datensatz
 laufen. Der Kopf enthält die echte Speicheradresse des Endes (Runde 9: `0x0798121A`), das Auffüllen
 (`00` bis zur nächsten 0x100-Grenze + 0x10) wird fortlaufend gerechnet. Anyway hatte zuerst alles zusammenhängend
 ab `0x07900000` geschrieben – die Original-Software las dann nur die ersten 2 448 Kontakte und schrieb beim
-nächsten Hochladen die übrigen 257 als leere Einträge mit ID 0 zurück. Offen: ob auch der Index ab 25 000
+nächsten Hochladen die übrigen 257 als leere Einträge mit ID 0 zurück. Mit dieser Aufteilung zeigt die Original-Software alle 2 706 Kontakte vollständig (bestätigt). Offen: ob auch der Index ab 25 000
 Kontakten (200 000 Bytes) in Abschnitte geteilt wird, und was jenseits von `0x08000000` gilt.
 Größenordnung bei radioid.net: ~320 000 IDs, rund 29 MB; Europa allein ~116 000 IDs, ~10 MB.
 

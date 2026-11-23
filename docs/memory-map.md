@@ -24,7 +24,10 @@ Mitschnitt `d890/runde-7-mitschnitt/mitschnitt.pcapng`, zerlegt mit `tools/usbca
   Prüfsumme = Summe von Adresse, Länge und Daten, unterstes Byte (wie bei der Leseantwort).
   Das Funkgerät bestätigt jeden Befehl mit einem einzelnen `06`. Die Original-Software schreibt nur 16 Bytes je Befehl.
 - Vor dem Schreiben liest die Original-Software einmal `0x04F80020` (16 Bytes: `ff`×8, `00`×8) – Zweck offen.
-- Geschrieben werden **nur die Tabellen bei X**, nie die Kopien bei X ± 0x40000. Die Kopien pflegt das Funkgerät selbst.
+- Geschrieben werden **nur die Tabellen bei X**, nie die Kopien bei X ± 0x40000. Die Kopien pflegt das Funkgerät selbst:
+  Nach dem Umbenennen von Kanal 1 stand der neue Name bei X und X + 0x40000, bei X − 0x40000 noch der alte.
+- Nachgelesen: Alle geschriebenen Bereiche stimmen mit dem Mitschnitt überein, auch `0x18000000` ff. Der Adressraum
+  reicht also über `0x08000000` hinaus; die Sicherung sollte `0x18000000`–`0x18100000` mitnehmen.
 - Geschrieben wird alles Belegte, auch Unverändertes (Runde 7: 7585 Befehle, 121 KB in 3,5 s).
   Die Daten waren byte-gleich mit der Sicherung nach Runde 6.
 - Zusätzlich geschrieben, außerhalb unserer Sicherung: `0x18000000`–`0x18000FA0` (4000 Bytes, 1 Byte je Kanal?),

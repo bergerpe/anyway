@@ -26,6 +26,17 @@ Mitschnitt `d890/runde-7-mitschnitt/mitschnitt.pcapng`, zerlegt mit `tools/usbca
 - Vor dem Schreiben liest die Original-Software einmal `0x04F80020` (16 Bytes: `ff`×8, `00`×8) – Zweck offen.
 - Geschrieben werden **nur die Tabellen bei X**, nie die Kopien bei X ± 0x40000. Die Kopien pflegt das Funkgerät selbst:
   Nach dem Umbenennen von Kanal 1 stand der neue Name bei X und X + 0x40000, bei X − 0x40000 noch der alte.
+- **Erster eigener Schreibtest (Anyway, `tools/anytone_write.py`):**
+  - Nur 2 geänderte Blöcke (`0x01000040`, `0x01000050`) geschrieben: jeweils mit `06` bestätigt, aber **nicht
+    übernommen**. Das Funkgerät hat dabei den Reserveplatz (`0x00FC0000`) gelöscht; der aktive Stand blieb unverändert.
+  - Den ganzen belegten Bereich ab Tabellenanfang geschrieben (`0x01000000`–`0x01000780`, 120 Blöcke, davor wie die
+    Original-Software `R 0x04F80020`): **übernommen**. Volle Sicherung danach: nur die 8 Bytes des Namens anders.
+  - Zurücklesen in derselben Sitzung liefert noch den alten Stand; erst nach `END` und Neustart gilt der neue.
+- **Doppelte Speicherplätze:** Jede Tabelle X hat zwei Plätze, X − 0x40000 und X + 0x40000. Lesen bei X zeigt den
+  aktiven. Geschrieben wird in den Reserveplatz (erst gelöscht), beim Übernehmen wird er aktiv und der bisherige
+  gelöscht. Deshalb wechseln die „Kopien“ bei jedem Schreiben.
+- **Regel für Anyway:** Tabellen immer vollständig ab ihrem Anfang schreiben, so wie die Original-Software – nie
+  einzelne Blöcke. Ein unvollständiges Schreiben verwirft das Funkgerät, ohne den aktiven Stand zu beschädigen.
 - Nachgelesen: Alle geschriebenen Bereiche stimmen mit dem Mitschnitt überein, auch `0x18000000` ff. Der Adressraum
   reicht also über `0x08000000` hinaus; die Sicherung sollte `0x18000000`–`0x18100000` mitnehmen.
 - Geschrieben wird alles Belegte, auch Unverändertes (Runde 7: 7585 Befehle, 121 KB in 3,5 s).

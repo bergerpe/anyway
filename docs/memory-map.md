@@ -44,6 +44,7 @@ Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 | `0x03400000` | UKW-Rundfunkkanäle | „FM CH 1“ |
 | `0x03482A00` | Kanal-Belegung: 1 Bit je Kanal (Bit 0 von Byte 0 = Kanal 1), inkl. 4001/4002 = VFO A/B | 2049, 4000 ✓ |
 | `0x03500000` | Allgemeine Einstellungen („Optional Setting“), siehe unten | 65 Felder ✓ |
+| `0x03501000` | APRS-Einstellungen, siehe unten; Text „Enter Your Sending Text“ UTF-16 bei `0x03501200` | ✓ |
 | `0x03500900` | Einschalttext Zeile 1 (+0x20 Zeile 2), je 16 Zeichen UTF-16; Passwort ASCII bei +0x40 | ✓ |
 | `0x02000000` | Zonenmitglieder: je Zone 0x200 Bytes, u16 Kanalindex (0 = Kanal 1), `ffff` = Ende | 3 Zonen ✓ |
 | `0x03482C00` | Belegungs-Bitmaps: Zonen (+0), Scanlisten (+0x40), Radio-IDs (+0x60) | ✓ |
@@ -175,3 +176,27 @@ Geänderte Bytes ohne CSV-Gegenstück, vermutlich Einstellungen, die der CSV-Exp
 Nicht gefunden: RMV1/RMV2, Work_Zone1/2 (oder PriZone), DigiMoniCc/Id, comVersion, CurWxChan, Ext_Opt1,
 ZoneBarsEn, ApoKind/SmsFormat (eines davon), StartTestGps, WorkCharDisColour, bkpic, VcallRpheader.
 Die APRS-Sendefrequenz steht nicht hier (laut Original-Software bei APRS, Runde 5).
+
+## APRS (`0x03501000`)
+
+Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
+
+| Offset | Inhalt |
+| --- | --- |
+| `0x0A` | Manual TX Interval in s ✓ |
+| `0x0B` | Auto TX Interval, Index der Auswahlliste (CSV-Wert) ✓ |
+| `0x0E`–`0x15` | Feste Position: Breite Grad, Minuten, Hundertstelminuten, N/S; Länge ebenso, E/W ✓ |
+| `0x16` | TOCALL, 6 Zeichen ASCII („APAT81“), `0x1C` TOCALL-SSID ✓ |
+| `0x1D` | Eigenes Rufzeichen, 6 Zeichen ASCII, `0x23` SSID ✓ |
+| `0x24` | Digipeater-Pfad ASCII, bis `0x38` ✓ |
+| `0x39`, `0x3A` | Symboltabelle und Symbol (ASCII) ✓ |
+| `0x3B` | Sendeleistung (CSV-Wert, 0 = Low) ✓ |
+| `0x3C` | 0x14 – Transmit Delay oder Prewave (je 200 ms)? |
+| `0x40` | Digitale APRS-Kanäle 1–8: u16 Kanalindex (0 = Kanal 1, 4000 = VFO A) ✓ |
+| `0x50` | Sprechgruppen 1–8, je 4 Bytes BCD ✓ |
+| `0x79` | Slot von Kanal 1 (weitere vermutlich folgend) ✓ |
+| `0xAC` | Analoge Sendefrequenzen 1–8, je 4 Bytes BCD in 10 Hz ✓ |
+| `0xCD`… | Sieben Felder zu je 7 Bytes mit Positionen (Grad/Min/Hundertstel für Breite und Länge); in Runde 5 wurde der erste Eintrag zu 90°00.00′ / 180°00.00′ – Zweck offen |
+
+„Fixed Location Beacon“ steht nicht hier, sondern bei den allgemeinen Einstellungen (`0x0350014E`,
+im CSV auch „SateLocalKind“).

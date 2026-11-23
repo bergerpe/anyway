@@ -1,4 +1,4 @@
-# AT-D890UV – Speicherbelegung (Stand 2026-11-23, nach Änderungsrunde 1)
+# AT-D890UV – Speicherbelegung (Stand 2026-11-23, nach Änderungsrunde 6)
 
 Ermittelt aus einem Speicherabzug (FW 1.05, HW V100, Variante 0x03) mit bekannter Konfiguration
 (CSV-Export der Original-Software, `d890/csv/`). Werkzeuge: `tools/anytone.py` (lesen),
@@ -62,12 +62,13 @@ Legende: ✓ an allen Beispielen bestätigt · ? Vermutung, zu prüfen
 | `0x03880000` | AM-Flugfunk, 256 × 0x40: 4 Bytes BCD in 10 Hz, Name UTF-16; Belegung `0x03884200` | ✓ |
 | `0x03888000` | AM-Zonen | „AM ZONE 1“ |
 | `0x03A00000` | DMR-Sprechgruppen, je 200 Bytes | 13/13 ✓ |
+| `0x03F80000` | Startbild, 160 × 128 Pixel, RGB565 Big Endian, **spaltenweise** (x außen, y innen), 0xA000 Bytes ohne Kopf; Kopie `0x03FC0000` | 20 480/20 480 Pixel ✓ |
 
 Oberhalb von `0x04000000` liegen weitere Daten bis etwa `0x07A00000` (Kontakte, Texte mit dem Rufzeichen,
 „CHECKING DATA…“); darüber nur noch `ff`. Leere, formatierte 64-KB-Blöcke tragen nur zwei Markierungen
 (+0: zehnmal `55`, +0x1000: `00 01 … 09`) und werden bei der Sicherung übersprungen.
 
-Offen: Optionale Einstellungen, APRS, NXDN-Tabellen, Bereiche `0x04000000–0x04F80000` und `0x06FC0000`.
+Offen: NXDN-Tabellen (die Original-Software zeigt keine NXDN-Seite, exportiert aber `NXSetting.CSV` mit Own ID 1, Station ID 12345), Bereiche `0x04000000–0x04F80000` und `0x06FC0000`.
 `0x00FC0000` ist die Kopie der Kanalbank 0 (X − 0x40000).
 
 ### Kanaladresse
@@ -148,7 +149,20 @@ Revert Channel war in beiden Beispielen „Selected“; Ort noch offen.
 | `0x06` | sechs nullterminierte UTF-16-Texte: Name, Stadt, Rufzeichen, Bundesland, Land, Bemerkung ✓ |
 
 Die Datensätze liegen lückenlos hintereinander. Beim Schreiben müssen Kopf, Index (nach ID sortiert) und
-Datensätze zusammenpassen.
+Datensätze zusammenpassen. `src/lib/d890/contacts.ts` erzeugt für die beiden Kontakte aus Runde 2
+byte-genau dieselben Bereiche wie die Original-Software.
+
+Offen: Nach dem letzten Datensatz (Ende `0x07900070`) stehen bis `0x07900110` Nullbytes, erst dann `ff`.
+Ebenfalls offen: das unterste Bit des Index-Schlüssels (Gruppenruf?), die Höchstzahl an Kontakten, wie
+die Tabellen bei großen Listen weiterlaufen (der Index hat bis `0x07900000` Platz für 917 504 Einträge;
+wohin die Datensätze über `0x08000000` hinaus wachsen, ist ungeprüft), Längengrenzen der Texte.
+Größenordnung bei radioid.net: ~320 000 IDs, rund 29 MB; Europa allein ~116 000 IDs, ~10 MB.
+
+## Startbild (`0x03F80000`)
+
+Wird angezeigt, wenn „StartDspSet“ (Einstellung `0x06`) auf Bild steht. Pixel (x, y) liegt bei
+`(x · 128 + y) · 2`, Wert `RRRRRGGG GGGBBBBB` (Big Endian). Die Original-Software schneidet beim
+Umrechnen ab (kein Runden, kein Dithering). Kodierung: `src/lib/d890/bootimage.ts`.
 
 ## Allgemeine Einstellungen (`0x03500000`)
 

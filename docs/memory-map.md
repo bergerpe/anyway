@@ -94,7 +94,7 @@ senden gesperrt. Kanalnamen mit 16 Zeichen laufen am Display durch.
 
 **Eigene DMR-ID (Runde 14):** Anyway setzt Eintrag 0 der Radio-ID-Liste (auf ihn verweisen die Kanäle) samt Kopie bei
 +0x4000 auf ID und Rufzeichen aus dem Assistenten; weitere IDs bleiben. Am Zonen gewählte Kanäle bleiben erhalten,
-und unveränderte Tabellen werden nicht geschrieben. Am Gerät bestätigt: ID sichtbar, DMR-Repeater OE2XZR öffnet.
+und unveränderte Tabellen werden nicht geschrieben. Am Gerät bestätigt: ID sichtbar, DMR-Repeater OE2XZR öffnet. Runde 15: derselbe Ablauf über die Oberfläche der Browser-App (Assistent → Schreiben → Prüfen) am Gerät erfolgreich.
 
 ## Allgemein
 

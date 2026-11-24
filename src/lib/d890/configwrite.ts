@@ -72,9 +72,9 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   r.set(bcd(tx === rx ? tx : Math.abs(tx - rx)), 4);
   const dir = tx > rx ? 1 : tx < rx ? 2 : 0;
   const digital = ch.mode === 'dmr';
-  if (isPmr446(ch.rxMHz)) { // PMR446: immer Mid und 12,5 kHz, unabhängig von der Konfiguration
+  if (isPmr446(ch.rxMHz)) { // PMR446: immer Low und 12,5 kHz, unabhängig von der Konfiguration
     if (digital) throw new RangeError(`${ch.name}: PMR446 nur analog`);
-    ch = { ...ch, power: 'mid', bandwidthKHz: 12.5 };
+    ch = { ...ch, power: 'low', bandwidthKHz: 12.5 };
   }
   r[0x08] = (digital ? 1 : 0) | (POWER[ch.power] << 2) | (!digital && ch.bandwidthKHz === 25 ? 0x10 : 0) | (dir << 6);
 
@@ -176,7 +176,7 @@ export function encodeTalkGroup(id: number, name: string, group = true): Uint8Ar
 export function tablesFor(config: RadioConfig): number[] {
   const n = writableChannels(config).length;
   const banks = Array.from({ length: Math.ceil(n / CHANNEL_BANK) }, (_, b) => tableOf(channelAddr(b * CHANNEL_BANK + 1)));
-  const t = [...banks, tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
+  const t = [...banks, tableOf(channelAddr(4001)), tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
   if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroups));
   if (config.owner.dmrId) t.push(tableOf(ADDR.radioIds));
   t.push(tableOf(ADDR.scanLists));
@@ -239,6 +239,11 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     at(channelAddr(i + 1), CHANNEL_SIZE).set(encodeChannel(c, tg ?? 0));
     number.set(c.id, i + 1);
   });
+  // VFO A/B (4001/4002): nur die Leistung auf Hi, sonst bleibt alles
+  for (const n of [4001, 4002]) {
+    const r = at(channelAddr(n) + 0x08, 1);
+    if (r[0] !== 0xff) r[0] = (r[0] & ~0x0c) | (POWER.high << 2);
+  }
   const bitmap = at(ADDR.channelBitmap, 500);
   for (let n = 1; n <= 4000; n++) {
     const bit = 1 << ((n - 1) & 7);

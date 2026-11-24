@@ -63,7 +63,7 @@ describe('Kanal kodieren', () => {
 
 describe('Konfiguration einsetzen', () => {
   it('liest nur die nötigen Tabellen', () => {
-    expect(tablesFor(config([fm])).map((a) => a.toString(16))).toEqual(['1000000', '2000000', '2100000', '3480000', '3500000', '3600000', '3a00000']);
+    expect(tablesFor(config([fm])).map((a) => a.toString(16))).toEqual(['1000000', '1f80000', '2000000', '2100000', '3480000', '3500000', '3600000', '3a00000']);
     const many = Array.from({ length: 200 }, (_, i) => ({ ...fm, id: `c${i}` }));
     expect(tablesFor(config(many))).toContain(0x01080000); // Kanal 129 liegt in der zweiten Bank
   });
@@ -274,9 +274,20 @@ describe('APRS', () => {
     expect(z.channelB).toBe(4);
   });
 
-  it('PMR446 immer Mid und 12,5 kHz, Senden optional', () => {
+  it('setzt VFO A/B auf Hi und lässt sonst alles', () => {
+    const cfg = config([fm]);
+    const old = empty(cfg);
+    const bank = old.get(0x01f80000)!;
+    bank.set(encodeChannel({ ...dmr, power: 'low' }), 0x1000); // 4001
+    bank.set(encodeChannel({ ...fm, power: 'turbo' }), 0x1080); // 4002
+    const t = applyConfig(old, cfg).tables.get(0x01f80000)!;
+    expect([t[0x1008], t[0x1088]]).toEqual([0x01 | 0x08 | 0x80, 0x10 | 0x08 | 0x80]); // Ablage minus bleibt
+    expect(t.subarray(0x1009, 0x1080)).toEqual(bank.subarray(0x1009, 0x1080));
+  });
+
+  it('PMR446 immer Low und 12,5 kHz, Senden optional', () => {
     const tx = encodeChannel({ ...pmr, txMHz: 446.00625, power: 'high', bandwidthKHz: 25 });
-    expect([tx[0x08], tx[0x09] & 0x20]).toEqual([0x04, 0]); // Mid, 12,5 kHz
+    expect([tx[0x08], tx[0x09] & 0x20]).toEqual([0x00, 0]); // Low, 12,5 kHz
     expect(encodeChannel(pmr)[0x09] & 0x20).toBe(0x20);
   });
 

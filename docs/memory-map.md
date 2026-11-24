@@ -338,5 +338,6 @@ Runde 15 (am Gerät umgestellt, ausgelesen, verglichen): Einstellungen `0x1F`/`0
 (unbekannt). Anyway legt bei APRS Seite B auf die Zone „APRS“, A wird Hauptseite, Dec Path B.
 Runde 16 (Tasten am Gerät umgestellt): Einstellungen `0x10`/`0x11`/`0x12` = PF1/PF2/PF3 kurz ✓ (vermutlich `0x13`/`0x14`
 P1/P2, `0x41`–`0x45` lang). Funktionsnummern: 2 = TX Power, 18 = Monitor, 51 = APRS Send ✓.
-Anyway setzt bei APRS PF1 = Monitor, PF2 = APRS Send.
+Die Nummern folgen der Liste in der Anleitung (Kap. 4.3: 0 Off, 1 Volt, 2 TX Power, … 18 Monitor).
+Anyway setzt bei APRS PF1 = Monitor, PF2 = APRS Send, PF3 = TX Power (PF1/PF2 am Gerät bestätigt).
 Der Schalter „GPS“ der Einstellungen ist nicht sicher gefunden (vermutlich `0x28`, im Gerät seit Runde 3 = 1).

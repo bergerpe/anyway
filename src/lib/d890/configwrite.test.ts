@@ -269,7 +269,7 @@ describe('APRS', () => {
     s0[0x1f] = 2; s0[0x20] = 1; s0[0x2c] = 1; s0[0x604] = 5; s0[0x1000] = 0; // A stand auf der späteren APRS-Zone
     const s = applyConfig(old, cfg).tables.get(0x03500000)!;
     expect([s[0x1f], s[0x20], s[0x2c], s[0x604], s[0x605], s[0x1000]]).toEqual([0, 2, 0, 0, 0, 1]);
-    expect([s[0x10], s[0x11], s[0x12], s[0x13]]).toEqual([18, 51, 2, s0[0x13]]); // PF1 Monitor, PF2 APRS Send, PF3 TX Power, P1 bleibt
+    expect(s.subarray(0x10, 0x15)).toEqual(s0.subarray(0x10, 0x15)); // Tasten setzt die Seite „Einstellungen“
     const z = decodeCodeplug(image(applyConfig(old, cfg).tables)).zones[2];
     expect(z.channelB).toBe(4);
   });

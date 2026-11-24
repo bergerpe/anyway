@@ -47,7 +47,35 @@ export interface DisplaySettings {
   dmrInfo: { type: boolean; slot: boolean; colorCode: boolean };
 }
 
-export interface RadioSettings { display: DisplaySettings }
+/**
+ * Tastenfunktionen für den Amateurfunk. Nummer = Reihenfolge der Liste in der Anleitung (Kap. 4.3) bzw. im
+ * Programming Guide (12.15); gemessen (Runden 16/19) oder aus der Reihenfolge abgeleitet (TX NR).
+ */
+export const KEY_FUNCTIONS: [number, string][] = [
+  [0, 'aus'], [1, 'Akkuspannung'], [2, 'Sendeleistung'], [3, 'Talk Around'], [4, 'Reverse'], [7, 'VOX'],
+  [8, 'VFO/Kanal'], [10, 'Suchlauf'], [31, 'VFO-Suchlauf'], [15, 'SMS'], [16, 'Wählen'], [17, 'GPS-Info'],
+  [48, 'GPS ein/aus'], [18, 'Monitor (Rauschsperre auf)'], [56, 'Rauschsperre einstellen'], [19, 'Hauptseite A/B'],
+  [29, 'Seite B ein/aus'], [28, 'Digital Monitor'], [39, 'Zeitschlitz'], [41, 'Zone wählen'], [33, 'Rückruf (Last Call)'],
+  [34, 'Kanaltyp'], [51, 'APRS senden'], [52, 'APRS-Info'], [59, 'Rauschunterdrückung RX'], [60, 'Rauschunterdrückung TX'],
+];
+export const KEYS = ['PF1', 'PF2', 'PF3', 'P1', 'P2'] as const;
+export const KEY_HINT: Record<(typeof KEYS)[number], string> = {
+  PF1: 'seitlich oben', PF2: 'seitlich unten', PF3: 'orange, oben', P1: 'unter dem Display links', P2: 'unter dem Display rechts',
+};
+
+export interface KeySettings {
+  /** je Taste [kurz, lang] als Funktionsnummer */
+  keys: Record<(typeof KEYS)[number], [number, number]>;
+  longPressS: number; // 1–5
+  autoLock: boolean;
+}
+
+export interface RadioSettings {
+  display: DisplaySettings;
+  keys: KeySettings;
+  /** Andere DMR-Stationen dürfen die eigene Position abfragen */
+  gpsReply: boolean;
+}
 
 export const defaultSettings = (): RadioSettings => ({
   display: {
@@ -55,6 +83,11 @@ export const defaultSettings = (): RadioSettings => ({
     subChannel: true, showFrequency: false, showTime: true, lastCaller: 2, callDisplay: 1,
     dmrInfo: { type: true, slot: true, colorCode: true },
   },
+  keys: {
+    keys: { PF1: [18, 10], PF2: [51, 17], PF3: [2, 48], P1: [19, 29], P2: [8, 4] },
+    longPressS: 1, autoLock: false,
+  },
+  gpsReply: false,
 });
 
 // Offsets in der Einstellungs-Tabelle (docs/memory-map.md, Runden 3/4/17)
@@ -62,6 +95,8 @@ const O = {
   showFrequency: 0x01, brightness: 0x26, backlight: 0x27, subChannel: 0x2d, lastCaller: 0x4d, showTime: 0x51,
   callDisplay: 0xaf, standbyColor: 0xc0, txBacklight: 0xe0, rxBacklight: 0xe5, channelColorA: 0xe3,
   channelColorB: 0x109, zoneColorA: 0x10d, zoneColorB: 0x10e, dmrInfo: 0x110, nightMode: 0x14d,
+  keyShort: 0x10, keyLong: 0x41, longPress: 0x46, keyLock: 0x02,
+  remoteKill: 0x3c, remoteMonitor: 0x3e, gpsReply: 0x3f,
 } as const;
 
 const int = (v: number, lo: number, hi: number, what: string) => {
@@ -92,6 +127,21 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   t[O.lastCaller] = int(d.lastCaller, 0, LAST_CALLER.length - 1, 'Letzter Anrufer');
   t[O.callDisplay] = int(d.callDisplay, 0, CALL_DISPLAY.length - 1, 'Anrufer-Anzeige');
   t[O.dmrInfo] = (t[O.dmrInfo] & ~0x07) | (d.dmrInfo.type ? 1 : 0) | (d.dmrInfo.slot ? 2 : 0) | (d.dmrInfo.colorCode ? 4 : 0);
+
+  const k = s.keys;
+  KEYS.forEach((key, i) => {
+    const [short, long] = k.keys[key];
+    for (const f of [short, long]) if (!KEY_FUNCTIONS.some(([n]) => n === f)) throw new RangeError(`${key}: Funktion ${f} ist nicht vorgesehen`);
+    t[O.keyShort + i] = short;
+    t[O.keyLong + i] = long;
+  });
+  t[O.longPress] = int(k.longPressS, 1, 5, 'Langer Tastendruck') - 1;
+  t[O.keyLock] = k.autoLock ? 1 : 0;
+
+  // Betriebsfunk-Funktionen immer aus; Positionsabfrage nur auf Wunsch
+  t[O.remoteKill] = 0;
+  t[O.remoteMonitor] = 0;
+  t[O.gpsReply] = s.gpsReply ? 1 : 0;
   return t;
 }
 

@@ -339,7 +339,11 @@ Runde 15 (am Gerät umgestellt, ausgelesen, verglichen): Einstellungen `0x1F`/`0
 Runde 16 (Tasten am Gerät umgestellt): Einstellungen `0x10`/`0x11`/`0x12` = PF1/PF2/PF3 kurz ✓ (vermutlich `0x13`/`0x14`
 P1/P2, `0x41`–`0x45` lang). Funktionsnummern: 2 = TX Power, 18 = Monitor, 51 = APRS Send ✓.
 Die Nummern folgen der Liste in der Anleitung (Kap. 4.3: 0 Off, 1 Volt, 2 TX Power, … 18 Monitor).
-Anyway setzt bei APRS PF1 = Monitor, PF2 = APRS Send, PF3 = TX Power (PF1/PF2 am Gerät bestätigt).
+Runde 19: P1/P2 kurz `0x13`/`0x14` ✓, lang PF1/PF2/PF3/P1/P2 `0x41`–`0x45` ✓. Gemessen: 4 Reverse, 10 Scan, 17 GPS Info,
+29 Sub CH Hide, 48 GPS, 51 APRS Send, 56 Squelch, 59 RX NR; Rest aus der Reihenfolge (Anleitung bis 44, Programming Guide
+ab GPS: 49 Ch. Name, 50 CDT Scan, 52 Analog APRS Info … 60 TX NR). Langer Druck `0x46` = Sekunden − 1, Tastensperre `0x02`
+(0 manuell). Werkseinstellung: PF1 Volt, PF2 Monitor, PF3 Alarm, P1 Hauptseite, P2 VFO/MR.
+Die Tasten setzt die Seite „Einstellungen“ (nicht mehr der Assistent).
 Runde 17 (Anzeige am Gerät umgestellt): `0x01` Kanalname/Frequenz (0 Name, 1 Frequenz) ✓, `0x51` Uhrzeit anzeigen
 (1 an) ✓, `0xC0` Farbe der Standby-Schrift (CHG Font Color) ✓.
 Farblisten (Screenshots der Original-Software, an Werkswerten bestätigt): Kanal-, Zonen- und Rufzeichenfarbe

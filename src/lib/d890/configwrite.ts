@@ -139,10 +139,6 @@ const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
 const WORK_ZONE_A = 0x1f;
 const WORK_ZONE_B = 0x20;
 const MAIN_SIDE = 0x2c;
-// Tasten kurz gedrückt PF1/PF2/PF3 bei 0x10/0x11/0x12, Funktionsnummern aus Runde 16
-const KEY_PF1 = 0x10, KEY_PF2 = 0x11, KEY_PF3 = 0x12;
-// Nummern = Reihenfolge der Liste in der Anleitung (4.3): 0 Off, 1 Volt, 2 TX Power … 18 Monitor
-const KEY_TX_POWER = 2, KEY_MONITOR = 18, KEY_APRS_SEND = 51;
 const DEC_PATH = 0x00; // APRS +0x00: Dec Path (0 = A, 1 = B), Runde 15
 
 /**
@@ -355,9 +351,6 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
       if (zoneA[0] === aprsZone || zoneA[0] >= zones.length) zoneA[0] = 0;
       at(SETTINGS + MAIN_SIDE, 1)[0] = 0;
       at(APRS + DEC_PATH, 1)[0] = 1; // APRS auf Seite B dekodieren
-      at(SETTINGS + KEY_PF1, 1)[0] = KEY_MONITOR; // Rauschsperre öffnen
-      at(SETTINGS + KEY_PF2, 1)[0] = KEY_APRS_SEND; // Bake von Hand senden
-      at(SETTINGS + KEY_PF3, 1)[0] = KEY_TX_POWER;
     } else notes.push('APRS: kein APRS-Kanal in den Zonen – Seite B bleibt, wie sie ist.');
   }
   return { tables, notes };

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Einstellungen, nach Gruppen. Geschrieben wird nur die Einstellungs-Tabelle; Kanäle, Zonen usw. bleiben.
-  import { BACKLIGHT, CALL_DISPLAY, COLOR_PACKAGES, LAST_CALLER, applySettings, defaultSettings, type RadioSettings } from '../d890/settingswrite';
+  import { BACKLIGHT, CALL_DISPLAY, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applySettings, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
   import { SETTINGS } from '../d890/settings';
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
@@ -8,11 +8,24 @@
   import WriteStatus from './WriteStatus.svelte';
 
   const KEY = 'anyway.settings.v1';
+  // Ohne APRS im Assistenten: PF2 kurz Talk Around statt APRS senden
+  function defaultSettings(): RadioSettings {
+    const d = baseDefaults();
+    try {
+      const w = JSON.parse(localStorage.getItem('anyway.wizard.v1') ?? 'null');
+      if (w && !w.features?.aprs) d.keys.keys.PF2[0] = 3;
+    } catch { /* Standard */ }
+    return d;
+  }
   const load = (): RadioSettings => {
     const d = defaultSettings();
     try {
       const s = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-      if (s?.display) return { ...d, display: { ...d.display, ...s.display, dmrInfo: { ...d.display.dmrInfo, ...s.display.dmrInfo } } };
+      if (s?.display) return {
+        ...d, ...s,
+        display: { ...d.display, ...s.display, dmrInfo: { ...d.display.dmrInfo, ...s.display.dmrInfo } },
+        keys: { ...d.keys, ...s.keys, keys: { ...d.keys.keys, ...s.keys?.keys } },
+      };
     } catch { /* Standard */ }
     return d;
   };
@@ -35,7 +48,7 @@
 
   async function write() {
     const snap = $state.snapshot(s) as RadioSettings;
-    if (!confirm('Anzeige-Einstellungen ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
+    if (!confirm('Einstellungen (Anzeige, Tasten) ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
       + 'Kontakte und APRS bleiben. Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('settings', [SETTINGS], SLOT,
       (old) => planRegions(new Map([[SETTINGS, applySettings(old.get(SETTINGS)!, snap)]]), old),
@@ -111,6 +124,38 @@
   </div>
 </section>
 
+<section class="card">
+  <h3>Tasten</h3>
+  <table class="keys">
+    <thead><tr><th>Taste</th><th>kurz drücken</th><th>lang drücken</th></tr></thead>
+    <tbody>
+      {#each KEYS as k (k)}
+        <tr>
+          <td><strong>{k}</strong> <span class="hint">{KEY_HINT[k]}</span></td>
+          {#each [0, 1] as i (i)}
+            <td><select bind:value={s.keys.keys[k][i]} aria-label="{k} {i ? 'lang' : 'kurz'}">
+              {#each KEY_FUNCTIONS as [n, label] (n)}<option value={n}>{label}</option>{/each}
+            </select></td>
+          {/each}
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+  <div class="grid">
+    <label class="field"><span>Langer Druck ab</span>
+      <select bind:value={s.keys.longPressS}>{#each [1, 2, 3, 4, 5] as v (v)}<option value={v}>{v} s</option>{/each}</select></label>
+    <label class="field"><span>Tastensperre</span>
+      <select bind:value={s.keys.autoLock}><option value={false}>von Hand</option><option value={true}>automatisch</option></select></label>
+  </div>
+</section>
+
+<section class="card">
+  <h3>Sicherheit</h3>
+  <label><input type="checkbox" bind:checked={s.gpsReply} /> Andere DMR-Stationen dürfen meine Position abfragen</label>
+  <p class="hint">Fernabschaltung (Remote Kill) und Fernüberwachung (Remote Monitor) aus dem Betriebsfunk schaltet
+    Anyway immer ab.</p>
+</section>
+
 <div class="row">
   <button onclick={() => (s = defaultSettings())}>Vorschläge wiederherstellen</button>
   <button class="primary" disabled={radio.state !== 'connected' || writeBusy()}
@@ -142,4 +187,7 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.4rem 1.2rem; margin-top: 1rem; }
   .checks { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-top: 0.8rem; }
   .row { display: flex; gap: 0.6rem; margin: 1rem 0; }
+  .card + .card { margin-top: 1rem; }
+  .keys td { padding: 0.25rem 0.6rem 0.25rem 0; }
+  .keys select { width: 100%; }
 </style>

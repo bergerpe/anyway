@@ -23,7 +23,7 @@ describe('Einstellungen: Anzeige', () => {
   it('ändert sonst nichts', () => {
     const old = table();
     const t = applySettings(old, defaultSettings());
-    const touched = new Set([0x01, 0x26, 0x27, 0x2d, 0x4d, 0x51, 0xaf, 0xc0, 0xe0, 0xe3, 0xe5, 0x109, 0x10d, 0x10e, 0x110, 0x14d]);
+    const touched = new Set([0x02, 0x10, 0x11, 0x12, 0x13, 0x14, 0x3c, 0x3e, 0x3f, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x01, 0x26, 0x27, 0x2d, 0x4d, 0x51, 0xaf, 0xc0, 0xe0, 0xe3, 0xe5, 0x109, 0x10d, 0x10e, 0x110, 0x14d]);
     for (let i = 0; i < SLOT; i++) if (!touched.has(i) && t[i] !== old[i]) throw new Error(`0x${i.toString(16)} geändert`);
     expect(old).toEqual(table());
   });
@@ -32,6 +32,13 @@ describe('Einstellungen: Anzeige', () => {
     const s = defaultSettings();
     s.display.colors = 'night';
     expect(applySettings(table(), s)[0xc0]).toBe(2);
+  });
+
+  it('Tasten wie besprochen, Fernfunktionen aus (Werte aus Runde 16/19)', () => {
+    const t = applySettings(table(), defaultSettings());
+    expect([...t.subarray(0x10, 0x15)]).toEqual([18, 51, 2, 19, 8]);
+    expect([...t.subarray(0x41, 0x46)]).toEqual([10, 17, 48, 29, 4]);
+    expect([t[0x46], t[0x02], t[0x3c], t[0x3e], t[0x3f]]).toEqual([0, 0, 0, 0, 0]);
   });
 
   it('lehnt ungültige Werte ab', () => {

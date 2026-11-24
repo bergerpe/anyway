@@ -362,4 +362,7 @@ Farblisten (Screenshots der Original-Software, an Werkswerten bestätigt): Kanal
 Last Caller `0x4D`: 0 aus, 1 ID, 2 Rufzeichen, 3 beides. Call Display Mode `0xAF`: 0 Talker Alias aus, 1 Rufzeichen,
 2 Name. Runde 18 (mit Anyway geschrieben, am Gerät geprüft): Helligkeit `0x26` = Stufe − 1 ✓; `0x110` Bit 0/1/2 =
 Kanaltyp/Zeitschlitz/CC ✓; `0xE0`/`0xE5` = Sekunden (0 = aus bzw. immer), nur in der Original-Software sichtbar. Nicht im Gerätemenü, daher noch offen: Rufzeichenfarbe, Lautstärkebalken.
-Der Schalter „GPS“ der Einstellungen ist nicht sicher gefunden (vermutlich `0x28`, im Gerät seit Runde 3 = 1).
+Runde 20 (am Gerät umgestellt): `0x28` GPS ein/aus ✓, `0x30` Zeitzone (14 = UTC+1, 15 = UTC+2) ✓. `0x105` Satellitensysteme
+(0 GPS, 1 BDS, 2 GPS+BDS, 3 GLONASS, 4 GPS+GLONASS, 5 BDS+GLONASS, 6 alle). `0x06` Einschaltanzeige (0 Standard, 1 Text,
+2 eigenes Bild), Text bei `+0x900`/`+0x920` UTF-16 mit 00 aufgefüllt (Original-Software: 14 Zeichen). `0x03` automatisch
+aus (0 aus, 10/30/60/120 min), `0x0B` Stromsparen (0 aus, 1 1:1, 2 2:1).

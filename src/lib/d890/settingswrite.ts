@@ -114,7 +114,22 @@ export interface OperationSettings {
   steTimeMs: number; // 10–1000 in 10er-Schritten
 }
 
+export const STARTUP_SCREEN = ['Standardbild', 'Text', 'eigenes Bild'] as const;
+export const STARTUP_TEXT_MAX = 14; // Kästchen in der Original-Software
+export const GPS_SYSTEMS = ['GPS', 'BDS', 'GPS + BDS', 'GLONASS', 'GPS + GLONASS', 'BDS + GLONASS', 'alle'] as const;
+/** Zeitzonen, Wert laut Original-Software bzw. Runde 20 (14 = UTC+1, 15 = UTC+2) */
+export const TIME_ZONES: [number, string][] = [[14, 'UTC+1 (Winterzeit)'], [15, 'UTC+2 (Sommerzeit)']];
+export const AUTO_OFF = ['aus', '10 min', '30 min', '60 min', '120 min'] as const;
+export const POWER_SAVE = ['aus', '1:1', '2:1'] as const;
+
+export interface StartupSettings { screen: number; text: [string, string] }
+export interface GpsSettings { on: boolean; systems: number; timeZone: number }
+export interface PowerSettings { autoOff: number; powerSave: number }
+
 export interface RadioSettings {
+  startup: StartupSettings;
+  gps: GpsSettings;
+  power: PowerSettings;
   display: DisplaySettings;
   operation: OperationSettings;
   audio: AudioSettings;
@@ -123,7 +138,10 @@ export interface RadioSettings {
   gpsReply: boolean;
 }
 
-export const defaultSettings = (): RadioSettings => ({
+export const defaultSettings = (callsign = ''): RadioSettings => ({
+  startup: { screen: 2, text: [callsign.toUpperCase().slice(0, STARTUP_TEXT_MAX), ''] },
+  gps: { on: true, systems: 0, timeZone: 14 },
+  power: { autoOff: 0, powerSave: 1 },
   display: {
     colors: 'clear', brightness: 3, backlight: 7, txBacklightS: 5, rxBacklightS: 5, nightMode: false,
     subChannel: true, showFrequency: false, showTime: true, lastCaller: 2, callDisplay: 1,
@@ -152,6 +170,7 @@ const O = {
   keyShort: 0x10, keyLong: 0x41, longPress: 0x46, keyLock: 0x02,
   remoteKill: 0x3c, remoteMonitor: 0x3e, gpsReply: 0x3f,
   keyTone: 0x00, startupSound: 0x39, talkPermit: 0x31, analogIdleTone: 0x111, digitalIdleTone: 0x36, smsRing: 0x29,
+  startupScreen: 0x06, startupText: 0x900, gpsOn: 0x28, gpsSystems: 0x105, timeZone: 0x30, autoOff: 0x03, powerSave: 0x0b,
   squelchA: 0x09, squelchB: 0x0a, step: 0x08, tot: 0x04, totWarning: 0x10b, tbst: 0x2e, txPowerAgc: 0x10c,
   digitalMonitor: 0x49, steCtcss: 0x17, steNoSignal: 0x18, steTime: 0x106,
   callRing: 0x2f, maxVolume: 0x3b, maxHeadphone: 0x52, micDmr: 0x0f, micAnalog: 0x113, drc: 0x147, rxNr: 0x148, txNr: 0x149,
@@ -185,6 +204,21 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   t[O.lastCaller] = int(d.lastCaller, 0, LAST_CALLER.length - 1, 'Letzter Anrufer');
   t[O.callDisplay] = int(d.callDisplay, 0, CALL_DISPLAY.length - 1, 'Anrufer-Anzeige');
   t[O.dmrInfo] = (t[O.dmrInfo] & ~0x07) | (d.dmrInfo.type ? 1 : 0) | (d.dmrInfo.slot ? 2 : 0) | (d.dmrInfo.colorCode ? 4 : 0);
+
+  const st = s.startup;
+  t[O.startupScreen] = int(st.screen, 0, STARTUP_SCREEN.length - 1, 'Einschaltanzeige');
+  st.text.forEach((line, i) => {
+    if (line.length > STARTUP_TEXT_MAX || !/^[\x20-\x7e]*$/.test(line)) throw new RangeError(`Einschalttext Zeile ${i + 1}: höchstens ${STARTUP_TEXT_MAX} Zeichen ohne Umlaute`);
+    const o = O.startupText + i * 0x20;
+    t.fill(0, o, o + 0x20);
+    for (let k = 0; k < line.length; k++) t[o + k * 2] = line.charCodeAt(k);
+  });
+  t[O.gpsOn] = s.gps.on ? 1 : 0;
+  t[O.gpsSystems] = int(s.gps.systems, 0, GPS_SYSTEMS.length - 1, 'Satellitensysteme');
+  if (!TIME_ZONES.some(([v]) => v === s.gps.timeZone)) throw new RangeError(`Zeitzone ${s.gps.timeZone} ist nicht vorgesehen`);
+  t[O.timeZone] = s.gps.timeZone;
+  t[O.autoOff] = int(s.power.autoOff, 0, AUTO_OFF.length - 1, 'Automatisch ausschalten');
+  t[O.powerSave] = int(s.power.powerSave, 0, POWER_SAVE.length - 1, 'Stromsparmodus');
 
   const op = s.operation;
   t[O.squelchA] = int(op.squelchA, 0, 5, 'Rauschsperre A');

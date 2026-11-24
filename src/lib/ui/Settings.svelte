@@ -1,6 +1,6 @@
 <script lang="ts">
   // Einstellungen, nach Gruppen. Geschrieben wird nur die Einstellungs-Tabelle; Kanäle, Zonen usw. bleiben.
-  import { BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applySettings, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
+  import { AUTO_OFF, GPS_SYSTEMS, POWER_SAVE, STARTUP_SCREEN, STARTUP_TEXT_MAX, TIME_ZONES, BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applySettings, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
   import { SETTINGS } from '../d890/settings';
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
@@ -10,9 +10,10 @@
   const KEY = 'anyway.settings.v1';
   // Ohne APRS im Assistenten: PF2 kurz Talk Around statt APRS senden
   function defaultSettings(): RadioSettings {
-    const d = baseDefaults();
+    let d = baseDefaults();
     try {
       const w = JSON.parse(localStorage.getItem('anyway.wizard.v1') ?? 'null');
+      if (w?.callsign) d = baseDefaults(String(w.callsign).trim());
       if (w && !w.features?.aprs) d.keys.keys.PF2[0] = 3;
     } catch { /* Standard */ }
     return d;
@@ -26,6 +27,9 @@
         display: { ...d.display, ...s.display, dmrInfo: { ...d.display.dmrInfo, ...s.display.dmrInfo } },
         audio: { ...d.audio, ...s.audio },
         operation: { ...d.operation, ...s.operation },
+        startup: { ...d.startup, ...s.startup },
+        gps: { ...d.gps, ...s.gps },
+        power: { ...d.power, ...s.power },
         keys: { ...d.keys, ...s.keys, keys: { ...d.keys.keys, ...s.keys?.keys } },
       };
     } catch { /* Standard */ }
@@ -50,7 +54,7 @@
 
   async function write() {
     const snap = $state.snapshot(s) as RadioSettings;
-    if (!confirm('Einstellungen (Anzeige, Funkbetrieb, Töne, Tasten) ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
+    if (!confirm('Einstellungen ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
       + 'Kontakte und APRS bleiben. Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('settings', [SETTINGS], SLOT,
       (old) => planRegions(new Map([[SETTINGS, applySettings(old.get(SETTINGS)!, snap)]]), old),
@@ -219,6 +223,42 @@
   <label><input type="checkbox" bind:checked={s.gpsReply} /> Andere DMR-Stationen dürfen meine Position abfragen</label>
   <p class="hint">Fernabschaltung (Remote Kill) und Fernüberwachung (Remote Monitor) aus dem Betriebsfunk schaltet
     Anyway immer ab.</p>
+</section>
+
+<section class="card">
+  <h3>Einschalten</h3>
+  <div class="grid">
+    <label class="field"><span>Anzeige beim Einschalten</span>
+      <select bind:value={s.startup.screen}>{#each STARTUP_SCREEN as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>Text Zeile 1</span>
+      <input type="text" bind:value={s.startup.text[0]} maxlength={STARTUP_TEXT_MAX} /></label>
+    <label class="field"><span>Text Zeile 2</span>
+      <input type="text" bind:value={s.startup.text[1]} maxlength={STARTUP_TEXT_MAX} /></label>
+  </div>
+  <p class="hint">„Eigenes Bild“ zeigt das Bild von der Seite „Startbild“. Text: je Zeile bis {STARTUP_TEXT_MAX} Zeichen, ohne Umlaute.</p>
+</section>
+
+<section class="card">
+  <h3>GPS und Zeit</h3>
+  <div class="grid">
+    <label class="field"><span>Satellitensysteme</span>
+      <select bind:value={s.gps.systems}>{#each GPS_SYSTEMS as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>Zeitzone</span>
+      <select bind:value={s.gps.timeZone}>{#each TIME_ZONES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>
+  </div>
+  <div class="checks"><label><input type="checkbox" bind:checked={s.gps.on} /> GPS an</label></div>
+  <p class="hint">Die Uhrzeit kommt vom GPS. Auf Sommerzeit stellt das Gerät nicht selbst um – dafür die Zeitzone wechseln.</p>
+</section>
+
+<section class="card">
+  <h3>Strom sparen</h3>
+  <div class="grid">
+    <label class="field"><span>Automatisch ausschalten</span>
+      <select bind:value={s.power.autoOff}>{#each AUTO_OFF as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>Stromsparmodus</span>
+      <select bind:value={s.power.powerSave}>{#each POWER_SAVE as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+  </div>
+  <p class="hint">Im Stromsparmodus schläft der Empfänger in Pausen; bei 2:1 kann der Anfang einer Durchsage verloren gehen.</p>
 </section>
 
 <div class="row">

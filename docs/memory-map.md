@@ -340,4 +340,12 @@ Runde 16 (Tasten am Gerät umgestellt): Einstellungen `0x10`/`0x11`/`0x12` = PF1
 P1/P2, `0x41`–`0x45` lang). Funktionsnummern: 2 = TX Power, 18 = Monitor, 51 = APRS Send ✓.
 Die Nummern folgen der Liste in der Anleitung (Kap. 4.3: 0 Off, 1 Volt, 2 TX Power, … 18 Monitor).
 Anyway setzt bei APRS PF1 = Monitor, PF2 = APRS Send, PF3 = TX Power (PF1/PF2 am Gerät bestätigt).
+Runde 17 (Anzeige am Gerät umgestellt): `0x01` Kanalname/Frequenz (0 Name, 1 Frequenz) ✓, `0x51` Uhrzeit anzeigen
+(1 an) ✓, `0xC0` Farbe der Standby-Schrift (CHG Font Color) ✓.
+Farblisten (Screenshots der Original-Software, an Werkswerten bestätigt): Kanal-, Zonen- und Rufzeichenfarbe
+0 Orange, 1 Rot, 2 Gelb, 3 Grün, 4 Türkis, 5 Blau, 6 Weiß; Standby-Schrift 0 Weiß, 1 Schwarz, 2 Orange, 3 Rot, 4 Gelb,
+5 Grün, 6 Türkis, 7 Blau. Auto Backlight `0x27`: 0 immer, 5/10/15/20/25/30 s, 1/2/3/4/5/15/30/45/60 min (Index).
+Last Caller `0x4D`: 0 aus, 1 ID, 2 Rufzeichen, 3 beides. Call Display Mode `0xAF`: 0 Talker Alias aus, 1 Rufzeichen,
+2 Name. Annahmen, am Gerät zu prüfen: Helligkeit `0x26` = Stufe − 1; `0x110` Bit 0/1/2 = Kanaltyp/Zeitschlitz/CC;
+`0xE0`/`0xE5` = Sekunden (0 = aus bzw. immer). Nicht im Gerätemenü, daher noch offen: Rufzeichenfarbe, Lautstärkebalken.
 Der Schalter „GPS“ der Einstellungen ist nicht sicher gefunden (vermutlich `0x28`, im Gerät seit Runde 3 = 1).

@@ -347,7 +347,7 @@ Die Tasten setzt die Seite „Einstellungen“ (nicht mehr der Assistent).
 Töne/Lautstärke (Auswahllisten aus Screenshots, mit Gerätewerten abgeglichen): `0x00` Tastenton, `0x39` Einschaltton,
 `0x31` Talk Permit (0 aus, 1 Digital, 2 Analog, 3 beides), `0x111`/`0x36` Kanal-frei-Ton analog (aus/an) bzw. digital
 (aus, Typ 1–3), `0x29`/`0x2F` SMS-/Rufton (0 aus, 1 Klingeln), `0x3B`/`0x52` Höchstlautstärke/Kopfhörer = angezeigte Zahl
-(am Gerät zu prüfen), `0x0F`/`0x113` Mikrofon DMR/analog (0–4 = Stufe 1–5, 5 Auto), `0x147` DRC, `0x148`/`0x149` RX/TX NR
+(am Gerät bestätigt), `0x0F`/`0x113` Mikrofon DMR/analog (0–4 = Stufe 1–5, 5 Auto), `0x147` DRC, `0x148`/`0x149` RX/TX NR
 (0 aus, 1–5).
 Runde 17 (Anzeige am Gerät umgestellt): `0x01` Kanalname/Frequenz (0 Name, 1 Frequenz) ✓, `0x51` Uhrzeit anzeigen
 (1 an) ✓, `0xC0` Farbe der Standby-Schrift (CHG Font Color) ✓.

@@ -346,6 +346,6 @@ Farblisten (Screenshots der Original-Software, an Werkswerten bestätigt): Kanal
 0 Orange, 1 Rot, 2 Gelb, 3 Grün, 4 Türkis, 5 Blau, 6 Weiß; Standby-Schrift 0 Weiß, 1 Schwarz, 2 Orange, 3 Rot, 4 Gelb,
 5 Grün, 6 Türkis, 7 Blau. Auto Backlight `0x27`: 0 immer, 5/10/15/20/25/30 s, 1/2/3/4/5/15/30/45/60 min (Index).
 Last Caller `0x4D`: 0 aus, 1 ID, 2 Rufzeichen, 3 beides. Call Display Mode `0xAF`: 0 Talker Alias aus, 1 Rufzeichen,
-2 Name. Annahmen, am Gerät zu prüfen: Helligkeit `0x26` = Stufe − 1; `0x110` Bit 0/1/2 = Kanaltyp/Zeitschlitz/CC;
-`0xE0`/`0xE5` = Sekunden (0 = aus bzw. immer). Nicht im Gerätemenü, daher noch offen: Rufzeichenfarbe, Lautstärkebalken.
+2 Name. Runde 18 (mit Anyway geschrieben, am Gerät geprüft): Helligkeit `0x26` = Stufe − 1 ✓; `0x110` Bit 0/1/2 =
+Kanaltyp/Zeitschlitz/CC ✓; `0xE0`/`0xE5` = Sekunden (0 = aus bzw. immer), nur in der Original-Software sichtbar. Nicht im Gerätemenü, daher noch offen: Rufzeichenfarbe, Lautstärkebalken.
 Der Schalter „GPS“ der Einstellungen ist nicht sicher gefunden (vermutlich `0x28`, im Gerät seit Runde 3 = 1).

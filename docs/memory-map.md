@@ -88,6 +88,10 @@ Korrektur erzeugt Anyway aus ihrem Stand dieselben Tabellen bis auf den Squelch-
 Außerdem wie die Original-Software: unbenutzte Tonfelder 0, bei Kanälen ohne Ablage steht die Sendefrequenz im
 Ablagefeld.
 
+**Bestätigt (Runde 13, 24.11.2026):** Vom alten Stand (15 Kanäle, 3 Zonen) aus hat Anyway die 94 Kanäle in 4 Zonen
+geschrieben; Gerät startet normal, Zonen und Kanäle stimmen, FM-Repeater OE2XZR 2 m erreichbar, PMR-Kanäle
+senden gesperrt. Kanalnamen mit 16 Zeichen laufen am Display durch.
+
 ## Allgemein
 
 - **Texte** sind UTF-16LE, nullterminiert (Kanalnamen 16 Zeichen = 32 Bytes). ASCII nur bei einzelnen Feldern

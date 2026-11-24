@@ -56,7 +56,7 @@
     return true;
   });
 
-  const WRITE_ENABLED = false; // bis die Ursache von „Program Error“ (Runde 11) geklärt ist
+  const WRITE_ENABLED = true; // Runde 13: am Gerät bestätigt (Ursache von „Program Error“ in Runde 11 behoben)
   let writeNotes = $state<string[]>([]);
   async function writeToRadio() {
     if (!config) return;
@@ -221,7 +221,6 @@
     {/each}
     <div class="row" style="margin-top: 1rem">
       <button onclick={download}>Konfiguration speichern (.json)</button>
-      <!-- Gesperrt: erster Test am Gerät endete mit „Program Error“ (docs/memory-map.md, Runde 11) -->
       <button class="primary" disabled={!WRITE_ENABLED || radio.state !== 'connected' || writeBusy()}
               title={!WRITE_ENABLED ? 'Noch gesperrt: Der erste Test am Gerät brachte eine Fehlermeldung, die Ursache wird gesucht.' : radio.state !== 'connected' ? 'Zuerst oben mit dem Funkgerät verbinden' : ''} onclick={writeToRadio}>
         Ins Funkgerät schreiben

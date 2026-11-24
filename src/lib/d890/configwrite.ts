@@ -14,6 +14,8 @@ import { ADDR, CHANNEL_BANK, CHANNEL_SIZE, CTCSS, TALKGROUP_SIZE, channelAddr } 
 
 export const SLOT = 0x40000; // Größe eines Tabellenplatzes (Tabelle X, Kopie X ± 0x40000)
 export const MAX_ZONES = 250;
+const RADIO_ID_SIZE = 0x40;
+const RADIO_ID_ACTIVE = 0x4000; // Kopie von Eintrag 0
 export const ZONE_MEMBERS = 0x200 / 2 - 1; // u16-Liste mit ffff-Ende
 const TG_PER_SLOT = Math.floor(SLOT / TALKGROUP_SIZE);
 
@@ -101,6 +103,7 @@ export function tablesFor(config: RadioConfig): number[] {
   const banks = Array.from({ length: Math.ceil(n / CHANNEL_BANK) }, (_, b) => tableOf(channelAddr(b * CHANNEL_BANK + 1)));
   const t = [...banks, tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
   if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroups));
+  if (config.owner.dmrId) t.push(tableOf(ADDR.radioIds));
   return [...new Set(t)].sort((a, b) => a - b);
 }
 
@@ -180,8 +183,15 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     const name = at(ADDR.zoneNames + i * 0x40, 0x40);
     name.fill(0xff);
     putUtf16(name, 0, z.name, 0x20);
-    at(ADDR.zoneChannelA + i * 2, 2).set([0, 0]);
-    at(ADDR.zoneChannelB + i * 2, 2).set([members.length > 1 ? 1 : 0, 0]);
+    // Am Gerät gewählten Kanal (Position in der Zone) behalten, solange es ihn gibt; sonst erster/zweiter Kanal
+    const keep = (base: number, fallback: number) => {
+      const p = at(base + i * 2, 2);
+      const cur = p[0] | (p[1] << 8);
+      const v = cur < members.length ? cur : Math.min(fallback, Math.max(0, members.length - 1));
+      p.set([v & 0xff, v >> 8]);
+    };
+    keep(ADDR.zoneChannelA, 0);
+    keep(ADDR.zoneChannelB, 1);
     if (members.length) zoneBits[i >> 3] |= 1 << (i & 7);
   });
   // Plätze früherer Zonen leeren, damit nichts Altes stehen bleibt
@@ -189,6 +199,19 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     at(ADDR.zoneMembers + i * 0x200, 0x200).fill(0xff);
     at(ADDR.zoneNames + i * 0x40, 0x40).fill(0xff);
   }
+  // Eigene DMR-ID: Eintrag 0 der Radio-ID-Liste (auf ihn verweisen die Kanäle) und seine Kopie bei +0x4000,
+  // wie die Original-Software sie schreibt (Runde 12). Weitere Einträge bleiben.
+  if (config.owner.dmrId) {
+    const id = config.owner.dmrId;
+    if (!Number.isInteger(id) || id < 1 || id > 16776415) throw new RangeError(`DMR-ID ${id} ist ungültig`);
+    const entry = new Uint8Array(RADIO_ID_SIZE);
+    entry.set(bcd(id), 0);
+    putUtf16(entry, 4, config.owner.callsign || String(id), 0x20);
+    at(ADDR.radioIds, RADIO_ID_SIZE).set(entry);
+    at(ADDR.radioIds + RADIO_ID_ACTIVE, RADIO_ID_SIZE).set(entry);
+    at(ADDR.radioIdBitmap, 1)[0] |= 1;
+  }
+
   // Scanlisten verweisen auf Kanalnummern, die jetzt andere Kanäle sind → als unbenutzt markieren
   const scanBits = at(ADDR.scanListBitmap, 32);
   if (scanBits.some((b) => b !== 0)) notes.push('Bisherige Scanlisten wurden entfernt, weil sich die Kanalnummern ändern.');
@@ -236,7 +259,8 @@ export function usedRegions(addr: number, raw: Uint8Array): Region[] {
   return out;
 }
 
-/** Alle zu schreibenden Bereiche, Tabellen in aufsteigender Reihenfolge. */
-export function planRegions(tables: Map<number, Uint8Array>): Region[] {
-  return [...tables].sort(([a], [b]) => a - b).flatMap(([a, d]) => usedRegions(a, d));
+/** Alle zu schreibenden Bereiche, Tabellen in aufsteigender Reihenfolge; mit `old` nur Tabellen, die sich ändern. */
+export function planRegions(tables: Map<number, Uint8Array>, old?: Map<number, Uint8Array>): Region[] {
+  const same = (a: Uint8Array, b?: Uint8Array) => !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+  return [...tables].sort(([a], [b]) => a - b).filter(([a, d]) => !same(d, old?.get(a))).flatMap(([a, d]) => usedRegions(a, d));
 }

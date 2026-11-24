@@ -92,6 +92,10 @@ Ablagefeld.
 geschrieben; Gerät startet normal, Zonen und Kanäle stimmen, FM-Repeater OE2XZR 2 m erreichbar, PMR-Kanäle
 senden gesperrt. Kanalnamen mit 16 Zeichen laufen am Display durch.
 
+**Eigene DMR-ID (Runde 14):** Anyway setzt Eintrag 0 der Radio-ID-Liste (auf ihn verweisen die Kanäle) samt Kopie bei
++0x4000 auf ID und Rufzeichen aus dem Assistenten; weitere IDs bleiben. Am Zonen gewählte Kanäle bleiben erhalten,
+und unveränderte Tabellen werden nicht geschrieben.
+
 ## Allgemein
 
 - **Texte** sind UTF-16LE, nullterminiert (Kanalnamen 16 Zeichen = 32 Bytes). ASCII nur bei einzelnen Feldern
@@ -131,7 +135,7 @@ senden gesperrt. Kanalnamen mit 16 Zeichen laufen am Display durch.
 | `0x07000000` | Digitale Kontakte, Kopf: u32 Anzahl, u32 Endadresse der Datensätze | ✓ |
 | `0x07080000` | Kontakt-Index, nach ID sortiert, je 8 Bytes: u32 (BCD-ID « 1), u32 Offset ab `0x07900000` | ✓ |
 | `0x07900000` | Kontakt-Datensätze, variable Länge (siehe unten) | 2 Kontakte ✓ |
-| `0x03680000` | Radio-ID-Liste, je 0x40 Bytes: ID (BCD) + Name | 2 IDs ✓ |
+| `0x03680000` | Radio-ID-Liste, je 0x40 Bytes: ID (BCD) + Name UTF-16; bei +0x4000 eine Kopie von Eintrag 0 (Original-Software schreibt beide) | 2 IDs ✓ |
 | `0x03700100` | Statusmeldungen | „Status Message 1“ |
 | `0x03701000` | Hot Keys, je 0x30: Modus (0 Call, 1 Menu), Menüpunkt (1 SMS, 2 New SMS …) | ✓ |
 | `0x03502000` | GPS-Roaming, je 0x10: an, Zone, Breite (Grad, Min, Hundertstel, N/S), Länge ebenso, Radius u16 bei +0x0C | ✓ |

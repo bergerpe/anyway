@@ -154,3 +154,43 @@ describe.skipIf(!existsSync(backupPath))('mit dem Stand aus dem Funkgerät', () 
     void ADDR;
   });
 });
+
+describe('eigene DMR-ID', () => {
+  it('setzt Eintrag 0 und seine Kopie, behält weitere IDs', () => {
+    const cfg = { ...config([dmr]), owner: { callsign: 'OE2PDR', dmrId: 2320086 } };
+    const old = empty(cfg);
+    expect(tablesFor(cfg)).toContain(0x03680000);
+    const ids = old.get(0x03680000)!;
+    ids.set(hex('12 34 56 78 4d 00 79 00'), 0); // „My“ (Werkseinstellung)
+    ids.fill(0, 8, 0x40);
+    ids.set(hex('02 32 99 99 5a 00 57 00'), 0x40); // zweite ID
+    ids.fill(0, 0x48, 0x80);
+    old.get(0x03480000)!.fill(0, 0x2c40, 0x2c80);
+    old.get(0x03480000)![0x2c40] = 0x03;
+    const plan = applyConfig(old, cfg);
+    const t = plan.tables.get(0x03680000)!;
+    expect([...t.subarray(0, 0x12)]).toEqual([...hex('02 32 00 86 4f 00 45 00 32 00 50 00 44 00 52 00 00 00')]);
+    expect([...t.subarray(0x4000, 0x4040)]).toEqual([...t.subarray(0, 0x40)]);
+    const cp = decodeCodeplug(image(plan.tables));
+    expect(cp.radioIds.map((r) => [r.id, r.name])).toEqual([[2320086, 'OE2PDR'], [2329999, 'ZW']]);
+  });
+
+  it('behält am Gerät gewählte Zonenkanäle, solange es sie gibt', () => {
+    const cfg = config([fm, dmr, pmr]);
+    const old = empty(cfg);
+    old.get(0x03500000)!.set([2, 0], 0x400); // Zone 1, A-Kanal: Position 2
+    old.get(0x03500000)!.set([9, 0], 0x600); // B-Kanal: Position 9 gibt es nicht mehr
+    const z = decodeCodeplug(image(applyConfig(old, cfg).tables)).zones[0];
+    expect([z.channelA, z.channelB]).toEqual([3, 2]);
+  });
+
+  it('schreibt nur Tabellen, die sich ändern', () => {
+    const cfg = config([fm]);
+    const once = applyConfig(empty(cfg), cfg).tables;
+    expect(planRegions(applyConfig(once, cfg).tables, once)).toEqual([]);
+  });
+
+  it('lässt die Liste ohne DMR-ID unverändert', () => {
+    expect(tablesFor(config([fm]))).not.toContain(0x03680000);
+  });
+});

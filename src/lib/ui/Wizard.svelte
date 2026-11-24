@@ -67,7 +67,7 @@
       'Sprechgruppen werden ergänzt; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
       'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('config', tablesFor(cfg), SLOT,
-      (old) => { const plan = applyConfig(old, cfg); writeNotes = plan.notes; return planRegions(plan.tables); },
+      (old) => { const plan = applyConfig(old, cfg); writeNotes = plan.notes; return planRegions(plan.tables, old); },
       (old) => [...old].flatMap(([a, d]) => usedRegions(a, d)),
       'd890uv-kanaele-vorher');
   }

@@ -64,7 +64,9 @@
     const n = cfg.channels.length;
     if (!confirm(`${n} Kanäle in ${cfg.zones.length} Zonen ins Funkgerät schreiben?\n\n` +
       'Alle bisherigen Kanäle, Zonen und Scanlisten im Gerät werden ersetzt (je Zone eine Scanliste). ' +
-      'Sprechgruppen werden ergänzt; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
+      'Sprechgruppen werden ergänzt' +
+      (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake aus GPS, alle ${cfg.aprs.beaconIntervalS / 60} Minuten)` : '') +
+      '; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
       'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('config', tablesFor(cfg), SLOT,
       (old) => { const plan = applyConfig(old, cfg); writeNotes = plan.notes; return planRegions(plan.tables, old); },

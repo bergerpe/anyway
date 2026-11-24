@@ -4,8 +4,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { Channel, RadioConfig } from '../model/config';
 import { MemoryImage, parseBackup } from './backup';
 import { ADDR, channelAddr, decodeChannel, decodeCodeplug } from './codeplug';
-import { SLOT, applyConfig, encodeChannel, encodeScanList, planRegions, tablesFor, usedRegions } from './configwrite';
+import { SLOT, applyConfig, aprsIntervalIndex, encodeChannel, encodeScanList, planRegions, tablesFor, usedRegions } from './configwrite';
 import { checkRegions } from './write';
+import { decodeAprs } from './aprs';
+import { decodeSettings } from './settings';
+import round5 from './fixtures/round5-backup.json?raw';
 
 const hex = (s: string) => new Uint8Array(s.trim().split(/\s+/).map((x) => parseInt(x, 16)));
 
@@ -210,5 +213,54 @@ describe('eigene DMR-ID', () => {
 
   it('lässt die Liste ohne DMR-ID unverändert', () => {
     expect(tablesFor(config([fm]))).not.toContain(0x03680000);
+  });
+});
+
+describe('APRS', () => {
+  // Ausgangsstand: Einstellungen und APRS aus Runde 5 (OE2PDR-9, Symbol />, 120 s, Bake FIX 1, Text „ANYWAY TEST“)
+  const r5 = new MemoryImage(parseBackup(round5).regions);
+  const withRound5 = (cfg: RadioConfig) => {
+    const old = empty(cfg);
+    const s = old.get(0x03500000)!;
+    s.set(r5.read(0x03500000, 0x160)!, 0);
+    s.set(r5.read(0x03501000, 0x280)!, 0x1000);
+    return old;
+  };
+  const aprsCfg = (): RadioConfig => ({
+    ...config([fm, dmr, pmr]), gps: true,
+    aprs: { enabled: true, callsign: 'oe2xxx', ssid: 7, frequencyMHz: 144.8, beaconIntervalS: 600, symbol: '/[' },
+  });
+
+  it('Intervall: 45 + 15·n Sekunden (Runde 5: 120 s → 5)', () => {
+    expect(aprsIntervalIndex(120)).toBe(5);
+    expect(aprsIntervalIndex(600)).toBe(37);
+  });
+
+  it('setzt Rufzeichen, SSID, Symbol, Pfad, Frequenz, Intervall und Bake aus GPS; der Rest bleibt', () => {
+    const cfg = aprsCfg();
+    const img = image(applyConfig(withRound5(cfg), cfg).tables);
+    const before = decodeAprs(r5)!, a = decodeAprs(img)!;
+    expect(a).toEqual({
+      ...before, callsign: 'OE2XXX', ssid: 7, symbolTable: '/', symbol: '[', path: 'WIDE1-1,WIDE2-1', autoTxIntervalIndex: 37,
+      frequencies: [144.8, ...before.frequencies.slice(1)],
+    });
+    expect(decodeSettings(img)!.raw.SateLocalKind).toBe(0);
+    const ch = (n: number) => img.read(channelAddr(n), 0x80)!;
+    expect([ch(1)[0x35], ch(2)[0x35], ch(3)[0x35]]).toEqual([1, 1, 0]); // PMR (nur Empfang) meldet nicht
+  });
+
+  it('kurzes Rufzeichen wird mit Nullbytes aufgefüllt', () => {
+    const cfg = aprsCfg();
+    cfg.aprs!.callsign = 'OE2AB';
+    const t = applyConfig(withRound5(cfg), cfg).tables.get(0x03500000)!;
+    expect([...t.subarray(0x101d, 0x1024)]).toEqual([...'OE2AB'].map((c) => c.charCodeAt(0)).concat([0, 7]));
+  });
+
+  it('ohne APRS bleibt alles wie es war', () => {
+    const cfg = config([fm, dmr, pmr]);
+    const old = withRound5(cfg);
+    const s = applyConfig(old, cfg).tables.get(0x03500000)!;
+    expect(s.subarray(0x1000, 0x1280)).toEqual(old.get(0x03500000)!.subarray(0x1000, 0x1280));
+    expect(s[0x14e]).toBe(old.get(0x03500000)![0x14e]);
   });
 });

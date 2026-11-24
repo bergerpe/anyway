@@ -5,11 +5,14 @@
 // alle belegten (nicht ff) Blöcke zurück – genau so, wie die Original-Software ihre Tabellen schreibt (Runde 7).
 //
 // Ersetzt werden: alle Kanäle (Bitmap), alle Zonen und alle Scanlisten (je Zone eine; sie verweisen auf Kanalnummern).
-// Sprechgruppen werden ergänzt, vorhandene bleiben.
-// Alles andere (Einstellungen, APRS, Kontakte …) bleibt unverändert.
+// Sprechgruppen werden ergänzt, vorhandene bleiben. APRS (falls gewählt): Rufzeichen, SSID, Symbol, Pfad,
+// Frequenz 1, Intervall, Bake aus GPS; Kanäle mit Sendeerlaubnis melden analog.
+// Alles andere (Einstellungen, Kontakte …) bleibt unverändert.
 
 import type { Channel, RadioConfig, Squelch } from '../model/config';
 import type { Region } from './backup';
+import { APRS } from './aprs';
+import { SETTINGS } from './settings';
 import { ADDR, CHANNEL_BANK, CHANNEL_SIZE, CTCSS, TALKGROUP_SIZE, channelAddr } from './codeplug';
 
 export const SLOT = 0x40000; // Größe eines Tabellenplatzes (Tabelle X, Kopie X ± 0x40000)
@@ -109,6 +112,23 @@ export function encodeScanList(name: string, channelNumbers: number[]): Uint8Arr
   putUtf16(r, 0x0e, name, 0x20);
   channelNumbers.slice(0, SCAN_MEMBERS).forEach((n, k) => dv.setUint16(0x30 + k * 2, n - 1, true));
   return r;
+}
+
+/**
+ * Auto TX Interval (APRS +0x0B): Index n bedeutet 45 + 15·n Sekunden (wie bei anderen AnyTone-Modellen; passt zu
+ * Runde 5: 120 s → 5). 600 s → 37.
+ */
+export function aprsIntervalIndex(seconds: number): number {
+  return Math.min(255, Math.max(1, Math.round((seconds - 45) / 15)));
+}
+
+const APRS_PATH = 'WIDE1-1,WIDE2-1';
+const APRS_REPORT = 0x35; // Kanal: APRS Report Type (0 Off, 1 Analog), Runde 1
+const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
+
+function putAscii(r: Uint8Array, o: number, text: string, bytes: number) {
+  r.fill(0, o, o + bytes);
+  for (let i = 0; i < Math.min(text.length, bytes); i++) r[o + i] = text.charCodeAt(i);
 }
 
 export function encodeTalkGroup(id: number, name: string, group = true): Uint8Array {
@@ -257,6 +277,27 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     lists++;
   }
   for (let i = lists; i < MAX_SCAN_LISTS; i++) at(ADDR.scanLists + i * SCAN_LIST_SIZE, SCAN_LIST_SIZE).fill(0xff);
+
+  // APRS (docs/memory-map.md, „APRS“). Text, Sendeleistung, digitale APRS-Kanäle und FIX-Positionen bleiben.
+  if (config.aprs?.enabled) {
+    const a = config.aprs;
+    const call = a.callsign.trim().toUpperCase();
+    if (!/^[A-Z0-9]{3,6}$/.test(call)) throw new RangeError(`APRS: Rufzeichen „${a.callsign}“ passt nicht (3–6 Buchstaben/Ziffern)`);
+    if (!Number.isInteger(a.ssid) || a.ssid < 0 || a.ssid > 15) throw new RangeError(`APRS: SSID ${a.ssid} ist ungültig`);
+    if (a.symbol.length !== 2) throw new RangeError(`APRS: Symbol „${a.symbol}“ braucht Tabelle und Zeichen`);
+    const b = at(APRS, 0x100);
+    b[0x0b] = aprsIntervalIndex(a.beaconIntervalS);
+    putAscii(b, 0x1d, call, 6);
+    b[0x23] = a.ssid;
+    putAscii(b, 0x24, APRS_PATH, 0x15);
+    b[0x39] = a.symbol.charCodeAt(0);
+    b[0x3a] = a.symbol.charCodeAt(1);
+    b.set(bcd(Math.round(a.frequencyMHz * 1e5)), 0xac); // Sendefrequenz 1, auf sie verweisen die Kanäle (Index 0)
+    if (config.gps) at(SETTINGS + SATE_LOCAL_KIND, 1)[0] = 0;
+    channels.forEach((c, i) => {
+      if (c.txMHz != null) at(channelAddr(i + 1) + APRS_REPORT, 1)[0] = 1;
+    });
+  }
   return { tables, notes };
 }
 

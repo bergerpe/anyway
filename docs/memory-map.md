@@ -180,8 +180,9 @@ Jede Bank belegt 0x4000 Bytes; der Abstand 0x80000 lässt Platz für die Kopie.
 | `0x20` | 1 | RX Color Code ✓ |
 | `0x21` | 1 | Bit 0 Zeitschlitz (0 = TS1, 1 = TS2) ✓ · Bit 2 Double Slot/DCDM ✓ · Bit 5 APRS RX ✓ · Bit 7 Work Alone ✓ |
 | `0x34` | 1 | Bit 1 DMR direkt (nicht über Repeater) ✓ · Bit 2 Exclude Roaming ✓ · Bit 3 ? (bei Kanal 1–8 gesetzt) · Bit 4 Auto Scan ✓ · Bit 5 Idle TX ✓ |
+| `0x35` | 1 | APRS Report Type (0 Off, 1 Analog; Runde 1: Kanal 13) ✓ |
 | `0x39` | 1 | Correct Frequency in 10 Hz (5 = 50 Hz) ✓ |
-| `0x3B` | 1 | Bit 2 SMS Forbid ✓ |
+| `0x3B` | 1 | Bit 2 SMS Forbid ✓ · Bit 3 Ana APRS Mute (Runde 1: Kanal 14) |
 | `0x43` | 1 | TX Color Code ✓ |
 | `0x44` | 32 | Name, UTF-16LE ✓ |
 
@@ -311,7 +312,7 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 | Offset | Inhalt |
 | --- | --- |
 | `0x0A` | Manual TX Interval in s ✓ |
-| `0x0B` | Auto TX Interval, Index der Auswahlliste (CSV-Wert) ✓ |
+| `0x0B` | Auto TX Interval, Index n = 45 + 15·n Sekunden (Runde 5: 120 s → 5; Formel wie bei anderen AnyTone-Modellen, 600 s → 37 am Gerät zu prüfen) |
 | `0x0E`–`0x15` | Feste Position: Breite Grad, Minuten, Hundertstelminuten, N/S; Länge ebenso, E/W ✓ |
 | `0x16` | TOCALL, 6 Zeichen ASCII („APAT81“), `0x1C` TOCALL-SSID ✓ |
 | `0x1D` | Eigenes Rufzeichen, 6 Zeichen ASCII, `0x23` SSID ✓ |
@@ -326,4 +327,9 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 | `0xCD` | Positionen „FIX 2“–„FIX 8“: acht Felder zu je 7 Bytes nebeneinander (Breite Grad `0xCD`, Minuten `0xD4`, Hundertstel `0xDB`, N/S `0xE2`, Länge Grad `0xE9`, Minuten `0xF0`, Hundertstel `0xF7`, E/W `0xFE`). Dezimalgrad werden auf Hundertstelminuten gerundet (47.802 → 47°48.12′) ✓. Mit deutscher Ländereinstellung speichert die Original-Software „47.802000“ als 90°/180° |
 
 „Fixed Location Beacon“ steht nicht hier, sondern bei den allgemeinen Einstellungen (`0x0350014E`,
-im CSV auch „SateLocalKind“).
+im CSV auch „SateLocalKind“): 0 = GPS, 1–8 = FIX 1–8 (Runde 5: FIX 2 → 2).
+
+Anyway schreibt bei gewähltem APRS: Rufzeichen, SSID, Symbol, Pfad `WIDE1-1,WIDE2-1`, Sendefrequenz 1, Auto TX Interval,
+Bake aus GPS und in jedem Kanal mit Sendeerlaubnis Report Type Analog (Kanal-Byte `0x35`; Frequenzauswahl 0 =
+Sendefrequenz 1). Text, Sendeleistung, digitale APRS-Kanäle und FIX-Positionen bleiben. Am Gerät noch nicht geprüft.
+Der Schalter „GPS“ der Einstellungen ist nicht sicher gefunden (vermutlich `0x28`, im Gerät seit Runde 3 = 1).

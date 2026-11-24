@@ -1,6 +1,6 @@
 <script lang="ts">
   // Einstellungen, nach Gruppen. Geschrieben wird nur die Einstellungs-Tabelle; Kanäle, Zonen usw. bleiben.
-  import { BACKLIGHT, CALL_DISPLAY, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applySettings, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
+  import { BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applySettings, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
   import { SETTINGS } from '../d890/settings';
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
@@ -24,6 +24,7 @@
       if (s?.display) return {
         ...d, ...s,
         display: { ...d.display, ...s.display, dmrInfo: { ...d.display.dmrInfo, ...s.display.dmrInfo } },
+        audio: { ...d.audio, ...s.audio },
         keys: { ...d.keys, ...s.keys, keys: { ...d.keys.keys, ...s.keys?.keys } },
       };
     } catch { /* Standard */ }
@@ -48,7 +49,7 @@
 
   async function write() {
     const snap = $state.snapshot(s) as RadioSettings;
-    if (!confirm('Einstellungen (Anzeige, Tasten) ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
+    if (!confirm('Einstellungen (Anzeige, Töne, Tasten) ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
       + 'Kontakte und APRS bleiben. Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('settings', [SETTINGS], SLOT,
       (old) => planRegions(new Map([[SETTINGS, applySettings(old.get(SETTINGS)!, snap)]]), old),
@@ -125,6 +126,37 @@
 </section>
 
 <section class="card">
+  <h3>Töne und Lautstärke</h3>
+  <div class="grid">
+    <label class="field"><span>Höchstlautstärke</span>
+      <select bind:value={s.audio.maxVolume}>{#each [1, 2, 3, 4, 5, 6, 7, 8] as v (v)}<option value={v}>{v}</option>{/each}</select></label>
+    <label class="field"><span>Höchstlautstärke Kopfhörer</span>
+      <select bind:value={s.audio.maxHeadphone}>{#each [1, 2, 3, 4, 5, 6, 7, 8] as v (v)}<option value={v}>{v}</option>{/each}</select></label>
+    <label class="field"><span>Sprecherlaubnis-Ton</span>
+      <select bind:value={s.audio.talkPermit}>{#each TALK_PERMIT as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>Kanal-frei-Ton digital</span>
+      <select bind:value={s.audio.digitalIdleTone}>{#each DIGI_IDLE as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>Mikrofon DMR</span>
+      <select bind:value={s.audio.micDmr}>{#each MIC_GAIN as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>Mikrofon analog</span>
+      <select bind:value={s.audio.micAnalog}>{#each MIC_GAIN as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>Rauschunterdrückung RX</span>
+      <select bind:value={s.audio.rxNoiseReduction}><option value={0}>aus</option>{#each [1, 2, 3, 4, 5] as v (v)}<option value={v}>{v}</option>{/each}</select></label>
+    <label class="field"><span>Rauschunterdrückung TX</span>
+      <select bind:value={s.audio.txNoiseReduction}><option value={0}>aus</option>{#each [1, 2, 3, 4, 5] as v (v)}<option value={v}>{v}</option>{/each}</select></label>
+  </div>
+  <div class="checks">
+    <label><input type="checkbox" bind:checked={s.audio.keyTone} /> Tastenton</label>
+    <label><input type="checkbox" bind:checked={s.audio.startupSound} /> Einschaltton</label>
+    <label><input type="checkbox" bind:checked={s.audio.analogIdleTone} /> Kanal-frei-Ton analog</label>
+    <label><input type="checkbox" bind:checked={s.audio.smsRing} /> Ton bei SMS</label>
+    <label><input type="checkbox" bind:checked={s.audio.callRing} /> Ton bei Anruf</label>
+    <label><input type="checkbox" bind:checked={s.audio.drc} /> Lautheitsausgleich RX (DRC)</label>
+  </div>
+  <p class="hint">Rauschunterdrückung: je höher die Stufe, desto mehr verzerrt die Sprache.</p>
+</section>
+
+<section class="card">
   <h3>Tasten</h3>
   <table class="keys">
     <thead><tr><th>Taste</th><th>kurz drücken</th><th>lang drücken</th></tr></thead>
@@ -141,6 +173,9 @@
       {/each}
     </tbody>
   </table>
+  {#each KEYS.filter((k) => s.keys.keys[k][0] === 18 && s.keys.keys[k][1] !== 0) as k (k)}
+    <p class="hint">{k}: Monitor wirkt, solange die Taste gedrückt ist – der lange Druck kommt daher nicht zum Zug.</p>
+  {/each}
   <div class="grid">
     <label class="field"><span>Langer Druck ab</span>
       <select bind:value={s.keys.longPressS}>{#each [1, 2, 3, 4, 5] as v (v)}<option value={v}>{v} s</option>{/each}</select></label>

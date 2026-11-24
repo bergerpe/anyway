@@ -344,6 +344,11 @@ Runde 19: P1/P2 kurz `0x13`/`0x14` ✓, lang PF1/PF2/PF3/P1/P2 `0x41`–`0x45` �
 ab GPS: 49 Ch. Name, 50 CDT Scan, 52 Analog APRS Info … 60 TX NR). Langer Druck `0x46` = Sekunden − 1, Tastensperre `0x02`
 (0 manuell). Werkseinstellung: PF1 Volt, PF2 Monitor, PF3 Alarm, P1 Hauptseite, P2 VFO/MR.
 Die Tasten setzt die Seite „Einstellungen“ (nicht mehr der Assistent).
+Töne/Lautstärke (Auswahllisten aus Screenshots, mit Gerätewerten abgeglichen): `0x00` Tastenton, `0x39` Einschaltton,
+`0x31` Talk Permit (0 aus, 1 Digital, 2 Analog, 3 beides), `0x111`/`0x36` Kanal-frei-Ton analog (aus/an) bzw. digital
+(aus, Typ 1–3), `0x29`/`0x2F` SMS-/Rufton (0 aus, 1 Klingeln), `0x3B`/`0x52` Höchstlautstärke/Kopfhörer = angezeigte Zahl
+(am Gerät zu prüfen), `0x0F`/`0x113` Mikrofon DMR/analog (0–4 = Stufe 1–5, 5 Auto), `0x147` DRC, `0x148`/`0x149` RX/TX NR
+(0 aus, 1–5).
 Runde 17 (Anzeige am Gerät umgestellt): `0x01` Kanalname/Frequenz (0 Name, 1 Frequenz) ✓, `0x51` Uhrzeit anzeigen
 (1 an) ✓, `0xC0` Farbe der Standby-Schrift (CHG Font Color) ✓.
 Farblisten (Screenshots der Original-Software, an Werkswerten bestätigt): Kanal-, Zonen- und Rufzeichenfarbe

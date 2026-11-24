@@ -70,8 +70,31 @@ export interface KeySettings {
   autoLock: boolean;
 }
 
+export const TALK_PERMIT = ['aus', 'Digital', 'Analog', 'Digital und Analog'] as const;
+export const DIGI_IDLE = ['aus', 'Typ 1', 'Typ 2', 'Typ 3'] as const;
+/** Mikrofonverstärkung: gespeichert 0–4 = Stufe 1–5, 5 = Auto */
+export const MIC_GAIN = ['1', '2', '3', '4', '5', 'Auto'] as const;
+
+export interface AudioSettings {
+  keyTone: boolean;
+  startupSound: boolean;
+  talkPermit: number; // Index in TALK_PERMIT
+  analogIdleTone: boolean;
+  digitalIdleTone: number; // Index in DIGI_IDLE
+  smsRing: boolean;
+  callRing: boolean;
+  maxVolume: number; // 1–8, gespeichert wie angezeigt
+  maxHeadphone: number; // 1–8
+  micDmr: number; // Index in MIC_GAIN
+  micAnalog: number;
+  drc: boolean;
+  rxNoiseReduction: number; // 0 aus, 1–5
+  txNoiseReduction: number;
+}
+
 export interface RadioSettings {
   display: DisplaySettings;
+  audio: AudioSettings;
   keys: KeySettings;
   /** Andere DMR-Stationen dürfen die eigene Position abfragen */
   gpsReply: boolean;
@@ -82,6 +105,10 @@ export const defaultSettings = (): RadioSettings => ({
     colors: 'clear', brightness: 3, backlight: 7, txBacklightS: 5, rxBacklightS: 5, nightMode: false,
     subChannel: true, showFrequency: false, showTime: true, lastCaller: 2, callDisplay: 1,
     dmrInfo: { type: true, slot: true, colorCode: true },
+  },
+  audio: {
+    keyTone: false, startupSound: false, talkPermit: 1, analogIdleTone: false, digitalIdleTone: 0, smsRing: true,
+    callRing: true, maxVolume: 3, maxHeadphone: 3, micDmr: 5, micAnalog: 5, drc: true, rxNoiseReduction: 0, txNoiseReduction: 0,
   },
   keys: {
     keys: { PF1: [18, 10], PF2: [51, 17], PF3: [2, 48], P1: [19, 29], P2: [8, 4] },
@@ -97,6 +124,8 @@ const O = {
   channelColorB: 0x109, zoneColorA: 0x10d, zoneColorB: 0x10e, dmrInfo: 0x110, nightMode: 0x14d,
   keyShort: 0x10, keyLong: 0x41, longPress: 0x46, keyLock: 0x02,
   remoteKill: 0x3c, remoteMonitor: 0x3e, gpsReply: 0x3f,
+  keyTone: 0x00, startupSound: 0x39, talkPermit: 0x31, analogIdleTone: 0x111, digitalIdleTone: 0x36, smsRing: 0x29,
+  callRing: 0x2f, maxVolume: 0x3b, maxHeadphone: 0x52, micDmr: 0x0f, micAnalog: 0x113, drc: 0x147, rxNr: 0x148, txNr: 0x149,
 } as const;
 
 const int = (v: number, lo: number, hi: number, what: string) => {
@@ -127,6 +156,22 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   t[O.lastCaller] = int(d.lastCaller, 0, LAST_CALLER.length - 1, 'Letzter Anrufer');
   t[O.callDisplay] = int(d.callDisplay, 0, CALL_DISPLAY.length - 1, 'Anrufer-Anzeige');
   t[O.dmrInfo] = (t[O.dmrInfo] & ~0x07) | (d.dmrInfo.type ? 1 : 0) | (d.dmrInfo.slot ? 2 : 0) | (d.dmrInfo.colorCode ? 4 : 0);
+
+  const a = s.audio;
+  t[O.keyTone] = a.keyTone ? 1 : 0;
+  t[O.startupSound] = a.startupSound ? 1 : 0;
+  t[O.talkPermit] = int(a.talkPermit, 0, TALK_PERMIT.length - 1, 'Sprecherlaubnis-Ton');
+  t[O.analogIdleTone] = a.analogIdleTone ? 1 : 0;
+  t[O.digitalIdleTone] = int(a.digitalIdleTone, 0, DIGI_IDLE.length - 1, 'Kanal-frei-Ton digital');
+  t[O.smsRing] = a.smsRing ? 1 : 0;
+  t[O.callRing] = a.callRing ? 1 : 0;
+  t[O.maxVolume] = int(a.maxVolume, 1, 8, 'Höchstlautstärke');
+  t[O.maxHeadphone] = int(a.maxHeadphone, 1, 8, 'Höchstlautstärke Kopfhörer');
+  t[O.micDmr] = int(a.micDmr, 0, MIC_GAIN.length - 1, 'Mikrofon DMR');
+  t[O.micAnalog] = int(a.micAnalog, 0, MIC_GAIN.length - 1, 'Mikrofon analog');
+  t[O.drc] = a.drc ? 1 : 0;
+  t[O.rxNr] = int(a.rxNoiseReduction, 0, 5, 'Rauschunterdrückung RX');
+  t[O.txNr] = int(a.txNoiseReduction, 0, 5, 'Rauschunterdrückung TX');
 
   const k = s.keys;
   KEYS.forEach((key, i) => {

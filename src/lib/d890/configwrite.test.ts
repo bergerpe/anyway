@@ -32,7 +32,7 @@ describe('Kanal kodieren', () => {
   it('trifft die Bytes, die die Original-Software für einen importierten FM-Repeater schreibt (Kanal 10)', () => {
     const r = encodeChannel(fm);
     // Kanal 10 aus Runde 9, aber ohne CTCSS-Decode (der Assistent setzt nur den Sendeton) und Leistung Mid
-    expect([...r.subarray(0, 0x12)]).toEqual([...hex('14 56 87 50 00 06 00 00 94 04 09 09 11 00 11 00 cf 09')]);
+    expect([...r.subarray(0, 0x12)]).toEqual([...hex('14 56 87 50 00 06 00 00 94 04 09 00 00 00 00 00 cf 09')]);
     expect([r[0x1b], r[0x1c], r[0x20], r[0x43]]).toEqual([0xff, 0xff, 1, 1]);
     const back = decodeChannel(r, 1)!;
     expect([back.rxMHz, back.txMHz, back.type, back.power, back.bandwidthKHz, back.toneEncode, back.toneDecode, back.name])
@@ -93,10 +93,11 @@ describe('Konfiguration einsetzen', () => {
     bm.set([0xff, 0x7f], 0x2a00); // 15 Kanäle
     bm[0x2a00 + 500] = 0x03; // 4001/4002 (VFO) liegen hinter Kanal 4000
     bm[0x2c00] = 0x07; // 3 Zonen
-    bm[0x2c40] = 0x03; // 2 Scanlisten
+    bm[0x2c40] = 0x03; // 2 Radio-IDs – müssen bleiben (Runde 11: gelöscht → „Program Error“)
+    bm[0x2c60] = 0x03; // 2 Scanlisten
     const plan = applyConfig(old, cfg);
     const t = plan.tables.get(0x03480000)!;
-    expect([t[0x2a00], t[0x2a01], t[0x2a00 + 500], t[0x2c00], t[0x2c40]]).toEqual([0x01, 0x00, 0x03, 0x01, 0x00]);
+    expect([t[0x2a00], t[0x2a01], t[0x2a00 + 500], t[0x2c00], t[0x2c40], t[0x2c60]]).toEqual([0x01, 0x00, 0x03, 0x01, 0x03, 0x00]);
     expect(plan.notes.join(' ')).toMatch(/Scanlisten/);
   });
 

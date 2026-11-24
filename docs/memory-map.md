@@ -78,7 +78,15 @@ Rückgängig-Datei zurückgeschrieben (byte-gleich geprüft). Außerhalb der sec
 (`d890/runde-11-kanaele/fehlerstand.json`). Verdacht: 51 Kanalnamen mit genau 16 Zeichen ohne Endzeichen (kam
 bei der Original-Software nie vor; bei Kontakten sind es höchstens 15 + Endzeichen), danach ein möglicher Zähler
 der Sprechgruppen. Klärung: dieselbe Konfiguration per CSV über die Original-Software schreiben und vergleichen
-(`tools/config_to_cps_csv.py`). Bis dahin ist das Schreiben im Assistenten gesperrt.
+(`tools/config_to_cps_csv.py`).
+
+**Ursache gefunden (Runde 12, Mitschnitt `d890/runde-12-cps-kanaele/`):** Die Belegungs-Bitmaps bei `0x03482C40`
+und `0x03482C60` waren vertauscht notiert. +0x40 sind die **Radio-IDs**, +0x60 die Scanlisten. Anyway hatte beim
+„Scanlisten abschalten“ alle Radio-IDs gelöscht – jeder Kanal verweist aber auf eine Radio-ID. Die Original-Software
+schrieb dieselbe Konfiguration (Namen mit 16 Zeichen sind in Ordnung) und das Gerät startete normal. Mit der
+Korrektur erzeugt Anyway aus ihrem Stand dieselben Tabellen bis auf den Squelch-Modus (aus der CSV-Vorlage).
+Außerdem wie die Original-Software: unbenutzte Tonfelder 0, bei Kanälen ohne Ablage steht die Sendefrequenz im
+Ablagefeld.
 
 ## Allgemein
 
@@ -112,7 +120,7 @@ der Sprechgruppen. Klärung: dieselbe Konfiguration per CSV über die Original-S
 | `0x03501000` | APRS-Einstellungen, siehe unten; Text „Enter Your Sending Text“ UTF-16 bei `0x03501200` | ✓ |
 | `0x03500900` | Einschalttext Zeile 1 (+0x20 Zeile 2), je 16 Zeichen UTF-16; Passwort ASCII bei +0x40 | ✓ |
 | `0x02000000` | Zonenmitglieder: je Zone 0x200 Bytes, u16 Kanalindex (0 = Kanal 1), `ffff` = Ende | 3 Zonen ✓ |
-| `0x03482C00` | Belegungs-Bitmaps: Zonen (+0), Scanlisten (+0x40), Radio-IDs (+0x60) | ✓ |
+| `0x03482C00` | Belegungs-Bitmaps: Zonen (+0), **Radio-IDs (+0x40), Scanlisten (+0x60)** – bis Runde 11 vertauscht notiert | ✓ Runde 12 |
 | `0x03500400` | A-Kanal je Zone: u16 Position in der Mitgliederliste (+0x200: B-Kanal) | ✓ |
 | `0x03600000` | Zonennamen, je 0x40 Bytes | 3 Zonen ✓ |
 | `0x03780000` | RX-Gruppenlisten: u32 Sprechgruppen-Indizes (`ffffffff` = Ende), Name bei +0x100; Abstand weiterer Listen offen | 1 Liste ✓ |

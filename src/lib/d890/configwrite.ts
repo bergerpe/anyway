@@ -38,20 +38,20 @@ function putUtf16(r: Uint8Array, o: number, text: string, bytes: number) {
 
 /** Ton → [Art (0 aus, 1 CTCSS, 2 DCS), CTCSS-Index, DCS-Wert]. DCS-Codes sind Oktalziffern (754 = D754). */
 function toneFields(t: Squelch | undefined): [number, number, number] {
-  if (!t) return [0, 9, 0x11];
+  if (!t) return [0, 0, 0]; // unbenutzte Felder 0 wie die Original-Software (Runde 12)
   if (t.kind === 'ctcss') {
     const i = CTCSS.findIndex((hz) => Math.abs(hz - t.hz) < 0.05);
     if (i < 0) throw new RangeError(`CTCSS ${t.hz} Hz gibt es am D890UV nicht`);
-    return [1, i, 0x11];
+    return [1, i, 0];
   }
-  return [2, 9, parseInt(String(t.code), 8) + (t.inverted ? 0x200 : 0)];
+  return [2, 0, parseInt(String(t.code), 8) + (t.inverted ? 0x200 : 0)];
 }
 
 const POWER = { low: 0, mid: 1, high: 2, turbo: 3 } as const;
 
 /**
  * Ein Kanal (128 Bytes). Unbekannte Bytes bleiben 0 wie bei Kanälen, die die Original-Software aus einer CSV
- * importiert hat; Vorgaben (88,5 Hz, D021N, 251,1 Hz, TX-CC 1) wie dort.
+ * importiert hat; unbenutzte Tonfelder 0, eigener Ton 251,1 Hz, TX-CC 1 – byte-gleich mit Runde 12 bis auf den Squelch-Modus.
  */
 export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   if (ch.mode !== 'fm' && ch.mode !== 'dmr') throw new RangeError(`${ch.name}: Betriebsart ${ch.mode} wird noch nicht geschrieben`);
@@ -59,7 +59,8 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   const rx = Math.round(ch.rxMHz * 1e5); // 10 Hz
   const tx = ch.txMHz == null ? rx : Math.round(ch.txMHz * 1e5);
   r.set(bcd(rx), 0);
-  r.set(bcd(Math.abs(tx - rx)), 4);
+  // Ablage; ohne Ablage steht hier die Sendefrequenz selbst (Original-Software, Runde 12)
+  r.set(bcd(tx === rx ? tx : Math.abs(tx - rx)), 4);
   const dir = tx > rx ? 1 : tx < rx ? 2 : 0;
   const digital = ch.mode === 'dmr';
   r[0x08] = (digital ? 1 : 0) | (POWER[ch.power] << 2) | (!digital && ch.bandwidthKHz === 25 ? 0x10 : 0) | (dir << 6);

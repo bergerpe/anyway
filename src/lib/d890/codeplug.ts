@@ -7,8 +7,9 @@ export const ADDR = {
   channels: 0x01000000,
   channelBitmap: 0x03482a00, // 1 Bit je Kanal (Bit 0 = Kanal 1), auch VFO A/B (4001/4002)
   zoneBitmap: 0x03482c00,
-  scanListBitmap: 0x03482c40,
-  radioIdBitmap: 0x03482c60,
+  // Runde 12: +0x40 = Radio-IDs, +0x60 = Scanlisten (vorher vertauscht; beide standen immer auf gleich vielen Einträgen)
+  radioIdBitmap: 0x03482c40,
+  scanListBitmap: 0x03482c60,
   zoneNames: 0x03600000, // je 0x40 Bytes, Name UTF-16
   zoneMembers: 0x02000000, // je 0x200 Bytes: u16 Kanalindex (0 = Kanal 1), ffff = Ende
   zoneChannelA: 0x03500400, // u16 je Zone: Position in der Mitgliederliste

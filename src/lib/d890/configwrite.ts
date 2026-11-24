@@ -4,9 +4,9 @@
 // nur das Geschriebene übernommen. Deshalb liest Anyway jede betroffene Tabelle vollständig, ändert sie und schreibt
 // alle belegten (nicht ff) Blöcke zurück – genau so, wie die Original-Software ihre Tabellen schreibt (Runde 7).
 //
-// Ersetzt werden: alle Kanäle (Bitmap), alle Zonen; Scanlisten werden abgeschaltet (sie verweisen auf Kanalnummern).
+// Ersetzt werden: alle Kanäle (Bitmap), alle Zonen und alle Scanlisten (je Zone eine; sie verweisen auf Kanalnummern).
 // Sprechgruppen werden ergänzt, vorhandene bleiben.
-// Alles andere (Einstellungen, Scanlisten, APRS, Kontakte …) bleibt unverändert.
+// Alles andere (Einstellungen, APRS, Kontakte …) bleibt unverändert.
 
 import type { Channel, RadioConfig, Squelch } from '../model/config';
 import type { Region } from './backup';
@@ -14,6 +14,10 @@ import { ADDR, CHANNEL_BANK, CHANNEL_SIZE, CTCSS, TALKGROUP_SIZE, channelAddr } 
 
 export const SLOT = 0x40000; // Größe eines Tabellenplatzes (Tabelle X, Kopie X ± 0x40000)
 export const MAX_ZONES = 250;
+export const MAX_SCAN_LISTS = 250;
+/** Höchstzahl Kanäle je Scanliste: Platz wäre für 231, geprüft ist nur, was die Original-Software schrieb – vorsichtig 50. */
+export const SCAN_MEMBERS = 50;
+const SCAN_LIST_SIZE = 0x200;
 const RADIO_ID_SIZE = 0x40;
 const RADIO_ID_ACTIVE = 0x4000; // Kopie von Eintrag 0
 export const ZONE_MEMBERS = 0x200 / 2 - 1; // u16-Liste mit ffff-Ende
@@ -87,6 +91,26 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   return r;
 }
 
+/**
+ * Scanliste (0x200 Bytes, docs/memory-map.md): Suchlauf aus, keine Prioritätskanäle, Zeiten in 0,1 s
+ * (Look Back A 2,0 / B 3,0, Dropout 3,1, Dwell 3,1 s), Name UTF-16 bei 0x0E, Mitglieder ab 0x30 als Kanalindex
+ * (0 = Kanal 1) mit ffff-Ende. Aufbau wie die beiden Scanlisten der Original-Software aus Runde 9.
+ */
+export function encodeScanList(name: string, channelNumbers: number[]): Uint8Array {
+  const r = new Uint8Array(SCAN_LIST_SIZE).fill(0xff);
+  const dv = new DataView(r.buffer);
+  r[0] = 0; // Scan Mode Off
+  r[1] = 0; // Priority Channel Select Off
+  dv.setUint16(0x06, 20, true);
+  dv.setUint16(0x08, 30, true);
+  dv.setUint16(0x0a, 31, true);
+  dv.setUint16(0x0c, 31, true);
+  r.fill(0, 0x0e, 0x30);
+  putUtf16(r, 0x0e, name, 0x20);
+  channelNumbers.slice(0, SCAN_MEMBERS).forEach((n, k) => dv.setUint16(0x30 + k * 2, n - 1, true));
+  return r;
+}
+
 export function encodeTalkGroup(id: number, name: string, group = true): Uint8Array {
   const r = new Uint8Array(TALKGROUP_SIZE);
   r[0] = group ? 1 : 0;
@@ -104,6 +128,7 @@ export function tablesFor(config: RadioConfig): number[] {
   const t = [...banks, tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
   if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroups));
   if (config.owner.dmrId) t.push(tableOf(ADDR.radioIds));
+  t.push(tableOf(ADDR.scanLists));
   return [...new Set(t)].sort((a, b) => a - b);
 }
 
@@ -212,10 +237,26 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     at(ADDR.radioIdBitmap, 1)[0] |= 1;
   }
 
-  // Scanlisten verweisen auf Kanalnummern, die jetzt andere Kanäle sind → als unbenutzt markieren
+  // Scanlisten: je Zone eine mit gleichem Namen aus den Kanälen, die gescannt werden sollen. Die bisherigen werden
+  // ersetzt, weil sie auf Kanalnummern verweisen. Jeder Kanal verweist auf die Liste seiner ersten Zone.
   const scanBits = at(ADDR.scanListBitmap, 32);
-  if (scanBits.some((b) => b !== 0)) notes.push('Bisherige Scanlisten wurden entfernt, weil sich die Kanalnummern ändern.');
   scanBits.fill(0);
+  const scanIds = new Set(channels.filter((c) => c.scan).map((c) => c.id));
+  let lists = 0;
+  for (const z of zones) {
+    const all = z.channelIds.filter((id) => scanIds.has(id)).map((id) => number.get(id)).filter((n): n is number => n != null);
+    if (!all.length || lists >= MAX_SCAN_LISTS) continue;
+    if (all.length > SCAN_MEMBERS) notes.push(`Scanliste „${z.name}“: nur die ersten ${SCAN_MEMBERS} von ${all.length} Kanälen.`);
+    const members = all.slice(0, SCAN_MEMBERS);
+    at(ADDR.scanLists + lists * SCAN_LIST_SIZE, SCAN_LIST_SIZE).set(encodeScanList(z.name, members));
+    for (const n of members) {
+      const ref = at(channelAddr(n) + 0x1b, 1);
+      if (ref[0] === 0xff) ref[0] = lists;
+    }
+    scanBits[lists >> 3] |= 1 << (lists & 7);
+    lists++;
+  }
+  for (let i = lists; i < MAX_SCAN_LISTS; i++) at(ADDR.scanLists + i * SCAN_LIST_SIZE, SCAN_LIST_SIZE).fill(0xff);
   return { tables, notes };
 }
 

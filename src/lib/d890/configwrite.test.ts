@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { Channel, RadioConfig } from '../model/config';
 import { MemoryImage, parseBackup } from './backup';
 import { ADDR, channelAddr, decodeChannel, decodeCodeplug } from './codeplug';
-import { SLOT, applyConfig, encodeChannel, planRegions, tablesFor, usedRegions } from './configwrite';
+import { SLOT, applyConfig, encodeChannel, encodeScanList, planRegions, tablesFor, usedRegions } from './configwrite';
 import { checkRegions } from './write';
 
 const hex = (s: string) => new Uint8Array(s.trim().split(/\s+/).map((x) => parseInt(x, 16)));
@@ -60,7 +60,7 @@ describe('Kanal kodieren', () => {
 
 describe('Konfiguration einsetzen', () => {
   it('liest nur die nötigen Tabellen', () => {
-    expect(tablesFor(config([fm])).map((a) => a.toString(16))).toEqual(['1000000', '2000000', '3480000', '3500000', '3600000', '3a00000']);
+    expect(tablesFor(config([fm])).map((a) => a.toString(16))).toEqual(['1000000', '2000000', '2100000', '3480000', '3500000', '3600000', '3a00000']);
     const many = Array.from({ length: 200 }, (_, i) => ({ ...fm, id: `c${i}` }));
     expect(tablesFor(config(many))).toContain(0x01080000); // Kanal 129 liegt in der zweiten Bank
   });
@@ -97,8 +97,8 @@ describe('Konfiguration einsetzen', () => {
     bm[0x2c60] = 0x03; // 2 Scanlisten
     const plan = applyConfig(old, cfg);
     const t = plan.tables.get(0x03480000)!;
-    expect([t[0x2a00], t[0x2a01], t[0x2a00 + 500], t[0x2c00], t[0x2c40], t[0x2c60]]).toEqual([0x01, 0x00, 0x03, 0x01, 0x03, 0x00]);
-    expect(plan.notes.join(' ')).toMatch(/Scanlisten/);
+    // Scanlisten: die beiden alten ersetzt durch eine für die eine Zone
+    expect([t[0x2a00], t[0x2a01], t[0x2a00 + 500], t[0x2c00], t[0x2c40], t[0x2c60]]).toEqual([0x01, 0x00, 0x03, 0x01, 0x03, 0x01]);
   });
 
   it('ändert die alten Tabellen nicht (Rückgängig-Datei)', () => {
@@ -173,6 +173,24 @@ describe('eigene DMR-ID', () => {
     expect([...t.subarray(0x4000, 0x4040)]).toEqual([...t.subarray(0, 0x40)]);
     const cp = decodeCodeplug(image(plan.tables));
     expect(cp.radioIds.map((r) => [r.id, r.name])).toEqual([[2320086, 'OE2PDR'], [2329999, 'ZW']]);
+  });
+
+  it('legt je Zone eine Scanliste an, wie die Original-Software sie speichert', () => {
+    const simplex: Channel = { ...fm, id: 's', name: 'S20', txMHz: 145.5, rxMHz: 145.5, scan: false };
+    const cfg = config([fm, dmr, simplex, pmr], [
+      { id: 'z1', name: 'Repeater', channelIds: ['a', 'b'] },
+      { id: 'z2', name: 'Simplex', channelIds: ['s'] },
+      { id: 'z3', name: 'PMR', channelIds: ['c', 'a'] },
+    ]);
+    const cp = decodeCodeplug(image(applyConfig(empty(cfg), cfg).tables));
+    expect(cp.scanLists.map((s) => [s.index, s.name, s.members, s.lookBackA, s.lookBackB, s.dropoutDelay, s.dwellTime, s.priorityChannel1]))
+      .toEqual([[0, 'Repeater', [1, 2], 2, 3, 3.1, 3.1, null], [1, 'PMR', [4, 1], 2, 3, 3.1, 3.1, null]]);
+    expect(cp.channels.map((c) => [c.name, c.scanList])).toEqual([['OE2XZR 2m', 0], ['OE2XZR DMR1', 0], ['S20', null], ['PMR 1', 1]]);
+    // Bytes wie Scanliste 1 der Original-Software (Runde 9), bis auf Zeiten, Name und Mitglieder
+    const r = encodeScanList('SCAN ZWEI', [10, 11]);
+    expect([...r.subarray(0, 6)]).toEqual([0, 0, 0xff, 0xff, 0xff, 0xff]);
+    expect([...r.subarray(0x0e, 0x34)]).toEqual([...hex('53 00 43 00 41 00 4e 00 20 00 5a 00 57 00 45 00 49 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 09 00 0a 00')]);
+    expect([r[0x34], r[0x35], r[0x36]]).toEqual([0xff, 0xff, 0xff]);
   });
 
   it('behält am Gerät gewählte Zonenkanäle, solange es sie gibt', () => {

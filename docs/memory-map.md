@@ -63,8 +63,9 @@ und nicht unbedingt ab X (Kanalbank 31 beginnt bei `0x01F80F80`, Mitschnitt Rund
 betroffene Tabelle vollständig (0x40000 Bytes), ändert sie und schreibt alle belegten Blöcke zurück:
 Kanalbänke, Zonenmitglieder `0x02000000`, Belegungen `0x03480000`, Zonen-A/B in `0x03500000`, Zonennamen
 `0x03600000`, Sprechgruppen `0x03A00000`. Neue Kanäle: unbekannte Bytes 0 wie bei aus CSV importierten Kanälen
-(Kanal 9–12), Vorgaben CTCSS-Index 9, DCS `0x11`, eigener Ton 251,1 Hz, TX-CC 1. Scanlisten-Belegung wird
-geleert (die Listen verweisen auf Kanalnummern).
+(Kanal 9–12), Vorgaben CTCSS-Index 9, DCS `0x11`, eigener Ton 251,1 Hz, TX-CC 1. Scanlisten werden ersetzt:
+je Zone eine mit gleichem Namen (Kanäle mit „scan“, höchstens 50; Zeiten 2,0/3,0/3,1/3,1 s, keine Priorität),
+jeder Kanal verweist auf die Liste seiner ersten Zone. **Scanlisten am Gerät noch ungeprüft.**
 
 **Platz-Markierungen (Runde 11):** Jeder Tabellenplatz trägt bei +0x3FBF4 `22 33 44 55` und bei +0x3FFFC
 `55 55 aa aa`. Das Funkgerät setzt sie selbst beim Übernehmen; die Original-Software schreibt sie nie, Anyway auch

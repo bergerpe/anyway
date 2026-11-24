@@ -63,7 +63,7 @@
     const cfg = $state.snapshot(config);
     const n = cfg.channels.length;
     if (!confirm(`${n} Kanäle in ${cfg.zones.length} Zonen ins Funkgerät schreiben?\n\n` +
-      'Alle bisherigen Kanäle und Zonen im Gerät werden ersetzt, bisherige Scanlisten abgeschaltet. ' +
+      'Alle bisherigen Kanäle, Zonen und Scanlisten im Gerät werden ersetzt (je Zone eine Scanliste). ' +
       'Sprechgruppen werden ergänzt; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
       'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('config', tablesFor(cfg), SLOT,

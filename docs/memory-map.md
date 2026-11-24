@@ -349,6 +349,11 @@ Töne/Lautstärke (Auswahllisten aus Screenshots, mit Gerätewerten abgeglichen)
 (aus, Typ 1–3), `0x29`/`0x2F` SMS-/Rufton (0 aus, 1 Klingeln), `0x3B`/`0x52` Höchstlautstärke/Kopfhörer = angezeigte Zahl
 (am Gerät bestätigt), `0x0F`/`0x113` Mikrofon DMR/analog (0–4 = Stufe 1–5, 5 Auto), `0x147` DRC, `0x148`/`0x149` RX/TX NR
 (0 aus, 1–5).
+Funkbetrieb (Reiter Other/STE/Digital, mit Werkswerten abgeglichen): `0x09`/`0x0A` Rauschsperre A/B (0 aus, 1–5), `0x08`
+Raster (0 2,5 · 1 5 · 2 6,25 · 3 8,33 · 4 10 · 5 12,5 · 6 20 · 7 25 · 8 30 · 9 50 kHz), `0x04` TOT (0 aus, n = n·30 s), `0x10B`
+TOT-Warnung, `0x2E` TBST (0 1000, 1 1450, 2 1750, 3 2100 Hz), `0x10C` TX Power AGC, `0x49` Digital Monitor (0 aus, 1 ein,
+2 beide Slots), `0x17` STE bei CTCSS (0 aus, 1 Silent, 2 120°, 3 180°, 4 240°), `0x18` STE ohne Subton (0 aus, 1 55,2,
+2 259,2 Hz), `0x106` STE-Zeit in 10 ms.
 Runde 17 (Anzeige am Gerät umgestellt): `0x01` Kanalname/Frequenz (0 Name, 1 Frequenz) ✓, `0x51` Uhrzeit anzeigen
 (1 an) ✓, `0xC0` Farbe der Standby-Schrift (CHG Font Color) ✓.
 Farblisten (Screenshots der Original-Software, an Werkswerten bestätigt): Kanal-, Zonen- und Rufzeichenfarbe

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Einstellungen, nach Gruppen. Geschrieben wird nur die Einstellungs-Tabelle; Kanäle, Zonen usw. bleiben.
-  import { BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applySettings, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
+  import { BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applySettings, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
   import { SETTINGS } from '../d890/settings';
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
@@ -25,6 +25,7 @@
         ...d, ...s,
         display: { ...d.display, ...s.display, dmrInfo: { ...d.display.dmrInfo, ...s.display.dmrInfo } },
         audio: { ...d.audio, ...s.audio },
+        operation: { ...d.operation, ...s.operation },
         keys: { ...d.keys, ...s.keys, keys: { ...d.keys.keys, ...s.keys?.keys } },
       };
     } catch { /* Standard */ }
@@ -49,7 +50,7 @@
 
   async function write() {
     const snap = $state.snapshot(s) as RadioSettings;
-    if (!confirm('Einstellungen (Anzeige, Töne, Tasten) ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
+    if (!confirm('Einstellungen (Anzeige, Funkbetrieb, Töne, Tasten) ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
       + 'Kontakte und APRS bleiben. Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('settings', [SETTINGS], SLOT,
       (old) => planRegions(new Map([[SETTINGS, applySettings(old.get(SETTINGS)!, snap)]]), old),
@@ -123,6 +124,35 @@
     <label><input type="checkbox" bind:checked={s.display.dmrInfo.slot} /> Zeitschlitz</label>
     <label><input type="checkbox" bind:checked={s.display.dmrInfo.colorCode} /> Color Code</label>
   </div>
+</section>
+
+<section class="card">
+  <h3>Funkbetrieb</h3>
+  <div class="grid">
+    <label class="field"><span>Rauschsperre A</span>
+      <select bind:value={s.operation.squelchA}><option value={0}>aus</option>{#each [1, 2, 3, 4, 5] as v (v)}<option value={v}>{v}</option>{/each}</select></label>
+    <label class="field"><span>Rauschsperre B</span>
+      <select bind:value={s.operation.squelchB}><option value={0}>aus</option>{#each [1, 2, 3, 4, 5] as v (v)}<option value={v}>{v}</option>{/each}</select></label>
+    <label class="field"><span>Kanalraster im VFO</span>
+      <select bind:value={s.operation.step}>{#each STEPS_KHZ as l, i (i)}<option value={i}>{l} kHz</option>{/each}</select></label>
+    <label class="field"><span>Sendezeitbegrenzung</span>
+      <select bind:value={s.operation.tot}>{#each Array.from({ length: TOT_MAX_INDEX + 1 }, (_, i) => i) as i (i)}<option value={i}>{i ? `${i * 30} s` : 'aus'}</option>{/each}</select></label>
+    <label class="field"><span>Tonruf</span>
+      <select bind:value={s.operation.tbst}>{#each TBST_HZ as hz, i (i)}<option value={i}>{hz} Hz</option>{/each}</select></label>
+    <label class="field"><span>Digital Monitor</span>
+      <select bind:value={s.operation.digitalMonitor}>{#each DIGI_MONITOR as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>STE bei CTCSS</span>
+      <select bind:value={s.operation.steCtcss}>{#each STE_CTCSS as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+    <label class="field"><span>STE ohne Subton</span>
+      <select bind:value={s.operation.steNoSignal}>{#each STE_NO_SIGNAL as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+  </div>
+  <div class="checks">
+    <label><input type="checkbox" bind:checked={s.operation.totWarning} /> Warnton vor Ablauf der Sendezeit</label>
+    <label><input type="checkbox" bind:checked={s.operation.txPowerAgc} /> Sendeleistung automatisch senken (TX Power AGC)</label>
+  </div>
+  <p class="hint">STE (Squelch Tail Elimination) verhindert das Rauschen nach einer Aussendung: bei CTCSS schließt die Rauschsperre
+    mit dem Wegfall des Subtons, ohne Subton hängt das Gerät einen kurzen Ton an, auf den Gegenstationen stumm schalten.
+    Den Rauschschwanz eines Repeaters selbst kann STE nicht entfernen.</p>
 </section>
 
 <section class="card">

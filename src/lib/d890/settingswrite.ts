@@ -92,8 +92,31 @@ export interface AudioSettings {
   txNoiseReduction: number;
 }
 
+export const STEPS_KHZ = ['2,5', '5', '6,25', '8,33', '10', '12,5', '20', '25', '30', '50'] as const;
+/** TOT: Index 0 = aus, n = n·30 s (Auswahlliste der Original-Software) */
+export const TOT_MAX_INDEX = 10;
+export const TBST_HZ = [1000, 1450, 1750, 2100] as const;
+export const DIGI_MONITOR = ['aus', 'ein Zeitschlitz', 'beide Zeitschlitze'] as const;
+export const STE_CTCSS = ['aus', 'Silent', '120°', '180°', '240°'] as const;
+export const STE_NO_SIGNAL = ['aus', '55,2 Hz', '259,2 Hz'] as const;
+
+export interface OperationSettings {
+  squelchA: number; // 0 aus, 1–5
+  squelchB: number;
+  step: number; // Index in STEPS_KHZ
+  tot: number; // Index, siehe TOT_MAX_INDEX
+  totWarning: boolean;
+  tbst: number; // Index in TBST_HZ
+  txPowerAgc: boolean;
+  digitalMonitor: number; // Index in DIGI_MONITOR
+  steCtcss: number; // Index in STE_CTCSS
+  steNoSignal: number; // Index in STE_NO_SIGNAL
+  steTimeMs: number; // 10–1000 in 10er-Schritten
+}
+
 export interface RadioSettings {
   display: DisplaySettings;
+  operation: OperationSettings;
   audio: AudioSettings;
   keys: KeySettings;
   /** Andere DMR-Stationen dürfen die eigene Position abfragen */
@@ -105,6 +128,10 @@ export const defaultSettings = (): RadioSettings => ({
     colors: 'clear', brightness: 3, backlight: 7, txBacklightS: 5, rxBacklightS: 5, nightMode: false,
     subChannel: true, showFrequency: false, showTime: true, lastCaller: 2, callDisplay: 1,
     dmrInfo: { type: true, slot: true, colorCode: true },
+  },
+  operation: {
+    squelchA: 1, squelchB: 1, step: 5, tot: 4, totWarning: true, tbst: 2, txPowerAgc: false, digitalMonitor: 0,
+    steCtcss: 1, steNoSignal: 2, steTimeMs: 250,
   },
   audio: {
     keyTone: false, startupSound: false, talkPermit: 1, analogIdleTone: false, digitalIdleTone: 0, smsRing: true,
@@ -125,6 +152,8 @@ const O = {
   keyShort: 0x10, keyLong: 0x41, longPress: 0x46, keyLock: 0x02,
   remoteKill: 0x3c, remoteMonitor: 0x3e, gpsReply: 0x3f,
   keyTone: 0x00, startupSound: 0x39, talkPermit: 0x31, analogIdleTone: 0x111, digitalIdleTone: 0x36, smsRing: 0x29,
+  squelchA: 0x09, squelchB: 0x0a, step: 0x08, tot: 0x04, totWarning: 0x10b, tbst: 0x2e, txPowerAgc: 0x10c,
+  digitalMonitor: 0x49, steCtcss: 0x17, steNoSignal: 0x18, steTime: 0x106,
   callRing: 0x2f, maxVolume: 0x3b, maxHeadphone: 0x52, micDmr: 0x0f, micAnalog: 0x113, drc: 0x147, rxNr: 0x148, txNr: 0x149,
 } as const;
 
@@ -156,6 +185,20 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   t[O.lastCaller] = int(d.lastCaller, 0, LAST_CALLER.length - 1, 'Letzter Anrufer');
   t[O.callDisplay] = int(d.callDisplay, 0, CALL_DISPLAY.length - 1, 'Anrufer-Anzeige');
   t[O.dmrInfo] = (t[O.dmrInfo] & ~0x07) | (d.dmrInfo.type ? 1 : 0) | (d.dmrInfo.slot ? 2 : 0) | (d.dmrInfo.colorCode ? 4 : 0);
+
+  const op = s.operation;
+  t[O.squelchA] = int(op.squelchA, 0, 5, 'Rauschsperre A');
+  t[O.squelchB] = int(op.squelchB, 0, 5, 'Rauschsperre B');
+  t[O.step] = int(op.step, 0, STEPS_KHZ.length - 1, 'Kanalraster');
+  t[O.tot] = int(op.tot, 0, TOT_MAX_INDEX, 'Sendezeitbegrenzung');
+  t[O.totWarning] = op.totWarning ? 1 : 0;
+  t[O.tbst] = int(op.tbst, 0, TBST_HZ.length - 1, 'Tonruf');
+  t[O.txPowerAgc] = op.txPowerAgc ? 1 : 0;
+  t[O.digitalMonitor] = int(op.digitalMonitor, 0, DIGI_MONITOR.length - 1, 'Digital Monitor');
+  t[O.steCtcss] = int(op.steCtcss, 0, STE_CTCSS.length - 1, 'STE mit CTCSS');
+  t[O.steNoSignal] = int(op.steNoSignal, 0, STE_NO_SIGNAL.length - 1, 'STE ohne Subton');
+  if (op.steTimeMs % 10) throw new RangeError('STE-Zeit in 10-ms-Schritten');
+  t[O.steTime] = int(op.steTimeMs / 10, 1, 100, 'STE-Zeit');
 
   const a = s.audio;
   t[O.keyTone] = a.keyTone ? 1 : 0;

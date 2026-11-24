@@ -18,5 +18,6 @@
   {:else if writeJob.phase === 'ok'}
     <p class="note">Geprüft: {done}</p>
   {/if}
+  {#if writeJob.info}<p class="note">{writeJob.info}</p>{/if}
   {#if writeJob.error}<p class="note error">{writeJob.error}</p>{/if}
 {/if}

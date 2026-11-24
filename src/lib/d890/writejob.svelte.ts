@@ -13,7 +13,8 @@ export const writeJob = $state<{
   progress: number;
   regions: Region[] | null;
   error: string | null;
-}>({ kind: null, phase: 'idle', progress: 0, regions: null, error: null });
+  info: string | null;
+}>({ kind: null, phase: 'idle', progress: 0, regions: null, error: null, info: null });
 
 export const writeBusy = () => ['undo', 'write', 'verify'].includes(writeJob.phase);
 
@@ -30,7 +31,7 @@ function saveFile(name: string, text: string) {
 export async function startWrite(kind: WriteKind, regions: Region[], undoPrefix: string): Promise<void> {
   const link = radio.link;
   if (!link || !radio.identity || writeBusy()) return;
-  Object.assign(writeJob, { kind, regions, error: null, progress: 0 });
+  Object.assign(writeJob, { kind, regions, error: null, info: null, progress: 0 });
   try {
     checkRegions(regions);
     writeJob.phase = 'undo';
@@ -62,12 +63,17 @@ export async function startTableWrite(
 ): Promise<void> {
   const link = radio.link;
   if (!link || !radio.identity || writeBusy()) return;
-  Object.assign(writeJob, { kind, regions: null, error: null, progress: 0 });
+  Object.assign(writeJob, { kind, regions: null, error: null, info: null, progress: 0 });
   try {
     writeJob.phase = 'undo';
     const read = await readRegions(link, tables.map((addr) => ({ addr, data: new Uint8Array(slot) })), (d, t) => (writeJob.progress = d / t));
     const old = new Map(read.map((r) => [r.addr, r.data]));
     const regions = plan(old);
+    if (!regions.length) {
+      writeJob.phase = 'idle';
+      writeJob.info = 'Das Funkgerät hat diesen Stand schon – es gibt nichts zu schreiben.';
+      return;
+    }
     checkRegions(regions);
     writeJob.regions = regions;
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');

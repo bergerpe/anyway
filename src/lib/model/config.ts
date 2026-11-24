@@ -22,6 +22,8 @@ export interface Channel {
   /** Herkunft, z. B. Repeater-Rufzeichen und Datenquelle (für Lizenzhinweise). */
   source?: { callsign?: string; provider?: string; license?: string; distanceKm?: number };
   scan: boolean;
+  /** APRS-Kanal: hier senden (Report Type Analog) und empfangen (APRS RX). Alle anderen Kanäle ohne APRS. */
+  aprs?: boolean;
 }
 
 export interface Zone {
@@ -36,6 +38,16 @@ export interface TalkGroup {
   kind: 'group' | 'private';
 }
 
+/** Erlaubte Digipeater-Pfade. Weite Pfade (WIDE2-2, WIDE3-3 …) belasten das Netz und sind absichtlich nicht wählbar. */
+export const APRS_PATHS = ['WIDE1-1', '', 'WIDE1-1,WIDE2-1'] as const;
+export type AprsPath = (typeof APRS_PATHS)[number];
+
+/**
+ * Feste Position („FIX 1“–„FIX 8“). `ambiguity` macht sie ungenauer: 0 auf 0,01′ (≈ 20 m), 1 auf 0,1′ (≈ 200 m),
+ * 2 auf 1′ (≈ 2 km), 3 auf 10′ (≈ 20 km).
+ */
+export interface AprsFix { name: string; lat: number; lon: number; ambiguity: 0 | 1 | 2 | 3 }
+
 export interface AprsSettings {
   enabled: boolean;
   callsign: string;
@@ -43,6 +55,10 @@ export interface AprsSettings {
   frequencyMHz: number;
   beaconIntervalS: number;
   symbol: string; // APRS-Symbol, z. B. "/[" (Wanderer)
+  path: AprsPath;
+  /** Bake: GPS-Position oder feste Position (Index in `fixes`). */
+  beacon: 'gps' | number;
+  fixes: AprsFix[];
 }
 
 export interface RadioConfig {

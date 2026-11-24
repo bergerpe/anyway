@@ -61,7 +61,7 @@ describe('Planer', () => {
     const cfg = buildConfig(a, selectRepeaters(a, data), common, new Date('2026-11-20T12:00:00Z'));
 
     expect(cfg.owner.callsign).toBe('OE2PDR');
-    expect(cfg.zones.map((z) => z.name)).toEqual(['FM Repeater', 'DMR Repeater', 'Simplex', 'PMR446 (RX)']);
+    expect(cfg.zones.map((z) => z.name)).toEqual(['FM Repeater', 'DMR Repeater', 'Simplex', 'PMR446 (RX)', 'APRS']);
 
     const byName = Object.fromEntries(cfg.channels.map((c) => [c.name, c]));
     expect(byName['OE2XNEAR Gaisber']).toMatchObject({ mode: 'fm', txTone: { kind: 'ctcss', hz: 88.5 } });
@@ -70,7 +70,11 @@ describe('Planer', () => {
     expect(cfg.channels.filter((c) => c.name.startsWith('S')).map((c) => c.rxMHz)).toEqual([145.5, 433.5]);
     expect(cfg.channels.every((c) => c.name.length <= 16)).toBe(true);
 
-    expect(cfg.aprs).toMatchObject({ callsign: 'OE2PDR', frequencyMHz: 144.8 });
+    expect(cfg.aprs).toMatchObject({ callsign: 'OE2PDR', frequencyMHz: 144.8, path: 'WIDE1-1', beaconIntervalS: 600, beacon: 'gps' });
+    const z = cfg.zones.at(-1)!;
+    expect(z.name).toBe('APRS');
+    expect(cfg.channels.filter((c) => c.aprs).map((c) => [c.name, c.rxMHz, c.txMHz])).toEqual([['APRS', 144.8, 144.8]]);
+    expect(z.channelIds).toEqual([cfg.channels.find((c) => c.aprs)!.id]);
     expect(cfg.gps).toBe(true); // APRS braucht GPS
     expect(cfg.notes.join('\n')).toMatch(/OE2XMIX: kein Color Code/);
     expect(cfg.notes.join('\n')).toMatch(/DMR-ID/);

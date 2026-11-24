@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { buildConfig, defaultAnswers, resolvePosition, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
+  import { APRS_MAX_FIXES, buildConfig, defaultAnswers, resolvePosition, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
+  import { APRS_PATHS, type AprsFix } from '../model/config';
+  import { GEOCODE_ATTRIBUTION, geocode, type Place } from '../geocode';
   import { REGIONS, guessRegion, regionById } from '../model/regions';
   import { latLonToLocator, locatorToLatLon } from '../geo';
   import { data, ensureData } from '../data/store.svelte';
@@ -45,6 +47,40 @@
     );
   }
 
+  // APRS: feste Positionen
+  let placeQuery = $state('');
+  let places = $state<Place[]>([]);
+  let placeError = $state<string | null>(null);
+  let searching = $state(false);
+  async function searchPlace() {
+    placeError = null; searching = true;
+    try {
+      places = await geocode(placeQuery);
+      if (!places.length) placeError = 'Nichts gefunden.';
+    } catch (e) { placeError = (e as Error).message; places = []; }
+    searching = false;
+  }
+  function addFix(name: string, lat: number, lon: number) {
+    if (a.aprs.fixes.length >= APRS_MAX_FIXES) return;
+    a.aprs.fixes.push({ name: name.split(',')[0].trim() || `FIX ${a.aprs.fixes.length + 1}`, lat, lon, ambiguity: 2 });
+    places = []; placeQuery = '';
+  }
+  function removeFix(i: number) {
+    a.aprs.fixes.splice(i, 1);
+    const b = a.aprs.beacon;
+    if (typeof b === 'number') a.aprs.beacon = b === i ? 'gps' : b > i ? b - 1 : b;
+  }
+  function fixHere() {
+    placeError = null;
+    navigator.geolocation.getCurrentPosition(
+      (p) => addFix('Standort', p.coords.latitude, p.coords.longitude),
+      (e) => (placeError = `Standort nicht verfügbar: ${e.message}`),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  }
+  const AMBIGUITY: [AprsFix['ambiguity'], string][] = [[0, 'genau (≈ 20 m)'], [1, '≈ 200 m'], [2, '≈ 2 km'], [3, '≈ 20 km']];
+  const coord = (v: number, pos: string, neg: string) => `${Math.abs(v).toFixed(4)}° ${v < 0 ? neg : pos}`;
+
   const candidates = $derived(selectRepeaters(a, data.repeaters));
   const config = $derived(step === steps.length - 1 ? buildConfig(a, candidates, data.common) : null);
   const position = $derived(resolvePosition(a));
@@ -65,7 +101,7 @@
     if (!confirm(`${n} Kanäle in ${cfg.zones.length} Zonen ins Funkgerät schreiben?\n\n` +
       'Alle bisherigen Kanäle, Zonen und Scanlisten im Gerät werden ersetzt (je Zone eine Scanliste). ' +
       'Sprechgruppen werden ergänzt' +
-      (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake aus GPS, alle ${cfg.aprs.beaconIntervalS / 60} Minuten)` : '') +
+      (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake ${cfg.aprs.beacon === 'gps' ? 'aus GPS' : `„${cfg.aprs.fixes[cfg.aprs.beacon].name}“`}, alle ${cfg.aprs.beaconIntervalS / 60} Minuten, Seite B auf Kanal APRS)` : '') +
       '; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
       'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('config', tablesFor(cfg), SLOT,
@@ -155,7 +191,68 @@
     <label class="choice"><input type="checkbox" bind:checked={a.features.simplex} />
       <span><strong>Simplexkanäle</strong>Direktverbindung ohne Repeater, inkl. Anruffrequenzen 145,500 und 433,500 MHz.</span></label>
     <label class="choice"><input type="checkbox" bind:checked={a.features.aprs} />
-      <span><strong>APRS</strong>Eigene Position auf 144,800 MHz aussenden (z. B. auf aprs.fi sichtbar). Schaltet GPS mit ein.</span></label>
+      <span><strong>APRS</strong>Eigene Position auf 144,800 MHz aussenden (z. B. auf aprs.fi sichtbar). Seite B bleibt
+        dafür auf dem Kanal „APRS“ und empfängt durchgehend, gesprochen wird auf Seite A.</span></label>
+    {#if a.features.aprs}
+      <div class="sub">
+        <div class="row wrap">
+          <label class="field"><span>SSID</span>
+            <select bind:value={a.aprs.ssid}>
+              {#each Array.from({ length: 16 }, (_, i) => i) as i (i)}
+                <option value={i}>{a.callsign.trim().toUpperCase() || 'RUF'}-{i}{i === 7 ? ' (Handfunk)' : i === 9 ? ' (Mobil)' : ''}</option>
+              {/each}
+            </select></label>
+          <label class="field"><span>Pfad</span>
+            <select bind:value={a.aprs.path}>
+              {#each APRS_PATHS as p (p)}
+                <option value={p}>{p || 'kein Pfad (nur direkt)'}{p === 'WIDE1-1' ? ' – empfohlen' : ''}</option>
+              {/each}
+            </select></label>
+          <label class="field"><span>Bake alle</span>
+            <select bind:value={a.aprs.intervalMin}>
+              {#each [5, 10, 15, 20, 30, 60] as m (m)}<option value={m}>{m} Minuten</option>{/each}
+            </select></label>
+        </div>
+        <p class="hint">WIDE1-1 reicht in Europa: Der nächste Digipeater oder IGate gibt die Bake weiter. Weitere Sprünge
+          belasten das Netz und sind deshalb nicht wählbar.</p>
+
+        <fieldset>
+          <legend>Gesendete Position</legend>
+          <label class="choice inline"><input type="radio" bind:group={a.aprs.beacon} value="gps" />
+            <span><strong>GPS</strong>Aktuelle Position, sobald das GPS sie kennt (im Freien).</span></label>
+          {#each a.aprs.fixes as f, i (i)}
+            <div class="fix">
+              <label class="choice inline"><input type="radio" bind:group={a.aprs.beacon} value={i} />
+                <span><input type="text" bind:value={f.name} maxlength="20" aria-label="Name" style="width: 10em" />
+                  <span class="hint mono">FIX {i + 1} · {coord(f.lat, 'N', 'S')} {coord(f.lon, 'E', 'W')}</span></span></label>
+              <select bind:value={f.ambiguity} aria-label="Genauigkeit">
+                {#each AMBIGUITY as [v, label] (v)}<option value={v}>{label}</option>{/each}
+              </select>
+              <button onclick={() => removeFix(i)} aria-label="Entfernen">✕</button>
+            </div>
+          {/each}
+          {#if a.aprs.fixes.length < APRS_MAX_FIXES}
+            <div class="row" style="margin-top: 0.5rem">
+              <input type="text" bind:value={placeQuery} placeholder="Ort oder Adresse, z. B. Gaisberg"
+                     onkeydown={(e) => e.key === 'Enter' && searchPlace()} style="max-width: 18em" />
+              <button onclick={searchPlace} disabled={searching || !placeQuery.trim()}>Suchen</button>
+              <button onclick={fixHere}>Aktueller Standort</button>
+            </div>
+            {#if places.length}
+              <ul class="places">
+                {#each places as p (p.name + p.lat)}
+                  <li><button class="link" onclick={() => addFix(p.name, p.lat, p.lon)}>{p.name}</button></li>
+                {/each}
+              </ul>
+            {/if}
+            {#if placeError}<p class="note">{placeError}</p>{/if}
+            <p class="hint">Bis zu {APRS_MAX_FIXES} feste Positionen, am Gerät wählbar als FIX 1–{APRS_MAX_FIXES}. Mit geringerer Genauigkeit
+              wird nur die ungefähre Lage gesendet – etwa für den Wohnort. Ortssuche:
+              <a href={GEOCODE_ATTRIBUTION.href} target="_blank" rel="noopener">{GEOCODE_ATTRIBUTION.text}</a>.</p>
+          {/if}
+        </fieldset>
+      </div>
+    {/if}
     <label class="choice"><input type="checkbox" bind:checked={a.features.gps} />
       <span><strong>GPS</strong>Position, Uhrzeit, Entfernung zu Repeatern.</span></label>
     <label class="choice"><input type="checkbox" bind:checked={a.features.bluetooth} />
@@ -261,4 +358,10 @@
   details[open] summary { margin-bottom: 0.4rem; }
   summary { cursor: pointer; }
   summary::marker { color: var(--accent-line); }
+  .sub { margin: 0.2rem 0 1rem 2rem; }
+  fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 0.8rem; margin-top: 0.6rem; }
+  .fix { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .choice.inline { margin: 0.2rem 0; }
+  .places { list-style: none; padding-left: 0; margin: 0.4rem 0; }
+  .places .link { background: none; border: 0; padding: 0.15rem 0; color: var(--accent); text-align: left; cursor: pointer; }
 </style>

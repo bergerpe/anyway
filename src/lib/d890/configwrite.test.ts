@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { Channel, RadioConfig } from '../model/config';
 import { MemoryImage, parseBackup } from './backup';
 import { ADDR, channelAddr, decodeChannel, decodeCodeplug } from './codeplug';
-import { SLOT, applyConfig, aprsIntervalIndex, encodeChannel, encodeScanList, planRegions, tablesFor, usedRegions } from './configwrite';
+import { SLOT, applyConfig, aprsIntervalIndex, encodeChannel, fixFields, encodeScanList, planRegions, tablesFor, usedRegions } from './configwrite';
 import { checkRegions } from './write';
 import { decodeAprs } from './aprs';
 import { decodeSettings } from './settings';
@@ -228,8 +228,10 @@ describe('APRS', () => {
   };
   const aprsCfg = (): RadioConfig => ({
     ...config([fm, dmr, pmr]), gps: true,
-    aprs: { enabled: true, callsign: 'oe2xxx', ssid: 7, frequencyMHz: 144.8, beaconIntervalS: 600, symbol: '/[' },
+    channels: [fm, dmr, pmr, aprsCh],
+    aprs: { enabled: true, callsign: 'oe2xxx', ssid: 7, frequencyMHz: 144.8, beaconIntervalS: 600, symbol: '/[', path: 'WIDE1-1', beacon: 'gps', fixes: [] },
   });
+  const aprsCh: Channel = { id: 'x', name: 'APRS', mode: 'fm', rxMHz: 144.8, txMHz: 144.8, bandwidthKHz: 25, power: 'high', scan: false, aprs: true };
 
   it('Intervall: 45 + 15·n Sekunden (Runde 5: 120 s → 5)', () => {
     expect(aprsIntervalIndex(120)).toBe(5);
@@ -241,12 +243,50 @@ describe('APRS', () => {
     const img = image(applyConfig(withRound5(cfg), cfg).tables);
     const before = decodeAprs(r5)!, a = decodeAprs(img)!;
     expect(a).toEqual({
-      ...before, callsign: 'OE2XXX', ssid: 7, symbolTable: '/', symbol: '[', path: 'WIDE1-1,WIDE2-1', autoTxIntervalIndex: 37,
+      ...before, callsign: 'OE2XXX', ssid: 7, symbolTable: '/', symbol: '[', path: 'WIDE1-1', autoTxIntervalIndex: 37,
       frequencies: [144.8, ...before.frequencies.slice(1)],
     });
     expect(decodeSettings(img)!.raw.SateLocalKind).toBe(0);
     const ch = (n: number) => img.read(channelAddr(n), 0x80)!;
-    expect([ch(1)[0x35], ch(2)[0x35], ch(3)[0x35]]).toEqual([1, 1, 0]); // PMR (nur Empfang) meldet nicht
+    // nur der APRS-Kanal sendet (Report Type) und empfängt (APRS RX) APRS
+    expect([1, 2, 3, 4].map((n) => [ch(n)[0x35], ch(n)[0x21] & 0x20])).toEqual([[0, 0], [0, 0], [0, 0], [1, 0x20]]);
+  });
+
+  it('APRS-Kanal wie Kanal 14 „APRS“ der Original-Software (Runde 1), bis auf Report Type', () => {
+    const r = encodeChannel(aprsCh);
+    expect([r[0x08], r[0x09], r[0x21], r[0x35]]).toEqual([0x18, 0, 0x20, 1]);
+  });
+
+  it('Positionsunschärfe schneidet Stellen ab', () => {
+    expect(fixFields(47.802)).toEqual([47, 48, 12, 0]);
+    expect(fixFields(47.802, 1)).toEqual([47, 48, 10, 0]);
+    expect(fixFields(47.802, 2)).toEqual([47, 48, 0, 0]);
+    expect(fixFields(47.802, 3)).toEqual([47, 40, 0, 0]);
+    expect(fixFields(-13.039)).toEqual([13, 2, 34, 1]);
+    expect(fixFields(12.99999)).toEqual([13, 0, 0, 0]);
+  });
+
+  it('schreibt feste Positionen nach FIX 1–8 und wählt die Bake', () => {
+    const cfg = aprsCfg();
+    cfg.aprs!.fixes = [
+      { name: 'Haus', lat: 47.802, lon: 13.039, ambiguity: 2 },
+      { name: 'Gipfel', lat: 47.8047, lon: 13.1131, ambiguity: 0 },
+    ];
+    cfg.aprs!.beacon = 1;
+    const img = image(applyConfig(withRound5(cfg), cfg).tables);
+    const a = decodeAprs(img)!;
+    expect(a.fixedPosition.lat).toBeCloseTo(47 + 48 / 60, 6);
+    expect(a.fixedPosition.lon).toBeCloseTo(13 + 2 / 60, 6);
+    expect(a.fixedPositions[0].lat).toBeCloseTo(47 + 48.28 / 60, 6);
+    expect(a.fixedPositions[0].lon).toBeCloseTo(13 + 6.79 / 60, 6);
+    expect(a.fixedPositions[1]).toEqual(decodeAprs(r5)!.fixedPositions[1]); // FIX 3 bleibt
+    expect(decodeSettings(img)!.raw.SateLocalKind).toBe(2);
+  });
+
+  it('lässt keine weiten Pfade zu', () => {
+    const cfg = aprsCfg();
+    (cfg.aprs as { path: string }).path = 'WIDE3-3';
+    expect(() => applyConfig(withRound5(cfg), cfg)).toThrow(/nicht erlaubt/);
   });
 
   it('kurzes Rufzeichen wird mit Nullbytes aufgefüllt', () => {

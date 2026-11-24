@@ -1,7 +1,7 @@
 // Aus den Antworten des Assistenten und den Repeater-Daten eine Konfiguration bauen.
 // Reine Funktion ohne Ein-/Ausgabe, damit testbar.
 
-import type { Channel, RadioConfig, Squelch, TalkGroup, Zone } from './model/config';
+import type { AprsFix, AprsPath, AprsSettings, Channel, RadioConfig, Squelch, TalkGroup, Zone } from './model/config';
 import { distanceKm, locatorToLatLon, type LatLon } from './geo';
 import { inBands, regionById } from './model/regions';
 import type { RepeaterEntry } from './data/repeaters';
@@ -22,7 +22,10 @@ export interface WizardAnswers {
   maxRepeaters: number;
   /** Rufzeichen oder Standortname als Kanalname. */
   naming: 'call' | 'name' | 'call+name';
+  aprs: { ssid: number; path: AprsPath; intervalMin: number; beacon: 'gps' | number; fixes: AprsFix[] };
 }
+
+export const APRS_MAX_FIXES = 8;
 
 export const defaultAnswers = (): WizardAnswers => ({
   callsign: '',
@@ -32,6 +35,7 @@ export const defaultAnswers = (): WizardAnswers => ({
   radiusKm: 50,
   maxRepeaters: 60,
   naming: 'call+name',
+  aprs: { ssid: 7, path: 'WIDE1-1', intervalMin: 10, beacon: 'gps', fixes: [] },
 });
 
 export interface Candidate { entry: RepeaterEntry; distanceKm: number }
@@ -161,6 +165,14 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     notes.push('PMR446-Kanäle sind nur zum Empfang angelegt – Senden auf PMR ist mit dem D890UV nicht erlaubt.');
   }
 
+  if (a.features.aprs) {
+    // Eigene Zone mit einem Kanal: Seite B bleibt darauf und empfängt APRS durchgehend, gesprochen wird auf A.
+    zone('APRS', [{
+      id: id(), name: uniqueName('APRS', used), mode: 'fm', rxMHz: region.aprsMHz, txMHz: region.aprsMHz,
+      bandwidthKHz: 25, power: 'high', scan: false, aprs: true,
+    }]);
+  }
+
   if (a.modes.nxdn) notes.push('NXDN: Die Repeater-Daten enthalten noch keine NXDN-Repeater; Kanäle bitte im Editor ergänzen.');
   if (a.modes.dmr && !a.dmrId) notes.push('Für DMR wird eine eigene DMR-ID benötigt (kostenlos bei radioid.net).');
 
@@ -176,11 +188,19 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     channels,
     zones,
     talkgroups,
-    aprs: a.features.aprs
-      ? { enabled: true, callsign: a.callsign.trim().toUpperCase(), ssid: 7, frequencyMHz: region.aprsMHz, beaconIntervalS: 600, symbol: '/[' }
-      : undefined,
+    aprs: a.features.aprs ? aprsSettings(a, region.aprsMHz) : undefined,
     gps: a.features.gps || a.features.aprs,
     bluetooth: a.features.bluetooth,
     notes,
+  };
+}
+
+function aprsSettings(a: WizardAnswers, frequencyMHz: number): AprsSettings {
+  const o = { ...defaultAnswers().aprs, ...a.aprs };
+  const fixes = o.fixes.slice(0, APRS_MAX_FIXES).map((f) => ({ ...f }));
+  const beacon = typeof o.beacon === 'number' && o.beacon < fixes.length ? o.beacon : 'gps';
+  return {
+    enabled: true, callsign: a.callsign.trim().toUpperCase(), ssid: o.ssid, frequencyMHz,
+    beaconIntervalS: o.intervalMin * 60, symbol: '/[', path: o.path, beacon, fixes,
   };
 }

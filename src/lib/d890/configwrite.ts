@@ -6,10 +6,10 @@
 //
 // Ersetzt werden: alle Kanäle (Bitmap), alle Zonen und alle Scanlisten (je Zone eine; sie verweisen auf Kanalnummern).
 // Sprechgruppen werden ergänzt, vorhandene bleiben. APRS (falls gewählt): Rufzeichen, SSID, Symbol, Pfad,
-// Frequenz 1, Intervall, Bake aus GPS; Kanäle mit Sendeerlaubnis melden analog.
+// Frequenz 1, Intervall, Bake (GPS oder FIX), feste Positionen; nur der APRS-Kanal sendet und empfängt APRS.
 // Alles andere (Einstellungen, Kontakte …) bleibt unverändert.
 
-import type { Channel, RadioConfig, Squelch } from '../model/config';
+import { APRS_PATHS, type AprsFix, type Channel, type RadioConfig, type Squelch } from '../model/config';
 import type { Region } from './backup';
 import { APRS } from './aprs';
 import { SETTINGS } from './settings';
@@ -87,7 +87,8 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   r[0x1b] = 0xff; // keine Scanliste
   r[0x1c] = 0xff; // keine RX-Gruppenliste
   r[0x20] = digital ? (ch.dmr?.colorCode ?? 1) : 1;
-  r[0x21] = digital && ch.dmr?.timeslot === 2 ? 1 : 0;
+  r[0x21] = (digital && ch.dmr?.timeslot === 2 ? 1 : 0) | (ch.aprs ? 0x20 : 0); // Bit 5: APRS RX
+  r[APRS_REPORT] = ch.aprs ? 1 : 0; // APRS Report Type Analog, Frequenz 1
   r[0x34] = digital && tx === rx ? 0x02 : 0; // DMR direkt statt über Repeater
   r[0x43] = r[0x20];
   putUtf16(r, 0x44, ch.name, 0x20);
@@ -122,9 +123,22 @@ export function aprsIntervalIndex(seconds: number): number {
   return Math.min(255, Math.max(1, Math.round((seconds - 45) / 15)));
 }
 
-const APRS_PATH = 'WIDE1-1,WIDE2-1';
+const MAX_FIXES = 8;
 const APRS_REPORT = 0x35; // Kanal: APRS Report Type (0 Off, 1 Analog), Runde 1
 const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
+
+/**
+ * Grad → [Grad, Minuten, Hundertstelminuten, Halbkugel (1 = S/W)], wie FIX 1–8 sie speichern. Mit `ambiguity`
+ * werden die hinteren Stellen abgeschnitten (APRS-Positionsunschärfe): 1 → 0,1′, 2 → 1′, 3 → 10′.
+ */
+export function fixFields(deg: number, ambiguity: AprsFix['ambiguity'] = 0): [number, number, number, number] {
+  let d = Math.floor(Math.abs(deg));
+  let h = Math.round((Math.abs(deg) - d) * 6000);
+  if (h >= 6000) { d++; h -= 6000; }
+  const step = [1, 10, 100, 1000][ambiguity] ?? 1;
+  h -= h % step;
+  return [d, Math.floor(h / 100), h % 100, deg < 0 ? 1 : 0];
+}
 
 function putAscii(r: Uint8Array, o: number, text: string, bytes: number) {
   r.fill(0, o, o + bytes);
@@ -278,25 +292,33 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   }
   for (let i = lists; i < MAX_SCAN_LISTS; i++) at(ADDR.scanLists + i * SCAN_LIST_SIZE, SCAN_LIST_SIZE).fill(0xff);
 
-  // APRS (docs/memory-map.md, „APRS“). Text, Sendeleistung, digitale APRS-Kanäle und FIX-Positionen bleiben.
+  // APRS (docs/memory-map.md, „APRS“). Text, Sendeleistung und digitale APRS-Kanäle bleiben.
   if (config.aprs?.enabled) {
     const a = config.aprs;
     const call = a.callsign.trim().toUpperCase();
     if (!/^[A-Z0-9]{3,6}$/.test(call)) throw new RangeError(`APRS: Rufzeichen „${a.callsign}“ passt nicht (3–6 Buchstaben/Ziffern)`);
     if (!Number.isInteger(a.ssid) || a.ssid < 0 || a.ssid > 15) throw new RangeError(`APRS: SSID ${a.ssid} ist ungültig`);
     if (a.symbol.length !== 2) throw new RangeError(`APRS: Symbol „${a.symbol}“ braucht Tabelle und Zeichen`);
+    if (!(APRS_PATHS as readonly string[]).includes(a.path)) throw new RangeError(`APRS: Pfad „${a.path}“ ist nicht erlaubt`);
+    if (a.fixes.length > MAX_FIXES) throw new RangeError(`APRS: höchstens ${MAX_FIXES} feste Positionen`);
     const b = at(APRS, 0x100);
     b[0x0b] = aprsIntervalIndex(a.beaconIntervalS);
     putAscii(b, 0x1d, call, 6);
     b[0x23] = a.ssid;
-    putAscii(b, 0x24, APRS_PATH, 0x15);
+    putAscii(b, 0x24, a.path, 0x15);
     b[0x39] = a.symbol.charCodeAt(0);
     b[0x3a] = a.symbol.charCodeAt(1);
-    b.set(bcd(Math.round(a.frequencyMHz * 1e5)), 0xac); // Sendefrequenz 1, auf sie verweisen die Kanäle (Index 0)
-    if (config.gps) at(SETTINGS + SATE_LOCAL_KIND, 1)[0] = 0;
-    channels.forEach((c, i) => {
-      if (c.txMHz != null) at(channelAddr(i + 1) + APRS_REPORT, 1)[0] = 1;
+    b.set(bcd(Math.round(a.frequencyMHz * 1e5)), 0xac); // Sendefrequenz 1, auf sie verweist der APRS-Kanal (Index 0)
+    a.fixes.forEach((f, i) => {
+      if (!(Math.abs(f.lat) <= 90 && Math.abs(f.lon) <= 180)) throw new RangeError(`APRS: Position „${f.name}“ ist ungültig`);
+      const lat = fixFields(f.lat, f.ambiguity), lon = fixFields(f.lon, f.ambiguity);
+      if (i === 0) { b.set(lat, 0x0e); b.set(lon, 0x12); return; }
+      // FIX 2–8: je Feld 7 Bytes nebeneinander
+      [...lat, ...lon].forEach((v, k) => (b[0xcd + k * 7 + i - 1] = v));
     });
+    const beacon = a.beacon === 'gps' ? 0 : a.beacon + 1;
+    if (beacon > a.fixes.length) throw new RangeError('APRS: Bake verweist auf eine feste Position, die es nicht gibt');
+    at(SETTINGS + SATE_LOCAL_KIND, 1)[0] = beacon;
   }
   return { tables, notes };
 }

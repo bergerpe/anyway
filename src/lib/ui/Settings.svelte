@@ -1,8 +1,8 @@
 <script lang="ts">
   // Einstellungen, nach Gruppen. Geschrieben wird nur die Einstellungs-Tabelle; Kanäle, Zonen usw. bleiben.
-  import { AUTO_OFF, GPS_SYSTEMS, POWER_SAVE, STARTUP_SCREEN, STARTUP_TEXT_MAX, TIME_ZONES, BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applySettings, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
+  import { AUTO_OFF, GPS_SYSTEMS, POWER_SAVE, STARTUP_SCREEN, STARTUP_TEXT_MAX, TIME_ZONES, BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applyAllSettings, settingsTables, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
-  import { SETTINGS } from '../d890/settings';
+  import { AM_MAX, FM_MAX } from '../d890/broadcast';
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
   import { radio } from '../radio/connection.svelte';
   import WriteStatus from './WriteStatus.svelte';
@@ -30,6 +30,7 @@
         startup: { ...d.startup, ...s.startup },
         gps: { ...d.gps, ...s.gps },
         power: { ...d.power, ...s.power },
+        broadcast: { ...d.broadcast, ...s.broadcast },
         keys: { ...d.keys, ...s.keys, keys: { ...d.keys.keys, ...s.keys?.keys } },
       };
     } catch { /* Standard */ }
@@ -56,8 +57,8 @@
     const snap = $state.snapshot(s) as RadioSettings;
     if (!confirm('Einstellungen ins Funkgerät schreiben?\n\nNur die Einstellungs-Tabelle wird geändert; Kanäle, Zonen, '
       + 'Kontakte und APRS bleiben. Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
-    await startTableWrite('settings', [SETTINGS], SLOT,
-      (old) => planRegions(new Map([[SETTINGS, applySettings(old.get(SETTINGS)!, snap)]]), old),
+    await startTableWrite('settings', settingsTables(snap), SLOT,
+      (old) => planRegions(applyAllSettings(old, snap), old),
       (old) => [...old].flatMap(([a, t]) => usedRegions(a, t)),
       'd890uv-einstellungen-vorher');
   }
@@ -261,6 +262,35 @@
   <p class="hint">Im Stromsparmodus schläft der Empfänger in Pausen; bei 2:1 kann der Anfang einer Durchsage verloren gehen.</p>
 </section>
 
+<section class="card">
+  <h3>UKW-Radio und Flugfunk <span class="hint">(optional, kein Amateurfunk)</span></h3>
+  <label><input type="checkbox" bind:checked={s.broadcast.enabled} /> Senderlisten ins Funkgerät schreiben</label>
+  {#if s.broadcast.enabled}
+    <div class="lists">
+      {#each [['fm', 'UKW-Sender', FM_MAX, '99.0'], ['am', 'Flugfunk', AM_MAX, '118.100']] as [kind, title, max, ph] (kind)}
+        {@const list = s.broadcast[kind as 'fm' | 'am']}
+        <div>
+          <span class="label">{title} ({list.length}/{max})</span>
+          {#each list as st, i (i)}
+            <div class="station">
+              <input type="number" step="any" bind:value={st.mhz} aria-label="Frequenz MHz" style="width: 7em" />
+              <input type="text" bind:value={st.name} maxlength="16" aria-label="Name" />
+              <button onclick={() => list.splice(i, 1)} aria-label="Entfernen" disabled={kind === 'am' && list.length === 1}>✕</button>
+            </div>
+          {/each}
+          {#if list.length < Number(max)}
+            <button onclick={() => list.push({ mhz: Number(ph), name: '' })}>+ hinzufügen</button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="checks"><label><input type="checkbox" bind:checked={s.broadcast.fmMonitor} /> Funkverkehr hören, während das UKW-Radio läuft</label></div>
+    <p class="hint">Ein- und ausschalten am Gerät über eine Taste mit „UKW-Radio/Flugfunk“. Leere UKW-Liste: die Sender im Gerät bleiben.
+      Flugfunk: alle Frequenzen landen in der AM-Zone „FLUGFUNK“ (Suchlauf); 8,33-kHz-Kanäle gehen, z. B. 118.105.
+      121.5 MHz ist die internationale Notfrequenz.</p>
+  {/if}
+</section>
+
 <div class="row">
   <button onclick={() => (s = defaultSettings())}>Vorschläge wiederherstellen</button>
   <button class="primary" disabled={radio.state !== 'connected' || writeBusy()}
@@ -295,4 +325,6 @@
   .card + .card { margin-top: 1rem; }
   .keys td { padding: 0.25rem 0.6rem 0.25rem 0; }
   .keys select { width: 100%; }
+  .lists { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 0.6rem; }
+  .station { display: flex; gap: 0.4rem; margin: 0.25rem 0; }
 </style>

@@ -2,6 +2,7 @@
 // Amateurfunk zählt; alles andere bleibt im Gerät, wie es ist. Speicherstellen: docs/memory-map.md.
 
 import { SETTINGS } from './settings';
+import { AM_TABLE, FM_TABLE, applyAm, applyFm, defaultBroadcast, type BroadcastSettings } from './broadcast';
 
 /** Farben für Kanalnamen, Zonen (und Rufzeichen), Reihenfolge der Original-Software (Runde 3, Werkswerte). */
 export const NAME_COLORS = ['Orange', 'Rot', 'Gelb', 'Grün', 'Türkis', 'Blau', 'Weiß'] as const;
@@ -56,7 +57,7 @@ export const KEY_FUNCTIONS: [number, string][] = [
   [8, 'VFO/Kanal'], [10, 'Suchlauf'], [31, 'VFO-Suchlauf'], [15, 'SMS'], [16, 'Wählen'], [17, 'GPS-Info'],
   [48, 'GPS ein/aus'], [18, 'Monitor (Rauschsperre auf)'], [56, 'Rauschsperre einstellen'], [19, 'Hauptseite A/B'],
   [29, 'Seite B ein/aus'], [28, 'Digital Monitor'], [39, 'Zeitschlitz'], [41, 'Zone wählen'], [33, 'Rückruf (Last Call)'],
-  [34, 'Kanaltyp'], [51, 'APRS senden'], [52, 'APRS-Info'], [59, 'Rauschunterdrückung RX'], [60, 'Rauschunterdrückung TX'],
+  [34, 'Kanaltyp'], [11, 'UKW-Radio/Flugfunk'], [51, 'APRS senden'], [52, 'APRS-Info'], [59, 'Rauschunterdrückung RX'], [60, 'Rauschunterdrückung TX'],
 ];
 export const KEYS = ['PF1', 'PF2', 'PF3', 'P1', 'P2'] as const;
 export const KEY_HINT: Record<(typeof KEYS)[number], string> = {
@@ -127,6 +128,8 @@ export interface GpsSettings { on: boolean; systems: number; timeZone: number }
 export interface PowerSettings { autoOff: number; powerSave: number }
 
 export interface RadioSettings {
+  /** Optional: UKW-Radio und Flugfunk; aus = Tabellen bleiben, wie sie sind */
+  broadcast: BroadcastSettings & { enabled: boolean };
   startup: StartupSettings;
   gps: GpsSettings;
   power: PowerSettings;
@@ -139,6 +142,7 @@ export interface RadioSettings {
 }
 
 export const defaultSettings = (callsign = ''): RadioSettings => ({
+  broadcast: { enabled: false, ...defaultBroadcast() },
   startup: { screen: 2, text: [callsign.toUpperCase().slice(0, STARTUP_TEXT_MAX), ''] },
   gps: { on: true, systems: 0, timeZone: 14 },
   power: { autoOff: 0, powerSave: 1 },
@@ -168,6 +172,7 @@ const O = {
   callDisplay: 0xaf, standbyColor: 0xc0, txBacklight: 0xe0, rxBacklight: 0xe5, channelColorA: 0xe3,
   channelColorB: 0x109, zoneColorA: 0x10d, zoneColorB: 0x10e, dmrInfo: 0x110, nightMode: 0x14d,
   keyShort: 0x10, keyLong: 0x41, longPress: 0x46, keyLock: 0x02,
+  fmMonitor: 0x2b,
   remoteKill: 0x3c, remoteMonitor: 0x3e, gpsReply: 0x3f,
   keyTone: 0x00, startupSound: 0x39, talkPermit: 0x31, analogIdleTone: 0x111, digitalIdleTone: 0x36, smsRing: 0x29,
   startupScreen: 0x06, startupText: 0x900, gpsOn: 0x28, gpsSystems: 0x105, timeZone: 0x30, autoOff: 0x03, powerSave: 0x0b,
@@ -260,6 +265,8 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   t[O.longPress] = int(k.longPressS, 1, 5, 'Langer Tastendruck') - 1;
   t[O.keyLock] = k.autoLock ? 1 : 0;
 
+  if (s.broadcast.enabled) t[O.fmMonitor] = s.broadcast.fmMonitor ? 1 : 0;
+
   // Betriebsfunk-Funktionen immer aus; Positionsabfrage nur auf Wunsch
   t[O.remoteKill] = 0;
   t[O.remoteMonitor] = 0;
@@ -268,3 +275,18 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
 }
 
 export const SETTINGS_TABLE = SETTINGS;
+
+/** Tabellen, die für diese Einstellungen gelesen und geschrieben werden. */
+export function settingsTables(s: RadioSettings): number[] {
+  const b = s.broadcast;
+  return [SETTINGS, ...(b.enabled && b.fm.length ? [FM_TABLE] : []), ...(b.enabled && b.am.length ? [AM_TABLE] : [])];
+}
+
+/** Alle betroffenen Tabellen neu berechnen (Eingabe: vollständig gelesene Tabellen aus `settingsTables`). */
+export function applyAllSettings(old: Map<number, Uint8Array>, s: RadioSettings): Map<number, Uint8Array> {
+  const out = new Map<number, Uint8Array>();
+  out.set(SETTINGS, applySettings(old.get(SETTINGS)!, s));
+  if (old.has(FM_TABLE)) out.set(FM_TABLE, applyFm(old.get(FM_TABLE)!, s.broadcast.fm));
+  if (old.has(AM_TABLE)) out.set(AM_TABLE, applyAm(old.get(AM_TABLE)!, s.broadcast.am));
+  return out;
+}

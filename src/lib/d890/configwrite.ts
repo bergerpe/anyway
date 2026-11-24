@@ -126,6 +126,11 @@ export function aprsIntervalIndex(seconds: number): number {
 const MAX_FIXES = 8;
 const APRS_REPORT = 0x35; // Kanal: APRS Report Type (0 Off, 1 Analog), Runde 1
 const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
+// Einstellungen, Runde 15 (am Gerät umgestellt und verglichen): Zone von Seite A/B (Index), Hauptseite (0 = A)
+const WORK_ZONE_A = 0x1f;
+const WORK_ZONE_B = 0x20;
+const MAIN_SIDE = 0x2c;
+const DEC_PATH = 0x00; // APRS +0x00: Dec Path (0 = A, 1 = B), Runde 15
 
 /**
  * Grad → [Grad, Minuten, Hundertstelminuten, Halbkugel (1 = S/W)], wie FIX 1–8 sie speichern. Mit `ambiguity`
@@ -319,6 +324,19 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     const beacon = a.beacon === 'gps' ? 0 : a.beacon + 1;
     if (beacon > a.fixes.length) throw new RangeError('APRS: Bake verweist auf eine feste Position, die es nicht gibt');
     at(SETTINGS + SATE_LOCAL_KIND, 1)[0] = beacon;
+
+    // Seite B auf den APRS-Kanal (erster Kanal seiner Zone), gesprochen wird auf A
+    const aprsZone = zones.findIndex((z) => z.channelIds.some((id) => channels.find((c) => c.id === id)?.aprs));
+    if (aprsZone >= 0) {
+      const z = zones[aprsZone];
+      const pos = z.channelIds.findIndex((id) => channels.find((c) => c.id === id)?.aprs);
+      at(ADDR.zoneChannelB + aprsZone * 2, 2).set([pos & 0xff, pos >> 8]);
+      at(SETTINGS + WORK_ZONE_B, 1)[0] = aprsZone;
+      const zoneA = at(SETTINGS + WORK_ZONE_A, 1);
+      if (zoneA[0] === aprsZone || zoneA[0] >= zones.length) zoneA[0] = 0;
+      at(SETTINGS + MAIN_SIDE, 1)[0] = 0;
+      at(APRS + DEC_PATH, 1)[0] = 1; // APRS auf Seite B dekodieren
+    } else notes.push('APRS: kein APRS-Kanal in den Zonen – Seite B bleibt, wie sie ist.');
   }
   return { tables, notes };
 }

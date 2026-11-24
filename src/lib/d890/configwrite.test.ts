@@ -257,6 +257,21 @@ describe('APRS', () => {
     expect([r[0x08], r[0x09], r[0x21], r[0x35]]).toEqual([0x18, 0, 0x20, 1]);
   });
 
+  it('legt Seite B auf den APRS-Kanal und macht A zur Hauptseite', () => {
+    const cfg = { ...aprsCfg(), zones: [
+      { id: 'z1', name: 'Repeater', channelIds: ['a', 'b'] },
+      { id: 'z2', name: 'PMR', channelIds: ['c'] },
+      { id: 'z3', name: 'APRS', channelIds: ['x'] },
+    ] };
+    const old = withRound5(cfg);
+    const s0 = old.get(0x03500000)!;
+    s0[0x1f] = 2; s0[0x20] = 1; s0[0x2c] = 1; s0[0x604] = 5; s0[0x1000] = 0; // A stand auf der späteren APRS-Zone
+    const s = applyConfig(old, cfg).tables.get(0x03500000)!;
+    expect([s[0x1f], s[0x20], s[0x2c], s[0x604], s[0x605], s[0x1000]]).toEqual([0, 2, 0, 0, 0, 1]);
+    const z = decodeCodeplug(image(applyConfig(old, cfg).tables)).zones[2];
+    expect(z.channelB).toBe(4);
+  });
+
   it('Positionsunschärfe schneidet Stellen ab', () => {
     expect(fixFields(47.802)).toEqual([47, 48, 12, 0]);
     expect(fixFields(47.802, 1)).toEqual([47, 48, 10, 0]);

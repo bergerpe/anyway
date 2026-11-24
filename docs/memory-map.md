@@ -295,13 +295,13 @@ Er taugt nur als „Vorher“, wenn die Einstellungen in der Original-Software z
 | `0xC4`–`0xD3` | Auto Repeater 1: VHF von/bis, UHF von/bis (u32, 10 Hz) ✓ |
 | `0xF4`–`0x103` | Auto Repeater 2: VHF von/bis, UHF von/bis ✓ |
 | `0x116`, `0x12A` | Hinweiston 4 und 5 ✓ (Runde 4) |
-| `0x6F`, `0x70` | PriZoneA/B **oder** Work_Zone1/2 (gleiche Werte in Runde 4, nicht unterscheidbar) |
+| `0x6F`, `0x70` | vermutlich PriZoneA/B (Work_Zone1/2 liegen bei `0x1F`/`0x20`) |
 
 Geänderte Bytes ohne CSV-Gegenstück, vermutlich Einstellungen, die der CSV-Export nicht enthält
 (Tastenbelegung aus „Key Function“?): `0x10`–`0x14` (Runde 4 je +1 bis +3), `0x1B`, `0x34`, `0x41`–`0x45`,
 `0x4A`–`0x4C`, `0x4E`, `0xBE`, `0xC0`, `0xC1`, `0xC3`, `0x10F` (ApoKind oder SmsFormat), `0x114`, `0x13E`,
 `0x143`, `0x158`, `0x15A`, `0x15B`.
-Nicht gefunden: RMV1/RMV2, Work_Zone1/2 (oder PriZone), DigiMoniCc/Id, comVersion, CurWxChan, Ext_Opt1,
+Nicht gefunden: RMV1/RMV2, PriZoneA/B (Work_Zone1/2 = `0x1F`/`0x20`, Runde 15), DigiMoniCc/Id, comVersion, CurWxChan, Ext_Opt1,
 ZoneBarsEn, ApoKind/SmsFormat (eines davon), StartTestGps, WorkCharDisColour, bkpic, VcallRpheader.
 Die APRS-Sendefrequenz steht nicht hier (laut Original-Software bei APRS, Runde 5).
 
@@ -311,6 +311,7 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 
 | Offset | Inhalt |
 | --- | --- |
+| `0x00` | Dec Path: 0 = Path A, 1 = Path B ✓ (Runde 15) |
 | `0x0A` | Manual TX Interval in s ✓ |
 | `0x0B` | Auto TX Interval, Index n = 45 + 15·n Sekunden (Runde 5: 120 s → 5; Formel wie bei anderen AnyTone-Modellen, 600 s → 37 am Gerät zu prüfen) |
 | `0x0E`–`0x15` | Feste Position: Breite Grad, Minuten, Hundertstelminuten, N/S; Länge ebenso, E/W ✓ |
@@ -330,6 +331,9 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 im CSV auch „SateLocalKind“): 0 = GPS, 1–8 = FIX 1–8 (Runde 5: FIX 2 → 2).
 
 Anyway schreibt bei gewähltem APRS: Rufzeichen, SSID, Symbol, Pfad `WIDE1-1,WIDE2-1`, Sendefrequenz 1, Auto TX Interval,
-Bake aus GPS und in jedem Kanal mit Sendeerlaubnis Report Type Analog (Kanal-Byte `0x35`; Frequenzauswahl 0 =
-Sendefrequenz 1). Text, Sendeleistung, digitale APRS-Kanäle und FIX-Positionen bleiben. Am Gerät noch nicht geprüft.
+Bake (GPS oder FIX), FIX 1–8, und nur im Kanal „APRS“ Report Type Analog und APRS RX (Kanal-Bytes `0x35`, `0x21`
+Bit 5; Frequenzauswahl 0 = Sendefrequenz 1). Text, Sendeleistung, digitale APRS-Kanäle und FIX-Positionen bleiben. Am Gerät noch nicht geprüft.
+Runde 15 (am Gerät umgestellt, ausgelesen, verglichen): Einstellungen `0x1F`/`0x20` = Zone von Seite A/B (Index,
+= Work_Zone1/2 der CSV) ✓, `0x2C` MainState = Hauptseite (0 = A, 1 = B) ✓, `0x16` änderte sich beim Bedienen von 1 auf 0
+(unbekannt). Anyway legt bei APRS Seite B auf die Zone „APRS“, A wird Hauptseite, Dec Path B.
 Der Schalter „GPS“ der Einstellungen ist nicht sicher gefunden (vermutlich `0x28`, im Gerät seit Runde 3 = 1).

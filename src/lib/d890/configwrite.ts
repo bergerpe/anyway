@@ -72,9 +72,9 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   r.set(bcd(tx === rx ? tx : Math.abs(tx - rx)), 4);
   const dir = tx > rx ? 1 : tx < rx ? 2 : 0;
   const digital = ch.mode === 'dmr';
-  if (isPmr446(ch.rxMHz)) { // PMR446: immer Low und 12,5 kHz, unabhängig von der Konfiguration
+  if (isPmr446(ch.rxMHz)) { // PMR446: immer Mid und 12,5 kHz, unabhängig von der Konfiguration
     if (digital) throw new RangeError(`${ch.name}: PMR446 nur analog`);
-    ch = { ...ch, power: 'low', bandwidthKHz: 12.5 };
+    ch = { ...ch, power: 'mid', bandwidthKHz: 12.5 };
   }
   r[0x08] = (digital ? 1 : 0) | (POWER[ch.power] << 2) | (!digital && ch.bandwidthKHz === 25 ? 0x10 : 0) | (dir << 6);
 
@@ -132,13 +132,16 @@ export function aprsIntervalIndex(seconds: number): number {
 }
 
 const MAX_FIXES = 8;
-const APRS_POWER_MID = 1; // APRS +0x3B: Sendeleistung wie im Kanal (0 Low, 1 Mid …); Low kommt oft nicht durch
+const APRS_POWER = 2; // APRS +0x3B: Sendeleistung wie im Kanal (0 Lo, 1 Mi, 2 Hi, 3 Turbo); Lo kommt oft nicht durch
 const APRS_REPORT = 0x35; // Kanal: APRS Report Type (0 Off, 1 Analog), Runde 1
 const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
 // Einstellungen, Runde 15 (am Gerät umgestellt und verglichen): Zone von Seite A/B (Index), Hauptseite (0 = A)
 const WORK_ZONE_A = 0x1f;
 const WORK_ZONE_B = 0x20;
 const MAIN_SIDE = 0x2c;
+// Tasten kurz gedrückt PF1/PF2/PF3 bei 0x10/0x11/0x12, Funktionsnummern aus Runde 16
+const KEY_PF1 = 0x10, KEY_PF2 = 0x11;
+const KEY_MONITOR = 18, KEY_APRS_SEND = 51; // TX Power = 2
 const DEC_PATH = 0x00; // APRS +0x00: Dec Path (0 = A, 1 = B), Runde 15
 
 /**
@@ -320,7 +323,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     putAscii(b, 0x1d, call, 6);
     b[0x23] = a.ssid;
     putAscii(b, 0x24, a.path, 0x15);
-    b[0x3b] = APRS_POWER_MID;
+    b[0x3b] = APRS_POWER;
     b[0x39] = a.symbol.charCodeAt(0);
     b[0x3a] = a.symbol.charCodeAt(1);
     b.set(bcd(Math.round(a.frequencyMHz * 1e5)), 0xac); // Sendefrequenz 1, auf sie verweist der APRS-Kanal (Index 0)
@@ -346,6 +349,8 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
       if (zoneA[0] === aprsZone || zoneA[0] >= zones.length) zoneA[0] = 0;
       at(SETTINGS + MAIN_SIDE, 1)[0] = 0;
       at(APRS + DEC_PATH, 1)[0] = 1; // APRS auf Seite B dekodieren
+      at(SETTINGS + KEY_PF1, 1)[0] = KEY_MONITOR; // Rauschsperre öffnen
+      at(SETTINGS + KEY_PF2, 1)[0] = KEY_APRS_SEND; // Bake von Hand senden
     } else notes.push('APRS: kein APRS-Kanal in den Zonen – Seite B bleibt, wie sie ist.');
   }
   return { tables, notes };

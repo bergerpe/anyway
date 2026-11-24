@@ -319,7 +319,7 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 | `0x1D` | Eigenes Rufzeichen, 6 Zeichen ASCII, `0x23` SSID ✓ |
 | `0x24` | Digipeater-Pfad ASCII, bis `0x38` ✓ |
 | `0x39`, `0x3A` | Symboltabelle und Symbol (ASCII) ✓ |
-| `0x3B` | Sendeleistung (CSV-Wert, 0 = Low) ✓ |
+| `0x3B` | Sendeleistung (0 Lo, 1 Mi, 2 Hi, 3 Turbo wie im Kanal; 0 ✓, Rest angenommen) |
 | `0x3C` | 0x14 – Transmit Delay oder Prewave (je 200 ms)? |
 | `0x40` | Digitale APRS-Kanäle 1–8: u16 Kanalindex (0 = Kanal 1, 4000 = VFO A) ✓ |
 | `0x50` | Sprechgruppen 1–8, je 4 Bytes BCD ✓ |
@@ -336,4 +336,7 @@ Bit 5; Frequenzauswahl 0 = Sendefrequenz 1). Text, Sendeleistung, digitale APRS-
 Runde 15 (am Gerät umgestellt, ausgelesen, verglichen): Einstellungen `0x1F`/`0x20` = Zone von Seite A/B (Index,
 = Work_Zone1/2 der CSV) ✓, `0x2C` MainState = Hauptseite (0 = A, 1 = B) ✓, `0x16` änderte sich beim Bedienen von 1 auf 0
 (unbekannt). Anyway legt bei APRS Seite B auf die Zone „APRS“, A wird Hauptseite, Dec Path B.
+Runde 16 (Tasten am Gerät umgestellt): Einstellungen `0x10`/`0x11`/`0x12` = PF1/PF2/PF3 kurz ✓ (vermutlich `0x13`/`0x14`
+P1/P2, `0x41`–`0x45` lang). Funktionsnummern: 2 = TX Power, 18 = Monitor, 51 = APRS Send ✓.
+Anyway setzt bei APRS PF1 = Monitor, PF2 = APRS Send.
 Der Schalter „GPS“ der Einstellungen ist nicht sicher gefunden (vermutlich `0x28`, im Gerät seit Runde 3 = 1).

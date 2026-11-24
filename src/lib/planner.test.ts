@@ -66,10 +66,10 @@ describe('Planer', () => {
     const byName = Object.fromEntries(cfg.channels.map((c) => [c.name, c]));
     expect(byName['OE2XNEAR Gaisber']).toMatchObject({ mode: 'fm', txTone: { kind: 'ctcss', hz: 88.5 } });
     expect(byName['OE2XMIX Sonnbl D']).toMatchObject({ mode: 'dmr', dmr: { colorCode: 1, timeslot: 1, talkgroup: 232 } });
-    expect(byName['PMR 1']).toMatchObject({ txMHz: null, power: 'low' }); // PMR nur Empfang
+    expect(byName['PMR 1']).toMatchObject({ txMHz: null, power: 'mid' }); // PMR nur Empfang
     const tx = buildConfig(answers({ features: { aprs: false, gps: false, bluetooth: false, simplex: false, pmr: true, pmrTx: true } }), [], common);
     expect(tx.zones.map((z) => z.name)).toEqual(['PMR446']);
-    expect(tx.channels[0]).toMatchObject({ txMHz: 446.00625, power: 'low' });
+    expect(tx.channels[0]).toMatchObject({ txMHz: 446.00625, power: 'mid' });
     expect(cfg.channels.filter((c) => c.name.startsWith('S')).map((c) => c.rxMHz)).toEqual([145.5, 433.5]);
     expect(cfg.channels.every((c) => c.name.length <= 16)).toBe(true);
 

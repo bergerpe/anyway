@@ -243,11 +243,11 @@ describe('APRS', () => {
     const img = image(applyConfig(withRound5(cfg), cfg).tables);
     const before = decodeAprs(r5)!, a = decodeAprs(img)!;
     expect(a).toEqual({
-      ...before, txPowerIndex: 1, callsign: 'OE2XXX', ssid: 7, symbolTable: '/', symbol: '[', path: 'WIDE1-1', autoTxIntervalIndex: 37,
+      ...before, txPowerIndex: 2, callsign: 'OE2XXX', ssid: 7, symbolTable: '/', symbol: '[', path: 'WIDE1-1', autoTxIntervalIndex: 37,
       frequencies: [144.8, ...before.frequencies.slice(1)],
     });
     expect(decodeSettings(img)!.raw.SateLocalKind).toBe(0);
-    expect(a.txPowerIndex).toBe(1); // Mid
+    expect(a.txPowerIndex).toBe(2); // Hi
     const ch = (n: number) => img.read(channelAddr(n), 0x80)!;
     // nur der APRS-Kanal sendet (Report Type) und empfängt (APRS RX) APRS
     expect([1, 2, 3, 4].map((n) => [ch(n)[0x35], ch(n)[0x21] & 0x20])).toEqual([[0, 0], [0, 0], [0, 0], [1, 0x20]]);
@@ -269,13 +269,14 @@ describe('APRS', () => {
     s0[0x1f] = 2; s0[0x20] = 1; s0[0x2c] = 1; s0[0x604] = 5; s0[0x1000] = 0; // A stand auf der späteren APRS-Zone
     const s = applyConfig(old, cfg).tables.get(0x03500000)!;
     expect([s[0x1f], s[0x20], s[0x2c], s[0x604], s[0x605], s[0x1000]]).toEqual([0, 2, 0, 0, 0, 1]);
+    expect([s[0x10], s[0x11], s[0x12]]).toEqual([18, 51, s0[0x12]]); // PF1 Monitor, PF2 APRS Send, PF3 bleibt
     const z = decodeCodeplug(image(applyConfig(old, cfg).tables)).zones[2];
     expect(z.channelB).toBe(4);
   });
 
-  it('PMR446 immer Low und 12,5 kHz, Senden optional', () => {
+  it('PMR446 immer Mid und 12,5 kHz, Senden optional', () => {
     const tx = encodeChannel({ ...pmr, txMHz: 446.00625, power: 'high', bandwidthKHz: 25 });
-    expect([tx[0x08], tx[0x09] & 0x20]).toEqual([0x00, 0]);
+    expect([tx[0x08], tx[0x09] & 0x20]).toEqual([0x04, 0]); // Mid, 12,5 kHz
     expect(encodeChannel(pmr)[0x09] & 0x20).toBe(0x20);
   });
 

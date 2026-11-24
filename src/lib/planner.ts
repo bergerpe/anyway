@@ -130,14 +130,14 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     if (a.modes.fm && e.fm) {
       fm.push({
         id: id(), name: uniqueName(label, used, bandTag(e)), mode: 'fm', rxMHz: e.rx, txMHz: e.tx,
-        bandwidthKHz: e.bw === 12.5 ? 12.5 : 25, power: 'mid',
+        bandwidthKHz: e.bw === 12.5 ? 12.5 : 25, power: 'high',
         txTone: tone(e.ctcssTx, e.dcsTx), rxTone: null, source, scan: true,
       });
     }
     if (a.modes.dmr && e.dmr) {
       dmr.push({
         id: id(), name: uniqueName(label, used, `${bandTag(e)} D`), mode: 'dmr', rxMHz: e.rx, txMHz: e.tx,
-        bandwidthKHz: 12.5, power: 'mid',
+        bandwidthKHz: 12.5, power: 'high',
         dmr: { colorCode: e.cc ?? 1, timeslot: 1, talkgroup: region.dmrNationalTg },
         source, scan: true,
       });
@@ -150,21 +150,21 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   if (a.features.simplex) {
     zone('Simplex', pickSimplex(common).map((e) => ({
       id: id(), name: uniqueName(`${e.name?.match(/\((S\w+)\)/)?.[1] ?? e.name} ${e.rx.toFixed(3)}`, used),
-      mode: 'fm' as const, rxMHz: e.rx, txMHz: e.rx, bandwidthKHz: 25 as const, power: 'low' as const,
+      mode: 'fm' as const, rxMHz: e.rx, txMHz: e.rx, bandwidthKHz: 25 as const, power: 'high' as const,
       source: { provider: e.src }, scan: false,
     })));
   }
 
   if (a.features.pmr) {
-    // Standard nur Empfang (PTT gesperrt, am Gerät aufhebbar); auf Wunsch mit Senden. Immer Leistung Low, 12,5 kHz.
+    // Standard nur Empfang (PTT gesperrt, am Gerät aufhebbar); auf Wunsch mit Senden. Immer Leistung Mid, 12,5 kHz.
     const tx = !!a.features.pmrTx;
     zone(tx ? 'PMR446' : 'PMR446 (RX)', common.filter((e) => e.band === 'pmr').map((e) => ({
       id: id(), name: uniqueName(`PMR ${e.name?.replace(/^Ch0?/, '') ?? ''}`, used),
-      mode: 'fm' as const, rxMHz: e.rx, txMHz: tx ? e.rx : null, bandwidthKHz: 12.5 as const, power: 'low' as const,
+      mode: 'fm' as const, rxMHz: e.rx, txMHz: tx ? e.rx : null, bandwidthKHz: 12.5 as const, power: 'mid' as const,
       source: { provider: e.src }, scan: true,
     })));
     notes.push(tx
-      ? 'PMR446 mit Senden angelegt (Leistung Low). Das D890UV ist kein zugelassenes PMR-Gerät – Senden auf eigene Verantwortung.'
+      ? 'PMR446 mit Senden angelegt (Leistung Mid). Das D890UV ist kein zugelassenes PMR-Gerät – Senden auf eigene Verantwortung.'
       : 'PMR446-Kanäle sind nur zum Empfang angelegt (PTT gesperrt, am Gerät im Menü aufhebbar).');
   }
 

@@ -243,10 +243,11 @@ describe('APRS', () => {
     const img = image(applyConfig(withRound5(cfg), cfg).tables);
     const before = decodeAprs(r5)!, a = decodeAprs(img)!;
     expect(a).toEqual({
-      ...before, callsign: 'OE2XXX', ssid: 7, symbolTable: '/', symbol: '[', path: 'WIDE1-1', autoTxIntervalIndex: 37,
+      ...before, txPowerIndex: 1, callsign: 'OE2XXX', ssid: 7, symbolTable: '/', symbol: '[', path: 'WIDE1-1', autoTxIntervalIndex: 37,
       frequencies: [144.8, ...before.frequencies.slice(1)],
     });
     expect(decodeSettings(img)!.raw.SateLocalKind).toBe(0);
+    expect(a.txPowerIndex).toBe(1); // Mid
     const ch = (n: number) => img.read(channelAddr(n), 0x80)!;
     // nur der APRS-Kanal sendet (Report Type) und empfängt (APRS RX) APRS
     expect([1, 2, 3, 4].map((n) => [ch(n)[0x35], ch(n)[0x21] & 0x20])).toEqual([[0, 0], [0, 0], [0, 0], [1, 0x20]]);
@@ -254,7 +255,7 @@ describe('APRS', () => {
 
   it('APRS-Kanal wie Kanal 14 „APRS“ der Original-Software (Runde 1), bis auf Report Type', () => {
     const r = encodeChannel(aprsCh);
-    expect([r[0x08], r[0x09], r[0x21], r[0x35]]).toEqual([0x18, 0, 0x20, 1]);
+    expect([r[0x08], r[0x09], r[0x21], r[0x35], r[0x3b]]).toEqual([0x18, 0, 0x20, 1, 0x08]);
   });
 
   it('legt Seite B auf den APRS-Kanal und macht A zur Hauptseite', () => {
@@ -270,6 +271,12 @@ describe('APRS', () => {
     expect([s[0x1f], s[0x20], s[0x2c], s[0x604], s[0x605], s[0x1000]]).toEqual([0, 2, 0, 0, 0, 1]);
     const z = decodeCodeplug(image(applyConfig(old, cfg).tables)).zones[2];
     expect(z.channelB).toBe(4);
+  });
+
+  it('PMR446 immer Low und 12,5 kHz, Senden optional', () => {
+    const tx = encodeChannel({ ...pmr, txMHz: 446.00625, power: 'high', bandwidthKHz: 25 });
+    expect([tx[0x08], tx[0x09] & 0x20]).toEqual([0x00, 0]);
+    expect(encodeChannel(pmr)[0x09] & 0x20).toBe(0x20);
   });
 
   it('Positionsunschärfe schneidet Stellen ab', () => {

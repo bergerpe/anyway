@@ -17,7 +17,7 @@ export interface WizardAnswers {
   locator?: string;
   position?: LatLon;
   modes: { fm: boolean; dmr: boolean; nxdn: boolean };
-  features: { aprs: boolean; gps: boolean; bluetooth: boolean; simplex: boolean; pmr: boolean };
+  features: { aprs: boolean; gps: boolean; bluetooth: boolean; simplex: boolean; pmr: boolean; pmrTx?: boolean };
   radiusKm: number;
   maxRepeaters: number;
   /** Rufzeichen oder Standortname als Kanalname. */
@@ -156,13 +156,16 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   }
 
   if (a.features.pmr) {
-    // PMR446 mit dem D890UV nur empfangen: kein zugelassenes PMR-Gerät.
-    zone('PMR446 (RX)', common.filter((e) => e.band === 'pmr').map((e) => ({
+    // Standard nur Empfang (PTT gesperrt, am Gerät aufhebbar); auf Wunsch mit Senden. Immer Leistung Low, 12,5 kHz.
+    const tx = !!a.features.pmrTx;
+    zone(tx ? 'PMR446' : 'PMR446 (RX)', common.filter((e) => e.band === 'pmr').map((e) => ({
       id: id(), name: uniqueName(`PMR ${e.name?.replace(/^Ch0?/, '') ?? ''}`, used),
-      mode: 'fm' as const, rxMHz: e.rx, txMHz: null, bandwidthKHz: 12.5 as const, power: 'low' as const,
+      mode: 'fm' as const, rxMHz: e.rx, txMHz: tx ? e.rx : null, bandwidthKHz: 12.5 as const, power: 'low' as const,
       source: { provider: e.src }, scan: true,
     })));
-    notes.push('PMR446-Kanäle sind nur zum Empfang angelegt – Senden auf PMR ist mit dem D890UV nicht erlaubt.');
+    notes.push(tx
+      ? 'PMR446 mit Senden angelegt (Leistung Low). Das D890UV ist kein zugelassenes PMR-Gerät – Senden auf eigene Verantwortung.'
+      : 'PMR446-Kanäle sind nur zum Empfang angelegt (PTT gesperrt, am Gerät im Menü aufhebbar).');
   }
 
   if (a.features.aprs) {

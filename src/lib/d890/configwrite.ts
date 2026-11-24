@@ -72,6 +72,10 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   r.set(bcd(tx === rx ? tx : Math.abs(tx - rx)), 4);
   const dir = tx > rx ? 1 : tx < rx ? 2 : 0;
   const digital = ch.mode === 'dmr';
+  if (isPmr446(ch.rxMHz)) { // PMR446: immer Low und 12,5 kHz, unabhängig von der Konfiguration
+    if (digital) throw new RangeError(`${ch.name}: PMR446 nur analog`);
+    ch = { ...ch, power: 'low', bandwidthKHz: 12.5 };
+  }
   r[0x08] = (digital ? 1 : 0) | (POWER[ch.power] << 2) | (!digital && ch.bandwidthKHz === 25 ? 0x10 : 0) | (dir << 6);
 
   const [encKind, encIdx, encDcs] = digital ? toneFields(null) : toneFields(ch.txTone);
@@ -89,11 +93,15 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   r[0x20] = digital ? (ch.dmr?.colorCode ?? 1) : 1;
   r[0x21] = (digital && ch.dmr?.timeslot === 2 ? 1 : 0) | (ch.aprs ? 0x20 : 0); // Bit 5: APRS RX
   r[APRS_REPORT] = ch.aprs ? 1 : 0; // APRS Report Type Analog, Frequenz 1
+  if (ch.aprs) r[0x3b] |= 0x08; // APRS RX „On (mute)“: empfangene Pakete stumm (Runde 1, Kanal 14)
   r[0x34] = digital && tx === rx ? 0x02 : 0; // DMR direkt statt über Repeater
   r[0x43] = r[0x20];
   putUtf16(r, 0x44, ch.name, 0x20);
   return r;
 }
+
+/** PMR446-Kanäle 446,00625–446,19375 MHz. */
+export const isPmr446 = (mhz: number) => mhz > 446.0 && mhz < 446.2;
 
 /**
  * Scanliste (0x200 Bytes, docs/memory-map.md): Suchlauf aus, keine Prioritätskanäle, Zeiten in 0,1 s
@@ -124,6 +132,7 @@ export function aprsIntervalIndex(seconds: number): number {
 }
 
 const MAX_FIXES = 8;
+const APRS_POWER_MID = 1; // APRS +0x3B: Sendeleistung wie im Kanal (0 Low, 1 Mid …); Low kommt oft nicht durch
 const APRS_REPORT = 0x35; // Kanal: APRS Report Type (0 Off, 1 Analog), Runde 1
 const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
 // Einstellungen, Runde 15 (am Gerät umgestellt und verglichen): Zone von Seite A/B (Index), Hauptseite (0 = A)
@@ -311,6 +320,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     putAscii(b, 0x1d, call, 6);
     b[0x23] = a.ssid;
     putAscii(b, 0x24, a.path, 0x15);
+    b[0x3b] = APRS_POWER_MID;
     b[0x39] = a.symbol.charCodeAt(0);
     b[0x3a] = a.symbol.charCodeAt(1);
     b.set(bcd(Math.round(a.frequencyMHz * 1e5)), 0xac); // Sendefrequenz 1, auf sie verweist der APRS-Kanal (Index 0)

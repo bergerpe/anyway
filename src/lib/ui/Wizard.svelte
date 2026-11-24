@@ -258,7 +258,12 @@
     <label class="choice"><input type="checkbox" bind:checked={a.features.bluetooth} />
       <span><strong>Bluetooth</strong>Für Headsets oder die Programmierung per App.</span></label>
     <label class="choice"><input type="checkbox" bind:checked={a.features.pmr} />
-      <span><strong>PMR446 mithören</strong>Die 16 Jedermannfunk-Kanäle – nur Empfang, Senden ist damit nicht erlaubt.</span></label>
+      <span><strong>PMR446</strong>Die 16 Jedermannfunk-Kanäle, Leistung immer Low. Standardmäßig nur Empfang.</span></label>
+    {#if a.features.pmr}
+      <label class="choice sub"><input type="checkbox" bind:checked={a.features.pmrTx} />
+        <span><strong>Auf PMR446 auch senden</strong>Das D890UV ist kein zugelassenes PMR-Gerät (abnehmbare Antenne,
+          mehr als 0,5 W möglich) – Senden auf eigene Verantwortung.</span></label>
+    {/if}
 
   {:else if step === 5}
     <h2>Repeater</h2>

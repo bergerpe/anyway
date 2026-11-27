@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { distanceKm, latLonToLocator, locatorToLatLon } from './geo';
-import { buildConfig, defaultAnswers, pickSimplex, selectRepeaters, uniqueName, type WizardAnswers } from './planner';
+import { selectRegional, coverCircles, buildConfig, defaultAnswers, pickSimplex, selectRepeaters, uniqueName, type WizardAnswers } from './planner';
 import { guessRegion } from './model/regions';
 import type { RepeaterEntry } from './data/repeaters';
 
@@ -80,7 +80,7 @@ describe('Planer', () => {
     expect(cfg.channels.filter((c) => c.aprs).map((c) => [c.name, c.rxMHz, c.txMHz])).toEqual([['APRS', 144.8, 144.8]]);
     expect(z.channelIds).toEqual([cfg.channels.find((c) => c.aprs)!.id]);
     expect(cfg.gps).toBe(true); // APRS braucht GPS
-    expect(cfg.notes.join('\n')).toMatch(/OE2XMIX: kein Color Code/);
+    expect(cfg.notes.join('\n')).toMatch(/Kein Color Code.*OE2XMIX/);
     expect(cfg.notes.join('\n')).toMatch(/DMR-ID/);
   });
 
@@ -99,5 +99,33 @@ describe('Planer', () => {
     const used = new Set<string>();
     expect(uniqueName('OE2XABC Gaisberg Salzburg', used)).toBe('OE2XABC Gaisberg');
     expect(uniqueName('OE2XABC Gaisberg Salzburg', used)).toBe('OE2XABC Gaisbe 2');
+  });
+});
+
+describe('Regionen und GPS-Roaming', () => {
+  const regions = {
+    AT32: { name: 'OE2 Salzburg', country: 'AUT', lat: 47.4, lon: 13.1, radiusKm: 48, borders: ['DEU', 'ITA'], repeaters: 2 },
+    AT31: { name: 'OE5 Oberösterr.', country: 'AUT', lat: 48.1, lon: 14.0, radiusKm: 61, borders: ['CZE', 'DEU'], repeaters: 1 },
+    DE2: { name: 'Bayern', country: 'DEU', lat: 48.9, lon: 11.4, radiusKm: 149, borders: ['AUT', 'CHE', 'CZE'], repeaters: 1 },
+    DE3: { name: 'Berlin', country: 'DEU', lat: 52.5, lon: 13.4, radiusKm: 20, borders: [], repeaters: 1 },
+  };
+  const rep = (call: string, nuts: string, lat: number, lon: number, rx: number): RepeaterEntry =>
+    ({ call, name: call, nuts, lat, lon, rx, tx: rx - 0.6, fm: true });
+  const data = [rep('OE2XZR', 'AT32', 47.8, 13.0, 145.6), rep('OE2XWR', 'AT32', 47.3, 13.2, 145.7),
+    rep('OE5XLL', 'AT31', 48.3, 14.3, 145.65), rep('DB0ROS', 'DE2', 47.85, 12.1, 145.75), rep('DB0BLN', 'DE3', 52.5, 13.4, 145.775)];
+
+  it('eigenes Land und angrenzende Regionen, je Region eine Zone, eigenes Land zuerst', () => {
+    const a = answers({ zoning: 'regions', locator: 'JN67NT' });
+    const cands = selectRegional(a, data, regions);
+    expect(cands.map((c) => c.entry.call).sort()).toEqual(['DB0ROS', 'OE2XWR', 'OE2XZR', 'OE5XLL']); // Berlin grenzt nicht an
+    const cfg = buildConfig(a, cands, [], new Date('2026-11-27T00:00:00Z'), regions);
+    expect(cfg.zones.map((z) => z.name).slice(0, 3)).toEqual(['OE2 Salzburg', 'OE5 Oberösterr.', 'Bayern']);
+    expect(cfg.gpsRoaming!.entries.map((g) => g.zoneId)).toEqual(['z1', 'z2', 'z3']);
+  });
+
+  it('Kreise höchstens 65 km', () => {
+    const c = coverCircles([{ lat: 47, lon: 13 }, { lat: 47.3, lon: 13 }, { lat: 49, lon: 13 }]);
+    expect(c).toHaveLength(2);
+    expect(c.every((x) => x.radiusKm <= 65)).toBe(true);
   });
 });

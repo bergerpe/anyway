@@ -33,6 +33,7 @@ export const ROAMING = 0x02080000;
 export const ROAMING_MEMBERS = 63; // Mitgliederliste 0x40 Bytes mit ff-Ende
 const ROAM_CH = 0x40, ROAM_ZONE = 0x80, ROAM_MAX_CH = 250, ROAM_MAX_ZONES = 64;
 // Einstellungen (Reiter „Auto repeater“, Runde 3/23): aktive Roaming-Zone, Repeater-Prüfung, Startbedingung, Auto-Roaming
+const GPS_ROAMING = 0x2000;
 const CUR_ROAM_ZONE = 0xdb, REPEATER_CHECK = 0xdc, ROAM_START = 0xdf, AUTO_ROAMING = 0xe6;
 
 // ---------- Kodierung einzelner Einträge ----------
@@ -321,6 +322,25 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     lists++;
   }
   for (let i = lists; i < MAX_SCAN_LISTS; i++) at(ADDR.scanLists + i * SCAN_LIST_SIZE, SCAN_LIST_SIZE).fill(0xff);
+
+  // GPS-Roaming (Einstellungen +0x2000, 32 × 0x10, Runde 6): an, Zone, Breite/Länge wie FIX, Radius u16 in Metern bei +0x0C.
+  // Nur bei regionalen Zonen; freie Einträge 00 wie die Original-Software.
+  if (config.gpsRoaming) {
+    const list = config.gpsRoaming.entries.slice(0, 32);
+    const tbl = at(SETTINGS + GPS_ROAMING, 32 * 0x10);
+    tbl.fill(0);
+    list.forEach((g, i) => {
+      const zi = zones.findIndex((z) => z.id === g.zoneId);
+      if (zi < 0) throw new Error(`GPS-Roaming: Zone ${g.zoneId} fehlt`);
+      const r = tbl.subarray(i * 0x10, (i + 1) * 0x10);
+      r[0] = 1;
+      r[1] = zi;
+      r.set(fixFields(g.lat), 2);
+      r.set(fixFields(g.lon), 6);
+      const m = Math.min(65000, Math.round(g.radiusKm * 1000));
+      r[0x0c] = m & 0xff; r[0x0d] = m >> 8;
+    });
+  }
 
   // DMR-Roaming: je DMR-Repeater (Ablage) ein Roaming-Kanal mit seinem Color Code, Zeitschlitz vom Kanal („No Use“),
   // alle in einer Zone; sie wird die aktive. Bisherige Roaming-Kanäle und -Zonen werden ersetzt.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { APRS_MAX_FIXES, buildConfig, defaultAnswers, resolvePosition, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
+  import { APRS_MAX_FIXES, buildConfig, defaultAnswers, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
   import { APRS_PATHS, type AprsFix } from '../model/config';
   import { GEOCODE_ATTRIBUTION, geocode, type Place } from '../geocode';
   import { REGIONS, guessRegion, regionById } from '../model/regions';
@@ -81,8 +81,11 @@
   const AMBIGUITY: [AprsFix['ambiguity'], string][] = [[0, 'genau (≈ 20 m)'], [1, '≈ 200 m'], [2, '≈ 2 km'], [3, '≈ 20 km']];
   const coord = (v: number, pos: string, neg: string) => `${Math.abs(v).toFixed(4)}° ${v < 0 ? neg : pos}`;
 
-  const candidates = $derived(selectRepeaters(a, data.repeaters));
-  const config = $derived(step === steps.length - 1 ? buildConfig(a, candidates, data.common) : null);
+  const hasRegions = $derived(Object.values(data.regions).some((r) => r.country === a.region));
+  const regional = $derived(a.zoning === 'regions' && hasRegions);
+  const candidates = $derived(regional ? selectRegional(a, data.repeaters, data.regions) : selectRepeaters(a, data.repeaters));
+  const config = $derived(step === steps.length - 1 ? buildConfig(a, candidates, data.common, new Date(), regional ? data.regions : {}) : null);
+  const regionCount = $derived(new Set(candidates.map((c) => c.entry.nuts)).size);
   const position = $derived(resolvePosition(a));
 
   const canNext = $derived.by(() => {
@@ -103,6 +106,7 @@
       'Sprechgruppen werden ergänzt' +
       (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake ${cfg.aprs.beacon === 'gps' ? 'aus GPS' : `„${cfg.aprs.fixes[cfg.aprs.beacon].name}“`}, alle ${cfg.aprs.beaconIntervalS / 60} Minuten, Seite B auf Kanal APRS)` : '') +
       (cfg.roaming?.enabled ? '; Roaming-Kanäle aus den DMR-Repeatern ersetzen die bisherigen' : '') +
+      (cfg.gpsRoaming ? `; GPS-Roaming mit ${cfg.gpsRoaming.entries.length} Bereichen ersetzt das bisherige` : '') +
       '; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
       'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('config', tablesFor(cfg), SLOT,
@@ -280,6 +284,16 @@
     <h2>Repeater</h2>
     {#if data.loading}<p>Repeaterlisten werden geladen …</p>{/if}
     {#if data.error}<p class="note">Repeaterlisten konnten nicht geladen werden: {data.error}</p>{/if}
+    {#if hasRegions}
+      <div class="row wrap" style="margin-bottom: 0.8rem">
+        <label class="choice inline"><input type="radio" bind:group={a.zoning} value="radius" checked={a.zoning !== 'regions'} />
+          <span><strong>Nach Umkreis</strong>Repeater rund um deinen Standort, Zonen „FM Repeater“ und „DMR Repeater“.</span></label>
+        <label class="choice inline"><input type="radio" bind:group={a.zoning} value="regions" />
+          <span><strong>Nach Regionen</strong>Je Bundesland bzw. Region eine Zone – dein Land und die angrenzenden Regionen der
+            Nachbarländer. Mit GPS-Roaming wechselt das Gerät unterwegs selbst zur passenden Zone.</span></label>
+      </div>
+    {/if}
+    {#if !regional}
     <div class="row wrap">
       <label class="field"><span>Umkreis: {a.radiusKm} km</span>
         <input type="range" min="10" max="300" step="10" bind:value={a.radiusKm} /></label>
@@ -292,6 +306,17 @@
           <option value="name">Standort</option>
         </select></label>
     </div>
+    {:else}
+    <div class="row wrap">
+      <label class="field"><span>Kanalname</span>
+        <select bind:value={a.naming}>
+          <option value="call+name">Rufzeichen + Standort</option>
+          <option value="call">Rufzeichen</option>
+          <option value="name">Standort</option>
+        </select></label>
+    </div>
+    {/if}
+    {#if regional}<p class="hint">{regionCount} Regionen. Regionsgrenzen: © EuroGeographics (Eurostat GISCO).</p>{/if}
     <p class="hint">{candidates.length} Repeater gefunden{position ? ` um ${latLonToLocator(position).toUpperCase()}` : ''}.</p>
     {#if candidates.length}
       <div class="scroll">

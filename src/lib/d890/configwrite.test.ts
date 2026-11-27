@@ -377,3 +377,12 @@ describe('DMR-Roaming (Runde 22/23)', () => {
     expect(r[0x34]).toBe(0x06);
   });
 });
+
+describe('GPS-Roaming', () => {
+  it('Eintrag wie Runde 6 (an, Zone, 47°48.12′ N 13°2.34′ E, 5000 m), Rest 00', () => {
+    const c: RadioConfig = { ...config([fm, dmr]), gpsRoaming: { entries: [{ zoneId: 'z1', lat: 47.802, lon: 13.039, radiusKm: 5 }] } };
+    const t = applyConfig(empty(c), c).tables.get(0x03500000)!;
+    expect([...t.subarray(0x2000, 0x2010)]).toEqual([...hex('01 00 2f 30 0c 00 0d 02 22 00 00 00 88 13 00 00')]);
+    expect(t.subarray(0x2010, 0x2200).every((b) => b === 0)).toBe(true);
+  });
+});

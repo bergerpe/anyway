@@ -139,7 +139,7 @@ und unveränderte Tabellen werden nicht geschrieben. Am Gerät bestätigt: ID si
 | `0x03680000` | Radio-ID-Liste, je 0x40 Bytes: ID (BCD) + Name UTF-16; bei +0x4000 eine Kopie von Eintrag 0 (Original-Software schreibt beide) | 2 IDs ✓ |
 | `0x03700100` | Statusmeldungen | „Status Message 1“ |
 | `0x03701000` | Hot Keys, je 0x30: Modus (0 Call, 1 Menu), Menüpunkt (1 SMS, 2 New SMS …) | ✓ |
-| `0x03502000` | GPS-Roaming, je 0x10: an, Zone, Breite (Grad, Min, Hundertstel, N/S), Länge ebenso, Radius u16 bei +0x0C | ✓ |
+| `0x03502000` | GPS-Roaming, 32 × 0x10: an, Zone, Breite (Grad, Min, Hundertstel, N/S), Länge ebenso, Radius in Metern bei +0x0C (u16, ob u32 ist offen; Anyway ≤ 65 km), freie Einträge 00. Hauptschalter „GPS Roaming“ (Reiter GPS/Ranging) noch nicht gefunden | ✓ |
 | `0x03800000` | Analoges Adressbuch? („Contact1“ stand in der Kopie bei 0x037C1008) | Text |
 | `0x03880000` | AM-Flugfunk, 256 × 0x40: 4 Bytes BCD in 10 Hz, Name UTF-16; Belegung `0x03884200` | ✓ |
 | `0x03888000` | AM-Zonen (Runde 21): Name UTF-16 0x20 Bytes, u16 A-Kanal bei +0x20, Mitglieder u16 (0-basiert) ab +0x22 mit `ffff`-Ende, +0x62–0x7F 00 (unbekannt); die Original-Software legte 10 Mitglieder ab | ✓ |

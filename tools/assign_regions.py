@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Repeatern ihre Region (NUTS) zuordnen und eine kleine Regionsliste schreiben.
+
+    assign_regions.py NUTS.geojson [--data public/data]
+
+NUTS.geojson: Eurostat GISCO, NUTS_RG_20M_2024_4326.geojson (alle Ebenen), z. B. von
+https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/ – © EuroGeographics für die Verwaltungsgrenzen.
+Es landen nur Regionscode, Name, Mittelpunkt, Ersatzradius und Nachbarländer in der App, keine Grenzlinien.
+
+Ergänzt in jeder repeaters-<LAND>.json das Feld "nuts" und schreibt regions.json:
+    { "AT32": { "name": "OE2 Salzburg", "country": "AUT", "lat": …, "lon": …, "radiusKm": …, "borders": ["DEU", …] } }
+"""
+import json, math, os, sys
+
+# Ebene je Land: NUTS-2, für Deutschland NUTS-1 (Bundesländer statt Regierungsbezirke)
+LEVEL = {"DE": 1}
+# Österreich: Rufzeichen-Bezirk vor den Namen; kurze Namen für 16 Zeichen im Display
+AT_NAMES = {"AT13": "OE1 Wien", "AT32": "OE2 Salzburg", "AT12": "OE3 Niederöster.", "AT11": "OE4 Burgenland",
+            "AT31": "OE5 Oberösterr.", "AT22": "OE6 Steiermark", "AT33": "OE7 Tirol", "AT21": "OE8 Kärnten",
+            "AT34": "OE9 Vorarlberg"}
+# Österreich: Bundesland aus der ÖVSV-Liste ist genauer als die vereinfachten Grenzlinien
+AT_STATE = {"Wien": "AT13", "Salzburg": "AT32", "Niederösterreich": "AT12", "Burgenland": "AT11", "Oberösterreich": "AT31",
+            "Steiermark": "AT22", "Tirol": "AT33", "Kärnten": "AT21", "Vorarlberg": "AT34"}
+BORDER_KM = 15  # Region gilt als Nachbar eines Landes, wenn sich die (vereinfachten) Grenzen so nahe kommen
+
+
+def rings(geom):
+    polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
+    return [p for p in polys]  # je Polygon: [außen, löcher…]
+
+
+def inside(lon, lat, poly):
+    def in_ring(r):
+        c = False
+        for (x1, y1), (x2, y2) in zip(r, r[1:] + r[:1]):
+            if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+                c = not c
+        return c
+    return in_ring(poly[0]) and not any(in_ring(h) for h in poly[1:])
+
+
+def km(lat1, lon1, lat2, lon2):
+    p = math.pi / 180
+    a = math.sin((lat2 - lat1) * p / 2) ** 2 + math.cos(lat1 * p) * math.cos(lat2 * p) * math.sin((lon2 - lon1) * p / 2) ** 2
+    return 12742 * math.asin(math.sqrt(a))
+
+
+def centroid_area(polys):
+    """Schwerpunkt und Fläche (km²) über alle Außenringe, flach um die mittlere Breite gerechnet."""
+    lat0 = sum(pt[1] for p in polys for pt in p[0]) / sum(len(p[0]) for p in polys)
+    kx, ky = 111.32 * math.cos(lat0 * math.pi / 180), 110.57
+    A = cx = cy = 0.0
+    for p in polys:
+        r = [(x * kx, y * ky) for x, y in p[0]]
+        for (x1, y1), (x2, y2) in zip(r, r[1:] + r[:1]):
+            c = x1 * y2 - x2 * y1
+            A += c; cx += (x1 + x2) * c; cy += (y1 + y2) * c
+    A /= 2
+    return cy / (6 * A) / ky, cx / (6 * A) / kx, abs(A)
+
+
+def main():
+    src = sys.argv[1]
+    data = sys.argv[sys.argv.index("--data") + 1] if "--data" in sys.argv else "public/data"
+    feats = json.load(open(src, encoding="utf-8"))["features"]
+    iso3 = {f["properties"]["CNTR_CODE"]: f["properties"]["ISO3_CODE"] for f in feats if f["properties"]["LEVL_CODE"] == 0}
+    countries = {f["properties"]["CNTR_CODE"]: rings(f["geometry"]) for f in feats if f["properties"]["LEVL_CODE"] == 0}
+    regions = {}
+    for f in feats:
+        p = f["properties"]
+        if p["LEVL_CODE"] == LEVEL.get(p["CNTR_CODE"], 2):
+            regions[p["NUTS_ID"]] = {"cc": p["CNTR_CODE"], "name": p["NAME_LATN"], "polys": rings(f["geometry"])}
+
+    index = json.load(open(os.path.join(data, "index.json"), encoding="utf-8"))
+    used = {}
+    for land, info in index["countries"].items():
+        path = os.path.join(data, info["file"])
+        entries = json.load(open(path, encoding="utf-8"))
+        cand = [(k, r) for k, r in regions.items() if iso3.get(r["cc"]) == land]
+        miss = 0
+        for e in entries:
+            e.pop("nuts", None)
+            if e.get("lat") is None:
+                continue
+            hit = AT_STATE.get(e.get("state")) if land == "AUT" else None
+            hit = hit or next((k for k, r in cand if any(inside(e["lon"], e["lat"], poly) for poly in r["polys"])), None)
+            if hit is None:  # knapp außerhalb der vereinfachten Grenze: nächste Region des Landes
+                hit = min(cand, key=lambda kr: min(km(e["lat"], e["lon"], y, x) for poly in kr[1]["polys"] for x, y in poly[0][::3]))[0]
+                miss += 1
+            e["nuts"] = hit
+            used[hit] = used.get(hit, 0) + 1
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(entries, fh, ensure_ascii=False, separators=(",", ":"))
+        print(f"{land}: {len(entries)} Repeater, {miss} knapp außerhalb zugeordnet")
+
+    out = {}
+    for code in sorted(used):
+        r = regions[code]
+        lat, lon, area = centroid_area(r["polys"])
+        pts = [(x, y) for poly in r["polys"] for x, y in poly[0]]
+        borders = []
+        for cc, polys in countries.items():
+            if cc == r["cc"] or cc not in iso3:
+                continue
+            other = [(x, y) for poly in polys for x, y in poly[0]]
+            if any(km(y1, x1, y2, x2) < BORDER_KM for x1, y1 in pts[::2] for x2, y2 in other[::2]
+                   if abs(x1 - x2) < 0.3 and abs(y1 - y2) < 0.3):
+                borders.append(iso3[cc])
+        out[code] = {"name": AT_NAMES.get(code, r["name"]), "country": iso3[r["cc"]], "lat": round(lat, 4), "lon": round(lon, 4),
+                     "radiusKm": round(math.sqrt(area / math.pi)), "borders": sorted(borders), "repeaters": used[code]}
+    with open(os.path.join(data, "regions.json"), "w", encoding="utf-8") as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=1)
+    index["regions"] = {"file": "regions.json", "source": "Eurostat GISCO NUTS 2024 (1:20 Mio.)",
+                        "license": "© EuroGeographics für die Verwaltungsgrenzen",
+                        "url": "https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/territorial-units-statistics"}
+    with open(os.path.join(data, "index.json"), "w", encoding="utf-8") as fh:
+        json.dump(index, fh, ensure_ascii=False, indent=1)
+    print(f"{len(out)} Regionen → regions.json")
+
+
+if __name__ == "__main__":
+    main()

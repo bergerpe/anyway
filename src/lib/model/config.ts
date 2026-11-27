@@ -72,6 +72,8 @@ export interface RadioConfig {
   aprs?: AprsSettings;
   /** DMR-Roaming: Roaming-Kanäle aus den DMR-Repeatern, automatisch wechseln, wenn der Repeater weg ist */
   roaming?: { enabled: boolean; auto?: boolean };
+  /** GPS-Roaming: im Umkreis eines Punktes zur Zone wechseln (höchstens 32 Einträge) */
+  gpsRoaming?: { entries: { zoneId: string; lat: number; lon: number; radiusKm: number }[] };
   gps: boolean;
   bluetooth: boolean;
   /** Hinweise für den Nutzer (z. B. Kanäle gekürzt, weil Grenze erreicht). */

@@ -26,6 +26,8 @@ export interface RepeaterEntry {
   asl?: number;
   note?: string;
   src?: string;
+  /** Region (NUTS-Code, tools/assign_regions.py) */
+  nuts?: string;
 }
 
 export interface SourceInfo {
@@ -40,7 +42,11 @@ export interface DataIndex {
   countries: Record<string, { file: string; count: number }>;
   sources: Record<string, SourceInfo>;
   failed: string[];
+  regions?: { file: string; source: string; license: string; url: string };
 }
+
+/** Region (NUTS) mit Mittelpunkt, Ersatzradius und Nachbarländern (ISO 3166-1 alpha-3) */
+export interface NutsRegion { name: string; country: string; lat: number; lon: number; radiusKm: number; borders: string[]; repeaters: number }
 
 const base = `${import.meta.env.BASE_URL}data/`;
 
@@ -57,3 +63,6 @@ export async function loadRepeaters(index: DataIndex, countries: string[]): Prom
   const files = countries.map((c) => index.countries[c]?.file).filter((f): f is string => !!f);
   return (await Promise.all(files.map((f) => getJson<RepeaterEntry[]>(f)))).flat();
 }
+
+export const loadRegions = async (index: DataIndex): Promise<Record<string, NutsRegion>> =>
+  index.regions ? getJson<Record<string, NutsRegion>>(index.regions.file) : {};

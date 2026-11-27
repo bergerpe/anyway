@@ -4,7 +4,7 @@
 import type { AprsFix, AprsPath, AprsSettings, Channel, RadioConfig, Squelch, TalkGroup, Zone } from './model/config';
 import { distanceKm, locatorToLatLon, type LatLon } from './geo';
 import { inBands, regionById } from './model/regions';
-import type { RepeaterEntry } from './data/repeaters';
+import type { NutsRegion, RepeaterEntry } from './data/repeaters';
 
 /** Vorläufige Gerätegrenzen des AT-D890UV – nach dem Reverse Engineering bestätigen. */
 export const LIMITS = { channels: 4000, zones: 250, channelsPerZone: 250, nameLength: 16 };
@@ -22,6 +22,8 @@ export interface WizardAnswers {
   maxRepeaters: number;
   /** Rufzeichen oder Standortname als Kanalname. */
   naming: 'call' | 'name' | 'call+name';
+  /** Zonen nach Umkreis (FM/DMR getrennt) oder je Region (Land + Nachbarländer, mit GPS-Roaming) */
+  zoning?: 'radius' | 'regions';
   aprs: { ssid: number; path: AprsPath; intervalMin: number; beacon: 'gps' | number; fixes: AprsFix[] };
 }
 
@@ -61,6 +63,42 @@ export function selectRepeaters(a: WizardAnswers, data: RepeaterEntry[]): Candid
     .slice(0, a.maxRepeaters);
 }
 
+/** Repeater aller Regionen des Landes und der angrenzenden Regionen der Nachbarländer – nächste zuerst. */
+export function selectRegional(a: WizardAnswers, data: RepeaterEntry[], regions: Record<string, NutsRegion>): Candidate[] {
+  const region = regionById(a.region);
+  const pos = resolvePosition(a);
+  if (!region || !pos) return [];
+  const wanted = (code?: string) => !!code && !!regions[code] && (regions[code].country === a.region || regions[code].borders.includes(a.region));
+  return data
+    .filter((e) => e.lat != null && e.lon != null && e.rx && e.tx && wanted(e.nuts))
+    .filter((e) => inBands(e.tx, region.txBands) && inBands(e.rx, region.txBands))
+    .filter((e) => (a.modes.fm && e.fm) || (a.modes.dmr && e.dmr))
+    .map((entry) => ({ entry, distanceKm: distanceKm(pos, { lat: entry.lat!, lon: entry.lon! }) }))
+    .sort((x, y) => x.distanceKm - y.distanceKm);
+}
+
+/** GPS-Roaming: Kreise (Radius höchstens 65 km, Gerät speichert Meter als u16) um die Repeater einer Region. */
+export const GPS_ROAMING_MAX = 32;
+const COVER_KM = 62;
+/** Nachbarregionen: nur Repeater in Grenznähe bekommen GPS-Roaming-Kreise */
+const BORDER_REACH_KM = 80;
+export function coverCircles(points: LatLon[]): { lat: number; lon: number; radiusKm: number }[] {
+  // Gierige Mengenüberdeckung: Mittelpunkt ist der Repeater, dessen Kreis die meisten noch offenen Repeater erfasst
+  let left = [...points];
+  const out: { lat: number; lon: number; radiusKm: number }[] = [];
+  while (left.length) {
+    let best = left[0], bestNear: LatLon[] = [];
+    for (const c of left) {
+      const near = left.filter((p) => distanceKm(c, p) <= COVER_KM);
+      if (near.length > bestNear.length) { best = c; bestNear = near; }
+    }
+    const r = Math.max(...bestNear.map((p) => distanceKm(best, p)));
+    out.push({ lat: best.lat, lon: best.lon, radiusKm: Math.min(65, Math.max(10, Math.ceil(r + 3))) });
+    left = left.filter((p) => !bestNear.includes(p));
+  }
+  return out;
+}
+
 const tone = (hz?: number, dcs?: number): Squelch =>
   hz ? { kind: 'ctcss', hz } : dcs ? { kind: 'dcs', code: dcs } : null;
 
@@ -89,7 +127,7 @@ export function pickSimplex(common: RepeaterEntry[]): RepeaterEntry[] {
     (e.band === '70cm' && /\(SU\d+\)/.test(e.name ?? '') && e.rx >= 433.4 && e.rx <= 433.6));
 }
 
-export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: RepeaterEntry[], now = new Date()): RadioConfig {
+export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: RepeaterEntry[], now = new Date(), regions: Record<string, NutsRegion> = {}): RadioConfig {
   const region = regionById(a.region);
   if (!region) throw new Error(`Unbekannte Region ${a.region}`);
   const used = new Set<string>();
@@ -124,6 +162,8 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   for (const { entry: e } of repeaters) if (e.call) callCount.set(e.call, (callCount.get(e.call) ?? 0) + 1);
   const bandTag = (e: RepeaterEntry) => ((callCount.get(e.call ?? '') ?? 0) > 1 ? (e.rx < 300 ? ' 2m' : ' 70') : '');
 
+  const entryOf = new Map<string, RepeaterEntry>(); // Kanal → Repeater (für Regionen)
+  const noCc = new Set<string>();
   for (const { entry: e, distanceKm } of repeaters) {
     const label = repeaterLabel(e, a.naming);
     const source = { callsign: e.call, provider: e.src, distanceKm: Math.round(distanceKm) };
@@ -133,6 +173,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
         bandwidthKHz: e.bw === 12.5 ? 12.5 : 25, power: 'high',
         txTone: tone(e.ctcssTx, e.dcsTx), rxTone: null, source, scan: true,
       });
+      entryOf.set(fm.at(-1)!.id, e);
     }
     if (a.modes.dmr && e.dmr) {
       dmr.push({
@@ -141,11 +182,39 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
         dmr: { colorCode: e.cc ?? 1, timeslot: 1, talkgroup: region.dmrNationalTg },
         source, scan: true,
       });
-      if (e.cc == null) notes.push(`${e.call ?? label}: kein Color Code in den Daten, 1 angenommen.`);
+      entryOf.set(dmr.at(-1)!.id, e);
+      if (e.cc == null) noCc.add(e.call ?? label);
     }
   }
-  zone('FM Repeater', fm);
-  zone('DMR Repeater', dmr);
+  if (noCc.size) notes.push(`Kein Color Code in den Daten, 1 angenommen: ${[...noCc].join(', ')}.`);
+  const gpsRoaming: NonNullable<RadioConfig['gpsRoaming']>['entries'] = [];
+  if (a.zoning === 'regions') {
+    // Je Region eine Zone mit FM und DMR (Kanäle in Entfernungsreihenfolge); eigenes Land zuerst, dann nach Entfernung
+    const pos = resolvePosition(a);
+    const all = [...fm, ...dmr];
+    const codes = [...new Set(repeaters.map((r) => r.entry.nuts).filter((c): c is string => !!c && !!regions[c]))];
+    const dist = (c: string) => (pos ? distanceKm(pos, regions[c]) : 0);
+    codes.sort((x, y) => Number(regions[y].country === a.region) - Number(regions[x].country === a.region) || dist(x) - dist(y));
+    const home = repeaters.filter((r) => r.entry.nuts && regions[r.entry.nuts]?.country === a.region && r.entry.lat != null)
+      .map((r) => ({ lat: r.entry.lat!, lon: r.entry.lon! }));
+    for (const code of codes) {
+      const list = all.filter((c) => entryOf.get(c.id)?.nuts === code)
+        .sort((x, y) => (x.source?.distanceKm ?? 0) - (y.source?.distanceKm ?? 0));
+      const first = zones.length;
+      zone(regions[code].name, list);
+      if (zones.length === first) continue;
+      let pts = list.map((c) => entryOf.get(c.id)!).filter((e) => e.lat != null).map((e) => ({ lat: e.lat!, lon: e.lon! }));
+      if (regions[code].country !== a.region) pts = pts.filter((p) => home.some((h) => distanceKm(p, h) <= BORDER_REACH_KM));
+      for (const circle of coverCircles(pts)) gpsRoaming.push({ zoneId: zones[first].id, ...circle });
+    }
+    if (gpsRoaming.length > GPS_ROAMING_MAX) {
+      notes.push(`GPS-Roaming: ${GPS_ROAMING_MAX} von ${gpsRoaming.length} Bereichen (das Gerät kennt höchstens ${GPS_ROAMING_MAX}); die fernsten fehlen.`);
+      gpsRoaming.length = GPS_ROAMING_MAX;
+    }
+  } else {
+    zone('FM Repeater', fm);
+    zone('DMR Repeater', dmr);
+  }
 
   if (a.features.simplex) {
     zone('Simplex', pickSimplex(common).map((e) => ({
@@ -192,10 +261,11 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     zones,
     talkgroups,
     aprs: a.features.aprs ? aprsSettings(a, region.aprsMHz) : undefined,
+    gpsRoaming: gpsRoaming.length ? { entries: gpsRoaming } : undefined,
     roaming: { enabled: a.modes.dmr && a.features.roaming !== false && dmr.length > 0, auto: !!a.features.autoRoaming },
     gps: a.features.gps || a.features.aprs,
     bluetooth: a.features.bluetooth,
-    notes,
+    notes: [...new Set(notes)],
   };
 }
 

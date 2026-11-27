@@ -12,8 +12,8 @@ Ergänzt in jeder repeaters-<LAND>.json das Feld "nuts" und schreibt regions.jso
 """
 import json, math, os, sys
 
-# Ebene je Land: NUTS-2, für Deutschland NUTS-1 (Bundesländer statt Regierungsbezirke)
-LEVEL = {"DE": 1}
+# Ebene je Land: überall NUTS-2 (in Deutschland Regierungsbezirke – ein Bundesland wäre als Zone zu groß)
+LEVEL: dict = {}
 # Österreich: Rufzeichen-Bezirk vor den Namen; kurze Namen für 16 Zeichen im Display
 AT_NAMES = {"AT13": "OE1 Wien", "AT32": "OE2 Salzburg", "AT12": "OE3 Niederöster.", "AT11": "OE4 Burgenland",
             "AT31": "OE5 Oberösterr.", "AT22": "OE6 Steiermark", "AT33": "OE7 Tirol", "AT21": "OE8 Kärnten",

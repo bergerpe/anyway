@@ -51,6 +51,10 @@
         </path>
       {/if}
     {/each}
+    <!-- Staatsgrenzen immer sichtbar, über den Regionen und ohne Mausereignisse -->
+    {#each Object.entries(map.countries) as [iso, rings] (iso)}
+      <path class="border" d={path(rings)} />
+    {/each}
   </svg>
   <div class="info">
     {#if info && hover}
@@ -67,6 +71,7 @@
   path { stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .land { fill: var(--panel); stroke: var(--border); stroke-width: 1; }
   .region { stroke: var(--bg); stroke-width: 1.2; }
+  .border { fill: none; stroke: var(--muted); stroke-width: 1.3; pointer-events: none; }
   .region.home { fill: var(--accent-line); opacity: 0.85; }
   .region.pick { fill: var(--border); cursor: pointer; transition: fill 0.12s; }
   .region.pick:focus { outline: none; }

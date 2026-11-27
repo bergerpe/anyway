@@ -94,6 +94,34 @@ def cover_area(polys):
     return out
 
 
+def simplify(ring, tol):
+    """Douglas-Peucker in Grad (tol ≈ 0,01° ≈ 1 km)."""
+    if len(ring) < 4:
+        return ring
+    def rdp(pts):
+        (x1, y1), (x2, y2) = pts[0], pts[-1]
+        dx, dy = x2 - x1, y2 - y1
+        n = math.hypot(dx, dy) or 1e-12
+        i, dmax = 0, 0.0
+        for k in range(1, len(pts) - 1):
+            d = abs(dy * pts[k][0] - dx * pts[k][1] + x2 * y1 - y2 * x1) / n
+            if d > dmax:
+                i, dmax = k, d
+        return rdp(pts[:i + 1])[:-1] + rdp(pts[i:]) if dmax > tol else [pts[0], pts[-1]]
+    out = rdp(ring)
+    return out if len(out) >= 4 else ring
+
+
+def outline(polys, tol=0.012):
+    """Nur Außenringe, vereinfacht, auf 3 Nachkommastellen (≈ 100 m) – reicht für eine Auswahlkarte."""
+    rings = []
+    for p in polys:
+        r = [[round(x, 3), round(y, 3)] for x, y in simplify(p[0], tol)]
+        if len(r) >= 4:
+            rings.append(r)
+    return rings
+
+
 def main():
     src = sys.argv[1]
     data = sys.argv[sys.argv.index("--data") + 1] if "--data" in sys.argv else "public/data"
@@ -144,6 +172,16 @@ def main():
         out[code] = {"name": AT_NAMES.get(code, r["name"]), "country": iso3[r["cc"]], "lat": round(lat, 4), "lon": round(lon, 4),
                      "radiusKm": round(math.sqrt(area / math.pi)), "borders": sorted(borders), "repeaters": used[code],
                      "circles": cover_area(r["polys"])}
+    # Karte: Umrisse der Regionen mit Repeatern und – als Hintergrund – der Länder rundherum
+    xs = [x for c in out for poly in regions[c]["polys"] for x, y in poly[0]]
+    ys = [y for c in out for poly in regions[c]["polys"] for x, y in poly[0]]
+    box = (min(xs) - 1.5, min(ys) - 1, max(xs) + 1.5, max(ys) + 1)
+    def near(polys):
+        return any(box[0] <= x <= box[2] and box[1] <= y <= box[3] for poly in polys for x, y in poly[0][::5])
+    karte = {"regions": {c: outline(regions[c]["polys"]) for c in out},
+             "countries": {iso3[cc]: outline(polys, 0.03) for cc, polys in countries.items() if cc in iso3 and near(polys)}}
+    with open(os.path.join(data, "regions-map.json"), "w", encoding="utf-8") as fh:
+        json.dump(karte, fh, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(data, "regions.json"), "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
     index["regions"] = {"file": "regions.json", "source": "Eurostat GISCO NUTS 2024 (1:20 Mio.)",

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { APRS_MAX_FIXES, buildConfig, defaultAnswers, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
+  import { APRS_MAX_FIXES, GPS_ROAMING_MAX, buildConfig, defaultAnswers, defaultExtraRegions, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
   import { APRS_PATHS, type AprsFix } from '../model/config';
   import { GEOCODE_ATTRIBUTION, geocode, type Place } from '../geocode';
   import { REGIONS, guessRegion, regionById } from '../model/regions';
@@ -9,6 +9,8 @@
   import { SLOT, applyConfig, planRegions, tablesFor, usedRegions } from '../d890/configwrite';
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
   import WriteStatus from './WriteStatus.svelte';
+  import RegionMap from './RegionMap.svelte';
+  import { loadRegionMap, type RegionMapData } from '../data/repeaters';
 
   const STORAGE_KEY = 'anyway.wizard.v1';
   const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
@@ -86,6 +88,19 @@
   const candidates = $derived(regional ? selectRegional(a, data.repeaters, data.regions) : selectRepeaters(a, data.repeaters));
   const config = $derived(step === steps.length - 1 ? buildConfig(a, candidates, data.common, new Date(), regional ? data.regions : {}) : null);
   const regionCount = $derived(new Set(candidates.map((c) => c.entry.nuts)).size);
+  let regionMap = $state<RegionMapData | null>(null);
+  $effect(() => {
+    if (regional && !regionMap) loadRegionMap().then((m) => (regionMap = m)).catch(() => {});
+  });
+  const extra = $derived(new Set(a.extraRegions ?? defaultExtraRegions(data.regions, a.region)));
+  function toggleRegion(code: string) {
+    const next = new Set(extra);
+    if (next.has(code)) next.delete(code); else next.add(code);
+    a.extraRegions = [...next];
+  }
+  // GPS-Roaming-Bereiche der Auswahl (wie im Planer): eigenes Land ganz, sonst nur grenznahe Kreise – hier grob gezählt
+  const circleCount = $derived([...new Set(candidates.map((c) => c.entry.nuts).filter((c): c is string => !!c))]
+    .reduce((n, c) => n + (data.regions[c]?.circles?.length ?? 1), 0));
   const position = $derived(resolvePosition(a));
 
   const canNext = $derived.by(() => {
@@ -317,7 +332,13 @@
     </div>
     {/if}
     {#if regional}
-      <p class="hint">{regionCount} Regionen. Regionsgrenzen: © EuroGeographics (Eurostat GISCO).</p>
+      {#if regionMap}
+        <RegionMap map={regionMap} regions={data.regions} home={a.region} selected={extra} ontoggle={toggleRegion} />
+      {/if}
+      <p class="hint">{regionCount} Regionen{#if circleCount > GPS_ROAMING_MAX} – für GPS-Roaming hat das Gerät nur {GPS_ROAMING_MAX} Bereiche,
+        entfernte Regionen bekommen keinen{/if}.
+        <button class="link" onclick={() => (a.extraRegions = undefined)}>Angrenzende Regionen wählen</button>
+        · Regionsgrenzen: © EuroGeographics (Eurostat GISCO).</p>
       <label class="choice"><input type="checkbox" bind:checked={a.features.gpsRoamingOn} />
         <span><strong>GPS-Roaming gleich einschalten</strong>Das Gerät wechselt dann selbst zur Zone der Region, in der du bist –
           solange es an ist, lässt es keinen Wechsel der Zone bzw. Hauptseite von Hand zu („GPS Roaming working“).
@@ -401,6 +422,7 @@
   .row.wrap { flex-wrap: wrap; gap: 1.5rem; align-items: flex-end; }
   .scroll { max-height: 26rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
   .scroll thead th { position: sticky; top: 0; background: var(--panel); }
+  .link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }
   .channels { list-style: none; padding-left: 1rem; columns: 2; }
   .channels .mono { white-space: pre; }
   details { margin: 0.3rem 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.45rem 0.8rem; }

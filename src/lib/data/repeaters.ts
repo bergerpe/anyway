@@ -70,3 +70,7 @@ export async function loadRepeaters(index: DataIndex, countries: string[]): Prom
 
 export const loadRegions = async (index: DataIndex): Promise<Record<string, NutsRegion>> =>
   index.regions ? getJson<Record<string, NutsRegion>>(index.regions.file) : {};
+
+export type RegionMapData = { regions: Record<string, number[][][]>; countries: Record<string, number[][][]> };
+/** Umrisse für die Regionskarte (nur bei Bedarf geladen, ~100 KB) */
+export const loadRegionMap = () => getJson<RegionMapData>('regions-map.json');

@@ -25,6 +25,8 @@ export interface WizardAnswers {
   naming: 'call' | 'name' | 'call+name';
   /** Zonen nach Umkreis (FM/DMR getrennt) oder je Region (Land + Nachbarländer, mit GPS-Roaming) */
   zoning?: 'radius' | 'regions';
+  /** Regionen außerhalb des eigenen Landes (NUTS-Codes); ohne Angabe: die angrenzenden */
+  extraRegions?: string[];
   aprs: { ssid: number; path: AprsPath; intervalMin: number; beacon: 'gps' | number; fixes: AprsFix[] };
 }
 
@@ -64,12 +66,17 @@ export function selectRepeaters(a: WizardAnswers, data: RepeaterEntry[]): Candid
     .slice(0, a.maxRepeaters);
 }
 
+/** Vorauswahl außerhalb des eigenen Landes: Regionen, die an das Land grenzen */
+export const defaultExtraRegions = (regions: Record<string, NutsRegion>, home: string) =>
+  Object.keys(regions).filter((c) => regions[c].country !== home && regions[c].borders.includes(home));
+
 /** Repeater aller Regionen des Landes und der angrenzenden Regionen der Nachbarländer – nächste zuerst. */
 export function selectRegional(a: WizardAnswers, data: RepeaterEntry[], regions: Record<string, NutsRegion>): Candidate[] {
   const region = regionById(a.region);
   const pos = resolvePosition(a);
   if (!region || !pos) return [];
-  const wanted = (code?: string) => !!code && !!regions[code] && (regions[code].country === a.region || regions[code].borders.includes(a.region));
+  const extra = new Set(a.extraRegions ?? defaultExtraRegions(regions, a.region));
+  const wanted = (code?: string) => !!code && !!regions[code] && (regions[code].country === a.region || extra.has(code));
   return data
     .filter((e) => e.lat != null && e.lon != null && e.rx && e.tx && wanted(e.nuts))
     .filter((e) => inBands(e.tx, region.txBands) && inBands(e.rx, region.txBands))

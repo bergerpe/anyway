@@ -123,6 +123,11 @@ describe('Regionen und GPS-Roaming', () => {
     expect(cfg.gpsRoaming!.entries.map((g) => g.zoneId)).toEqual(['z1', 'z2', 'z3']);
   });
 
+  it('Regionen außerhalb nach Auswahl (Karte), ohne Auswahl die angrenzenden', () => {
+    const pick = selectRegional(answers({ zoning: 'regions', locator: 'JN67NT', extraRegions: ['DE3'] }), data, regions);
+    expect(pick.map((c) => c.entry.call).sort()).toEqual(['DB0BLN', 'OE2XWR', 'OE2XZR', 'OE5XLL']);
+  });
+
   it('Kreise höchstens 65 km', () => {
     const c = coverCircles([{ lat: 47, lon: 13 }, { lat: 47.3, lon: 13 }, { lat: 49, lon: 13 }]);
     expect(c).toHaveLength(2);

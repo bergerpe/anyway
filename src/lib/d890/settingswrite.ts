@@ -118,8 +118,12 @@ export interface OperationSettings {
 export const STARTUP_SCREEN = ['Standardbild', 'Text', 'eigenes Bild'] as const;
 export const STARTUP_TEXT_MAX = 14; // Kästchen in der Original-Software
 export const GPS_SYSTEMS = ['GPS', 'BDS', 'GPS + BDS', 'GLONASS', 'GPS + GLONASS', 'BDS + GLONASS', 'alle'] as const;
-/** Zeitzonen, Wert laut Original-Software bzw. Runde 20 (14 = UTC+1, 15 = UTC+2) */
-export const TIME_ZONES: [number, string][] = [[14, 'UTC+1 (Winterzeit)'], [15, 'UTC+2 (Sommerzeit)']];
+/** Zeitzonen = Auswahlliste der Original-Software (Screenshots Runde 22; 14 = UTC+1, 15 = UTC+2 am Gerät bestätigt) */
+const TZ = ['-12:00', '-11:00', '-10:00', '-09:00', '-08:00', '-07:00', '-06:00', '-05:00', '-04:00', '-03:30', '-03:00',
+  '-02:00', '-01:00', '', '+01:00', '+02:00', '+03:00', '+03:30', '+04:00', '+04:30', '+05:00', '+05:30', '+05:45', '+06:00',
+  '+07:00', '+08:00', '+08:30', '+09:00', '+09:30', '+10:00', '+10:30', '+11:00', '+12:00', '+13:00'];
+const TZ_HINT: Record<string, string> = { '': ' (Westeuropa Winter, GB)', '+01:00': ' (Mitteleuropa Winter)', '+02:00': ' (Mitteleuropa Sommer)', '+03:00': ' (Osteuropa Sommer)' };
+export const TIME_ZONES: [number, string][] = TZ.map((z, i) => [i, `UTC${z}${TZ_HINT[z] ?? ''}`]);
 export const AUTO_OFF = ['aus', '10 min', '30 min', '60 min', '120 min'] as const;
 export const POWER_SAVE = ['aus', '1:1', '2:1'] as const;
 

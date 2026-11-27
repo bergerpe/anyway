@@ -34,6 +34,7 @@ export const ROAMING_MEMBERS = 63; // Mitgliederliste 0x40 Bytes mit ff-Ende
 const ROAM_CH = 0x40, ROAM_ZONE = 0x80, ROAM_MAX_CH = 250, ROAM_MAX_ZONES = 64;
 // Einstellungen (Reiter „Auto repeater“, Runde 3/23): aktive Roaming-Zone, Repeater-Prüfung, Startbedingung, Auto-Roaming
 const GPS_ROAMING = 0x2000;
+const GPS_ROAMING_ON = 0x114;
 const CUR_ROAM_ZONE = 0xdb, REPEATER_CHECK = 0xdc, ROAM_START = 0xdf, AUTO_ROAMING = 0xe6;
 
 // ---------- Kodierung einzelner Einträge ----------
@@ -326,6 +327,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   // GPS-Roaming (Einstellungen +0x2000, 32 × 0x10, Runde 6): an, Zone, Breite/Länge wie FIX, Radius u16 in Metern bei +0x0C.
   // Nur bei regionalen Zonen; freie Einträge 00 wie die Original-Software.
   if (config.gpsRoaming) {
+    at(SETTINGS + GPS_ROAMING_ON, 1)[0] = 1; // Hauptschalter „GPS Roaming“ (Runde 24)
     const list = config.gpsRoaming.entries.slice(0, 32);
     const tbl = at(SETTINGS + GPS_ROAMING, 32 * 0x10);
     tbl.fill(0);

@@ -4,6 +4,7 @@
 import type { AprsFix, AprsPath, AprsSettings, Channel, RadioConfig, Squelch, TalkGroup, Zone } from './model/config';
 import { distanceKm, locatorToLatLon, type LatLon } from './geo';
 import { inBands, regionById } from './model/regions';
+import { CTCSS } from './d890/codeplug';
 import type { NutsRegion, RepeaterEntry } from './data/repeaters';
 
 /** Vorläufige Gerätegrenzen des AT-D890UV – nach dem Reverse Engineering bestätigen. */
@@ -99,8 +100,19 @@ export function coverCircles(points: LatLon[]): { lat: number; lon: number; radi
   return out;
 }
 
-const tone = (hz?: number, dcs?: number): Squelch =>
-  hz ? { kind: 'ctcss', hz } : dcs ? { kind: 'dcs', code: dcs } : null;
+/**
+ * Subton aus den Repeaterdaten prüfen: auf den nächsten Standardton (±0,15 Hz) runden; 1000–2200 Hz ist der Tonruf
+ * (1750 Hz, am Gerät TBST) und kein Subton; Unbekanntes weglassen. `bad` sammelt die Fälle für einen Hinweis.
+ */
+function toneOf(hz: number | undefined, dcs: number | undefined, who: string, bad: { burst: Set<string>; odd: Set<string> }): Squelch {
+  if (hz) {
+    const std = CTCSS.find((t) => Math.abs(t - hz) <= 0.15);
+    if (std != null) return { kind: 'ctcss', hz: std };
+    (hz >= 1000 && hz <= 2200 ? bad.burst : bad.odd).add(`${who} (${hz} Hz)`);
+    return null;
+  }
+  return dcs ? { kind: 'dcs', code: dcs } : null;
+}
 
 /** Kanalnamen kürzen und eindeutig machen; `tag` (z. B. " D") bleibt beim Kürzen erhalten. */
 export function uniqueName(wanted: string, used: Set<string>, tag = '', max = LIMITS.nameLength): string {
@@ -164,6 +176,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
 
   const entryOf = new Map<string, RepeaterEntry>(); // Kanal → Repeater (für Regionen)
   const noCc = new Set<string>();
+  const badTone = { burst: new Set<string>(), odd: new Set<string>() };
   for (const { entry: e, distanceKm } of repeaters) {
     const label = repeaterLabel(e, a.naming);
     const source = { callsign: e.call, provider: e.src, distanceKm: Math.round(distanceKm) };
@@ -171,7 +184,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       fm.push({
         id: id(), name: uniqueName(label, used, bandTag(e)), mode: 'fm', rxMHz: e.rx, txMHz: e.tx,
         bandwidthKHz: e.bw === 12.5 ? 12.5 : 25, power: 'high',
-        txTone: tone(e.ctcssTx, e.dcsTx), rxTone: null, source, scan: true,
+        txTone: toneOf(e.ctcssTx, e.dcsTx, e.call ?? label, badTone), rxTone: null, source, scan: true,
       });
       entryOf.set(fm.at(-1)!.id, e);
     }
@@ -186,6 +199,8 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       if (e.cc == null) noCc.add(e.call ?? label);
     }
   }
+  if (badTone.burst.size) notes.push(`Tonruf statt Subton in den Daten, ohne Subton angelegt (1750 Hz sendet das Gerät als Tonruf): ${[...badTone.burst].join(', ')}.`);
+  if (badTone.odd.size) notes.push(`Unbekannter Subton in den Daten, weggelassen – bitte prüfen: ${[...badTone.odd].join(', ')}.`);
   if (noCc.size) notes.push(`Kein Color Code in den Daten, 1 angenommen: ${[...noCc].join(', ')}.`);
   const gpsRoaming: NonNullable<RadioConfig['gpsRoaming']>['entries'] = [];
   if (a.zoning === 'regions') {

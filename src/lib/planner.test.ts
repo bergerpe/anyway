@@ -129,3 +129,14 @@ describe('Regionen und GPS-Roaming', () => {
     expect(c.every((x) => x.radiusKm <= 65)).toBe(true);
   });
 });
+
+describe('Subtöne aus den Daten', () => {
+  it('1750 Hz ist Tonruf, 103.6 wird 103.5, Unbekanntes fällt weg', () => {
+    const e = (call: string, ctcssTx: number, rx: number): RepeaterEntry => ({ call, name: call, rx, tx: rx - 0.6, fm: true, ctcssTx, lat: 47.8, lon: 13.0 });
+    const cands = [e('HB9RW', 1750, 145.6), e('HB9TA', 103.6, 145.575), e('HB9BG', 73, 145.65)].map((entry) => ({ entry, distanceKm: 1 }));
+    const cfg = buildConfig(answers(), cands, []);
+    expect(cfg.channels.map((c) => c.txTone)).toEqual([null, { kind: 'ctcss', hz: 103.5 }, null]);
+    expect(cfg.notes.join(' ')).toMatch(/Tonruf.*HB9RW \(1750 Hz\)/);
+    expect(cfg.notes.join(' ')).toMatch(/Unbekannter Subton.*HB9BG \(73 Hz\)/);
+  });
+});

@@ -15,7 +15,14 @@
   })());
   $effect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* egal */ } });
 
-  let tles = $state<Map<number, Tle> | null>(null);
+  // Geladene Bahndaten im Browser behalten, damit sie nach Seitenwechsel oder Neustart weiter nutzbar sind
+  const TLE_KEY = 'anyway.tle.v1';
+  const stored = (() => {
+    try { return JSON.parse(localStorage.getItem(TLE_KEY) ?? 'null') as { text: string; loadedAt: string } | null; } catch { return null; }
+  })();
+  let tles = $state<Map<number, Tle> | null>(stored ? parseTle(stored.text) : null);
+  let loadedAt = $state<Date | null>(stored ? new Date(stored.loadedAt) : null);
+  const ageDays = $derived(loadedAt ? (Date.now() - loadedAt.getTime()) / 86400e3 : 0);
   let loading = $state(false);
   let error = $state<string | null>(null);
   async function load() {
@@ -23,7 +30,10 @@
     try {
       const res = await fetch(TLE_SOURCE);
       if (!res.ok) throw new Error(`CelesTrak antwortet mit ${res.status}`);
-      tles = parseTle(await res.text());
+      const text = await res.text();
+      tles = parseTle(text);
+      loadedAt = new Date();
+      try { localStorage.setItem(TLE_KEY, JSON.stringify({ text, loadedAt: loadedAt.toISOString() })); } catch { /* nur für diese Sitzung */ }
     } catch (e) { error = `Bahndaten nicht geladen: ${(e as Error).message}`; }
     loading = false;
   }
@@ -66,9 +76,10 @@
 <section class="card">
   <div class="row">
     <button onclick={load} disabled={loading}>{loading ? 'Lade …' : tles ? 'Bahndaten neu laden' : 'Bahndaten laden'}</button>
-    <span class="hint"><a href={TLE_ATTRIBUTION.href} target="_blank" rel="noopener">{TLE_ATTRIBUTION.text}</a>, kostenlos, nur auf Knopfdruck</span>
+    <span class="hint">{#if loadedAt}Geladen am {loadedAt.toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })} · {/if}<a href={TLE_ATTRIBUTION.href} target="_blank" rel="noopener">{TLE_ATTRIBUTION.text}</a>, kostenlos, nur auf Knopfdruck</span>
   </div>
   {#if error}<p class="note error">{error}</p>{/if}
+  {#if tles && ageDays > 3}<p class="note">Die Bahndaten sind {Math.floor(ageDays)} Tage alt – für genaue Überflugzeiten neu laden.</p>{/if}
   <table>
     <thead><tr><th></th><th>Satellit</th><th class="num">Uplink</th><th class="num">Downlink</th><th>Subton</th><th>Bahndaten vom</th></tr></thead>
     <tbody>

@@ -102,6 +102,7 @@
       'Alle bisherigen Kanäle, Zonen und Scanlisten im Gerät werden ersetzt (je Zone eine Scanliste). ' +
       'Sprechgruppen werden ergänzt' +
       (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake ${cfg.aprs.beacon === 'gps' ? 'aus GPS' : `„${cfg.aprs.fixes[cfg.aprs.beacon].name}“`}, alle ${cfg.aprs.beaconIntervalS / 60} Minuten, Seite B auf Kanal APRS)` : '') +
+      (cfg.roaming?.enabled ? '; Roaming-Kanäle aus den DMR-Repeatern ersetzen die bisherigen' : '') +
       '; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
       'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('config', tablesFor(cfg), SLOT,
@@ -252,6 +253,11 @@
           {/if}
         </fieldset>
       </div>
+    {/if}
+    {#if a.modes.dmr}
+      <label class="choice"><input type="checkbox" checked={a.features.roaming !== false} onchange={(e) => (a.features.roaming = e.currentTarget.checked)} />
+        <span><strong>DMR-Roaming</strong>Unterwegs wechselt das Gerät selbst zum nächsten DMR-Repeater, wenn der bisherige außer
+          Reichweite ist – Sprechgruppe und Kanal bleiben.</span></label>
     {/if}
     <label class="choice"><input type="checkbox" bind:checked={a.features.gps} />
       <span><strong>GPS</strong>Position, Uhrzeit, Entfernung zu Repeatern.</span></label>

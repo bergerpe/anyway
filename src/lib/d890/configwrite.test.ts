@@ -340,3 +340,36 @@ describe('APRS', () => {
     expect(s[0x14e]).toBe(old.get(0x03500000)![0x14e]);
   });
 });
+
+describe('DMR-Roaming (Runde 22/23)', () => {
+  const rep = (id: string, name: string, rx: number, tx: number, cc: number): Channel => ({
+    id, name, mode: 'dmr', rxMHz: rx, txMHz: tx, bandwidthKHz: 12.5, power: 'high', dmr: { colorCode: cc, timeslot: 1, talkgroup: 232 }, scan: true,
+  });
+  const cfg = (): RadioConfig => ({
+    ...config([rep('r1', 'Roaming CH 1', 410.2125, 418.2125, 16 as never), rep('r2', 'OE2XZR', 438.6, 431.0, 1), rep('r3', 'OE2XZR TS2', 438.6, 431.0, 1),
+      { ...rep('s', 'DMR S1', 433.45, 433.45, 1) }]),
+    roaming: { enabled: true },
+  });
+
+  it('Roaming-Kanal byte-gleich mit der Original-Software, doppelte Repeater nur einmal, Zone aktiv', () => {
+    const c = cfg();
+    const old = empty(c);
+    const { tables } = applyConfig(old, c);
+    const t = tables.get(0x02080000)!;
+    expect([...t.subarray(0, 0x20)]).toEqual([...hex('41 02 12 50 41 82 12 50 10 02 52 00 6f 00 61 00 6d 00 69 00 6e 00 67 00 20 00 43 00 48 00 20 00')]);
+    expect([...t.subarray(0x20, 0x40)]).toEqual([0x31, 0, ...Array(30).fill(0)]);
+    expect([t[0x48], t[0x49]]).toEqual([1, 2]); // OE2XZR: CC 1, Zeitschlitz vom Kanal
+    expect(t[0x80]).toBe(0xff); // der zweite Kanal auf derselben Frequenz kommt nicht noch einmal
+    expect([t[0x4000], t[0x4080]]).toEqual([0x03, 0x01]);
+    expect([...t.subarray(0x5000, 0x5003)]).toEqual([0, 1, 0xff]);
+    expect(String.fromCharCode(...t.subarray(0x5040, 0x5058).filter((_, i) => i % 2 === 0))).toBe('DMR Repeater');
+    expect(t[0x5080]).toBe(0xff);
+    const st = tables.get(0x03500000)!;
+    expect([st[0xdb], st[0xdc], st[0xdf], st[0xe6]]).toEqual([0, 1, 1, 1]);
+  });
+
+  it('DMR-Simplex ist vom Roaming ausgenommen', () => {
+    const r = encodeChannel(cfg().channels[3]);
+    expect(r[0x34]).toBe(0x06);
+  });
+});

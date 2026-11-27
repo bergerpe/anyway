@@ -371,6 +371,15 @@ Runde 20 (am Gerät umgestellt): `0x28` GPS ein/aus ✓, `0x30` Zeitzone (14 = U
 aus (0 aus, 10/30/60/120 min), `0x0B` Stromsparen (0 aus, 1 1:1, 2 2:1).
 
 
+## Roaming-Einstellungen (Runde 23)
+
+Am Gerät Roaming → Roaming Zone → ZONE ZWEI gewählt: Einstellungen `0xDB` 0 → 1 = aktive Roaming-Zone ✓ (zugleich `0x1F`
+0 → 1, Zone A – vermutlich mit umgeschaltet). Reiter „Auto repeater“ (Werkswerte aus Screenshots): `0xDC` Repeater Check
+(0 aus), `0xDD` Prüfabstand (Index, 5 = 30 s), `0xDE` Wiederholungen (Index, 2 = 3), `0xE4` Hinweis außer Reichweite
+(0 aus, 1 Glocke, 2 Stimme), `0xE9` Hinweise (Index, 2 = 3), `0xE6` Auto-Roaming (an/aus), `0xDF` Startbedingung
+(0 feste Zeit, 1 außer Reichweite – Zuordnung der beiden letzten aus den CSV-Namen, am Gerät zu prüfen), `0xBA` feste Zeit
+(Index, 0 = 1 min). Kanal `0x34` Bit 2 = vom Roaming ausgenommen.
+
 ## Satelliten (`0x04A80000`, Runde 22)
 
 Mitschnitt von „Tool → Satellite Data Update“: 25 Plätze zu je 0x200 Bytes, die Original-Software schreibt alle 25

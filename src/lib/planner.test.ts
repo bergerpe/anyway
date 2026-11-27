@@ -62,6 +62,7 @@ describe('Planer', () => {
 
     expect(cfg.owner.callsign).toBe('OE2PDR');
     expect(cfg.zones.map((z) => z.name)).toEqual(['FM Repeater', 'DMR Repeater', 'Simplex', 'PMR446 (RX)', 'APRS']);
+    expect(cfg.roaming).toEqual({ enabled: true });
 
     const byName = Object.fromEntries(cfg.channels.map((c) => [c.name, c]));
     expect(byName['OE2XNEAR Gaisber']).toMatchObject({ mode: 'fm', txTone: { kind: 'ctcss', hz: 88.5 } });

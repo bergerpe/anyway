@@ -28,6 +28,13 @@ const TG_PER_SLOT = Math.floor(SLOT / TALKGROUP_SIZE);
 
 const tableOf = (addr: number) => addr - (addr % 0x80000);
 
+// Roaming (Runde 22/23): Kanäle je 0x40 ab ROAMING, Belegung +0x4000, Zonen-Belegung +0x4080, Zonen je 0x80 ab +0x5000
+export const ROAMING = 0x02080000;
+export const ROAMING_MEMBERS = 63; // Mitgliederliste 0x40 Bytes mit ff-Ende
+const ROAM_CH = 0x40, ROAM_ZONE = 0x80, ROAM_MAX_CH = 250, ROAM_MAX_ZONES = 64;
+// Einstellungen (Reiter „Auto repeater“, Runde 3/23): aktive Roaming-Zone, Repeater-Prüfung, Startbedingung, Auto-Roaming
+const CUR_ROAM_ZONE = 0xdb, REPEATER_CHECK = 0xdc, ROAM_START = 0xdf, AUTO_ROAMING = 0xe6;
+
 // ---------- Kodierung einzelner Einträge ----------
 
 const bcd = (value: number, digits = 8) => {
@@ -94,7 +101,8 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   r[0x21] = (digital && ch.dmr?.timeslot === 2 ? 1 : 0) | (ch.aprs ? 0x20 : 0); // Bit 5: APRS RX
   r[APRS_REPORT] = ch.aprs ? 1 : 0; // APRS Report Type Analog, Frequenz 1
   if (ch.aprs) r[0x3b] |= 0x08; // APRS RX „On (mute)“: empfangene Pakete stumm (Runde 1, Kanal 14)
-  r[0x34] = digital && tx === rx ? 0x02 : 0; // DMR direkt statt über Repeater
+  // Bit 1: DMR direkt statt über Repeater; Bit 2: nicht roamen (DMR ohne Repeater)
+  r[0x34] = digital && tx === rx ? 0x02 | 0x04 : 0;
   r[0x43] = r[0x20];
   putUtf16(r, 0x44, ch.name, 0x20);
   return r;
@@ -178,6 +186,7 @@ export function tablesFor(config: RadioConfig): number[] {
   const t = [...banks, tableOf(channelAddr(4001)), tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
   if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroups));
   if (config.owner.dmrId) t.push(tableOf(ADDR.radioIds));
+  if (config.roaming?.enabled) t.push(tableOf(ROAMING));
   t.push(tableOf(ADDR.scanLists));
   return [...new Set(t)].sort((a, b) => a - b);
 }
@@ -312,6 +321,43 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     lists++;
   }
   for (let i = lists; i < MAX_SCAN_LISTS; i++) at(ADDR.scanLists + i * SCAN_LIST_SIZE, SCAN_LIST_SIZE).fill(0xff);
+
+  // DMR-Roaming: je DMR-Repeater (Ablage) ein Roaming-Kanal mit seinem Color Code, Zeitschlitz vom Kanal („No Use“),
+  // alle in einer Zone; sie wird die aktive. Bisherige Roaming-Kanäle und -Zonen werden ersetzt.
+  if (config.roaming?.enabled) {
+    const seen = new Set<string>();
+    const reps = channels.filter((c) => c.mode === 'dmr' && c.txMHz != null && c.txMHz !== c.rxMHz)
+      .filter((c) => { const k = `${c.rxMHz}/${c.txMHz}/${c.dmr?.colorCode}`; return !seen.has(k) && !!seen.add(k); });
+    if (reps.length > ROAMING_MEMBERS) notes.push(`Roaming: nur die ersten ${ROAMING_MEMBERS} von ${reps.length} DMR-Repeatern.`);
+    const list = reps.slice(0, ROAMING_MEMBERS);
+    for (let i = 0; i < ROAM_MAX_CH; i++) {
+      const r = at(ROAMING + i * ROAM_CH, ROAM_CH);
+      const c = list[i];
+      if (!c) { r.fill(0xff); continue; }
+      r.fill(0);
+      r.set(bcd(Math.round(c.rxMHz * 1e5)), 0);
+      r.set(bcd(Math.round(c.txMHz! * 1e5)), 4);
+      r[0x08] = c.dmr?.colorCode ?? 16;
+      r[0x09] = 2; // Zeitschlitz „No Use“: vom aktuellen Kanal
+      putUtf16(r, 0x0a, c.name, 0x20);
+    }
+    const chBits = at(ROAMING + 0x4000, 32);
+    chBits.fill(0);
+    list.forEach((_, i) => (chBits[i >> 3] |= 1 << (i & 7)));
+    const zoneBits = at(ROAMING + 0x4080, 8);
+    zoneBits.fill(0);
+    zoneBits[0] = 1;
+    for (let z = 0; z < ROAM_MAX_ZONES; z++) at(ROAMING + 0x5000 + z * ROAM_ZONE, ROAM_ZONE).fill(0xff);
+    const zone = at(ROAMING + 0x5000, ROAM_ZONE);
+    list.forEach((_, i) => (zone[i] = i));
+    zone.fill(0, 0x40);
+    putUtf16(zone, 0x40, 'DMR Repeater', 0x20);
+    const set = (o: number, v: number) => (at(SETTINGS + o, 1)[0] = v);
+    set(CUR_ROAM_ZONE, 0);
+    set(REPEATER_CHECK, 1);
+    set(AUTO_ROAMING, 1);
+    set(ROAM_START, 1); // Start: Repeater außer Reichweite
+  }
 
   // APRS (docs/memory-map.md, „APRS“). Text, Sendeleistung und digitale APRS-Kanäle bleiben.
   if (config.aprs?.enabled) {

@@ -293,8 +293,9 @@
 
 <div class="row">
   <button onclick={() => (s = defaultSettings())}>Vorschläge wiederherstellen</button>
-  <button class="primary" disabled={radio.state !== 'connected' || writeBusy()}
-          title={radio.state !== 'connected' ? 'Zuerst oben mit dem Funkgerät verbinden' : ''} onclick={write}>Ins Funkgerät schreiben</button>
+  <button class="primary" disabled={radio.state !== 'connected' || writeBusy()} onclick={write}>Ins Funkgerät schreiben</button>
+  {#if radio.state !== 'connected'}<span class="hint">Zuerst oben rechts mit dem Funkgerät verbinden.</span>
+  {:else if writeBusy()}<span class="hint">Ein Schreib- oder Prüfvorgang läuft noch.</span>{/if}
 </div>
 <WriteStatus kind="settings" what="die Einstellungen" done="Die Einstellungen stehen vollständig im Funkgerät." />
 

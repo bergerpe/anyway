@@ -365,6 +365,8 @@
               title={!WRITE_ENABLED ? 'Noch gesperrt: Der erste Test am Gerät brachte eine Fehlermeldung, die Ursache wird gesucht.' : radio.state !== 'connected' ? 'Zuerst oben mit dem Funkgerät verbinden' : ''} onclick={writeToRadio}>
         Ins Funkgerät schreiben
       </button>
+      {#if radio.state !== 'connected'}<span class="hint">Zuerst oben rechts mit dem Funkgerät verbinden.</span>
+      {:else if writeBusy()}<span class="hint">Ein Schreib- oder Prüfvorgang läuft noch.</span>{/if}
     </div>
     {#each writeNotes as n (n)}<p class="note">{n}</p>{/each}
     <WriteStatus kind="config" what="Kanäle und Zonen" done="Kanäle und Zonen stehen vollständig im Funkgerät." />

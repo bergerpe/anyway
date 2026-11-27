@@ -32,6 +32,12 @@
   const missing = $derived(tles ? chosen.filter((s) => !tles!.has(s.catalog)) : []);
   const fmtDate = (d: Date) => d.toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const POWER = ['Lo', 'Mi', 'Hi', 'Turbo'];
+  // Warum der Knopf gesperrt ist – sichtbar statt nur als Tooltip
+  const blocked = $derived(
+    !tles ? 'Zuerst oben „Bahndaten laden“.'
+    : !chosen.some((s) => tles!.has(s.catalog)) ? 'Kein ausgewählter Satellit hat Bahndaten.'
+    : radio.state !== 'connected' ? 'Zuerst oben rechts mit dem Funkgerät verbinden.'
+    : writeBusy() ? 'Ein Schreib- oder Prüfvorgang läuft noch.' : '');
 
   async function write() {
     if (!tles) return;
@@ -98,9 +104,8 @@
 </section>
 
 <div class="row">
-  <button class="primary" disabled={!tles || radio.state !== 'connected' || writeBusy()}
-          title={!tles ? 'Zuerst Bahndaten laden' : radio.state !== 'connected' ? 'Zuerst oben mit dem Funkgerät verbinden' : ''}
-          onclick={write}>Ins Funkgerät schreiben</button>
+  <button class="primary" disabled={!!blocked} onclick={write}>Ins Funkgerät schreiben</button>
+  {#if blocked}<span class="hint">{blocked}</span>{/if}
 </div>
 <WriteStatus kind="satellites" what="die Satellitendaten" done="Die Satellitendaten stehen vollständig im Funkgerät." />
 

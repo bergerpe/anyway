@@ -327,7 +327,9 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   // GPS-Roaming (Einstellungen +0x2000, 32 × 0x10, Runde 6): an, Zone, Breite/Länge wie FIX, Radius u16 in Metern bei +0x0C.
   // Nur bei regionalen Zonen; freie Einträge 00 wie die Original-Software.
   if (config.gpsRoaming) {
-    at(SETTINGS + GPS_ROAMING_ON, 1)[0] = 1; // Hauptschalter „GPS Roaming“ (Runde 24)
+    // Hauptschalter „GPS Roaming“ (Runde 24): standardmäßig aus – solange er an ist, bestimmt das Gerät die Zone selbst
+    // und sperrt den Wechsel der Hauptseite („GPS Roaming working“). Einschalten per Taste oder Menü.
+    at(SETTINGS + GPS_ROAMING_ON, 1)[0] = config.gpsRoaming.on ? 1 : 0;
     const list = config.gpsRoaming.entries.slice(0, 32);
     const tbl = at(SETTINGS + GPS_ROAMING, 32 * 0x10);
     tbl.fill(0);

@@ -384,6 +384,8 @@ describe('GPS-Roaming', () => {
     const t = applyConfig(empty(c), c).tables.get(0x03500000)!;
     expect([...t.subarray(0x2000, 0x2010)]).toEqual([...hex('01 00 2f 30 0c 00 0d 02 22 00 00 00 88 13 00 00')]);
     expect(t.subarray(0x2010, 0x2200).every((b) => b === 0)).toBe(true);
-    expect(t[0x114]).toBe(1); // Hauptschalter
+    expect(t[0x114]).toBe(0); // Hauptschalter standardmäßig aus
+    const on: RadioConfig = { ...c, gpsRoaming: { ...c.gpsRoaming!, on: true } };
+    expect(applyConfig(empty(on), on).tables.get(0x03500000)![0x114]).toBe(1);
   });
 });

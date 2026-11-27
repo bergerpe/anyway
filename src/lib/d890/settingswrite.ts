@@ -55,7 +55,7 @@ export interface DisplaySettings {
 export const KEY_FUNCTIONS: [number, string][] = [
   [0, 'aus'], [1, 'Akkuspannung'], [2, 'Sendeleistung'], [3, 'Talk Around'], [4, 'Reverse'], [7, 'VOX'],
   [8, 'VFO/Kanal'], [10, 'Suchlauf'], [31, 'VFO-Suchlauf'], [15, 'SMS'], [16, 'Wählen'], [17, 'GPS-Info'],
-  [48, 'GPS ein/aus'], [18, 'Monitor (Rauschsperre auf)'], [56, 'Rauschsperre einstellen'], [19, 'Hauptseite A/B'],
+  [48, 'GPS ein/aus'], [53, 'GPS-Roaming ein/aus'], [18, 'Monitor (Rauschsperre auf)'], [56, 'Rauschsperre einstellen'], [19, 'Hauptseite A/B'],
   [29, 'Seite B ein/aus'], [28, 'Digital Monitor'], [39, 'Zeitschlitz'], [41, 'Zone wählen'], [33, 'Rückruf (Last Call)'],
   [34, 'Kanaltyp'], [11, 'UKW-Radio/Flugfunk'], [51, 'APRS senden'], [52, 'APRS-Info'], [59, 'Rauschunterdrückung RX'], [60, 'Rauschunterdrückung TX'],
 ];

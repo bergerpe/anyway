@@ -106,7 +106,7 @@
       'Sprechgruppen werden ergänzt' +
       (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake ${cfg.aprs.beacon === 'gps' ? 'aus GPS' : `„${cfg.aprs.fixes[cfg.aprs.beacon].name}“`}, alle ${cfg.aprs.beaconIntervalS / 60} Minuten, Seite B auf Kanal APRS)` : '') +
       (cfg.roaming?.enabled ? '; Roaming-Kanäle aus den DMR-Repeatern ersetzen die bisherigen' : '') +
-      (cfg.gpsRoaming ? `; GPS-Roaming mit ${cfg.gpsRoaming.entries.length} Bereichen ersetzt das bisherige` : '') +
+      (cfg.gpsRoaming ? `; GPS-Roaming mit ${cfg.gpsRoaming.entries.length} Bereichen ersetzt das bisherige (${cfg.gpsRoaming.on ? 'eingeschaltet' : 'ausgeschaltet'})` : '') +
       '; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
       'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
     await startTableWrite('config', tablesFor(cfg), SLOT,
@@ -316,7 +316,13 @@
         </select></label>
     </div>
     {/if}
-    {#if regional}<p class="hint">{regionCount} Regionen. Regionsgrenzen: © EuroGeographics (Eurostat GISCO).</p>{/if}
+    {#if regional}
+      <p class="hint">{regionCount} Regionen. Regionsgrenzen: © EuroGeographics (Eurostat GISCO).</p>
+      <label class="choice"><input type="checkbox" bind:checked={a.features.gpsRoamingOn} />
+        <span><strong>GPS-Roaming gleich einschalten</strong>Das Gerät wechselt dann selbst zur Zone der Region, in der du bist –
+          solange es an ist, lässt es keinen Wechsel der Zone bzw. Hauptseite von Hand zu („GPS Roaming working“).
+          Aus: einschalten bei Bedarf im Menü oder per Taste „GPS-Roaming ein/aus“ (Seite Einstellungen).</span></label>
+    {/if}
     <p class="hint">{candidates.length} Repeater gefunden{position ? ` um ${latLonToLocator(position).toUpperCase()}` : ''}.</p>
     {#if candidates.length}
       <div class="scroll">

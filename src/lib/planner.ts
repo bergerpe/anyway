@@ -18,7 +18,7 @@ export interface WizardAnswers {
   locator?: string;
   position?: LatLon;
   modes: { fm: boolean; dmr: boolean; nxdn: boolean };
-  features: { aprs: boolean; gps: boolean; bluetooth: boolean; simplex: boolean; pmr: boolean; pmrTx?: boolean; roaming?: boolean; autoRoaming?: boolean };
+  features: { aprs: boolean; gps: boolean; bluetooth: boolean; simplex: boolean; pmr: boolean; pmrTx?: boolean; roaming?: boolean; autoRoaming?: boolean; gpsRoamingOn?: boolean };
   radiusKm: number;
   maxRepeaters: number;
   /** Rufzeichen oder Standortname als Kanalname. */
@@ -276,7 +276,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     zones,
     talkgroups,
     aprs: a.features.aprs ? aprsSettings(a, region.aprsMHz) : undefined,
-    gpsRoaming: gpsRoaming.length ? { entries: gpsRoaming } : undefined,
+    gpsRoaming: gpsRoaming.length ? { entries: gpsRoaming, on: !!a.features.gpsRoamingOn } : undefined,
     roaming: { enabled: a.modes.dmr && a.features.roaming !== false && dmr.length > 0, auto: !!a.features.autoRoaming },
     gps: a.features.gps || a.features.aprs,
     bluetooth: a.features.bluetooth,

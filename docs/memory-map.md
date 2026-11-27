@@ -119,8 +119,8 @@ und unveränderte Tabellen werden nicht geschrieben. Am Gerät bestätigt: ID si
 | Adresse | Inhalt | Bestätigt durch |
 | --- | --- | --- |
 | `0x01000000` | Kanäle, je 128 Bytes, in Bänken zu 128 Kanälen (siehe unten) | 15/15 + 2049, 4000 ✓ |
-| `0x02080000` | Roaming-Kanäle | Text „Roaming CH 1“ |
-| `0x02085040` | Roaming-Zonen | Text „ROAM ZONE 1“ |
+| `0x02080000` | Roaming-Kanäle (Runde 22), je 0x40: RX und TX je 4 Bytes BCD in 10 Hz, +0x08 Color Code (16 = „No Use“), +0x09 Slot (2 = „No Use“), Name UTF-16 ab +0x0A; Belegung `0x02084000` (Bitfeld), Zonen-Belegung `0x02084080` | ✓ |
+| `0x02085000` | Roaming-Zonen (Runde 22), je 0x80: Mitglieder u8 (0-basiert, `ff`-Ende) ab +0, Name UTF-16 ab +0x40 | ✓ |
 | `0x02100000` | Scanlisten | Text + Mitglieder ✓ |
 | `0x03180000` | SMS-Vorlagen, je 0x200 Bytes UTF-16 | ✓ |
 | `0x03400000` | UKW-Rundfunk, je 0x40: 4 Bytes BCD in 100 Hz, Name UTF-16; Belegung `0x03402040`, Suchlauf `0x03402050` | ✓ |
@@ -206,6 +206,8 @@ CSV-Export „DMR MODE“ und „2TONE Decode“, ohne dass sich im Speicher etw
 | `0x06` | … | Name, UTF-16LE ✓ |
 
 ## Scanliste (je 0x200 Bytes ab `0x02100000`)
+
+Ab +0xF8 bis +0x1FF schreibt die Original-Software 00 (Runde 22), davor `ff` hinter den Mitgliedern.
 
 | Offset | Inhalt |
 | --- | --- |
@@ -313,6 +315,7 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 | --- | --- |
 | `0x00` | Dec Path: 0 = Path A, 1 = Path B ✓ (Runde 15) |
 | `0x0A` | Manual TX Interval in s ✓ |
+| `0x0D` | Upload Beacon: 0 GPS, 1 feste Position ✓ (Runde 22; welche FIX: Einstellungen `0x14E`) |
 | `0x0B` | Auto TX Interval, Index n = 45 + 15·n Sekunden (Runde 5: 120 s → 5; Formel wie bei anderen AnyTone-Modellen, 600 s → 37 am Gerät zu prüfen) |
 | `0x0E`–`0x15` | Feste Position: Breite Grad, Minuten, Hundertstelminuten, N/S; Länge ebenso, E/W ✓ |
 | `0x16` | TOCALL, 6 Zeichen ASCII („APAT81“), `0x1C` TOCALL-SSID ✓ |
@@ -366,3 +369,13 @@ Runde 20 (am Gerät umgestellt): `0x28` GPS ein/aus ✓, `0x30` Zeitzone (14 = U
 (0 GPS, 1 BDS, 2 GPS+BDS, 3 GLONASS, 4 GPS+GLONASS, 5 BDS+GLONASS, 6 alle). `0x06` Einschaltanzeige (0 Standard, 1 Text,
 2 eigenes Bild), Text bei `+0x900`/`+0x920` UTF-16 mit 00 aufgefüllt (Original-Software: 14 Zeichen). `0x03` automatisch
 aus (0 aus, 10/30/60/120 min), `0x0B` Stromsparen (0 aus, 1 1:1, 2 2:1).
+
+
+## Satelliten (`0x04A80000`, Runde 22)
+
+Mitschnitt von „Tool → Satellite Data Update“: 25 Plätze zu je 0x200 Bytes, die Original-Software schreibt alle 25
+(freie Plätze 00). +0x00 Name 8 Zeichen ASCII; +0x08 Bahndaten als Text = TLE-Zeile 1 Spalten 19–43 + Zeile 2 Spalten
+9–68 (85 Zeichen), Rest bis +0x5F 00; +0x60 u32 Downlink, +0x64 u32 Uplink (10 Hz, LE); +0x68/+0x6A u16 Subton (67 Hz:
+beide 1, ohne: 0 – welches Feld was bedeutet, ist bei anderen Tönen noch offen). Anyway erzeugt die Einträge byte-gleich
+(Test mit CelesTrak-TLE derselben Epoche). Satellitenbetrieb in den Einstellungen: `0x14F` Sendeleistung (0 Lo … 3 Turbo),
+`0x150` Rauschsperre (0 aus, 1–5), `0x151` Mindesthöhe in Grad.

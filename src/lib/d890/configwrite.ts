@@ -120,6 +120,7 @@ export function encodeScanList(name: string, channelNumbers: number[]): Uint8Arr
   r.fill(0, 0x0e, 0x30);
   putUtf16(r, 0x0e, name, 0x20);
   channelNumbers.slice(0, SCAN_MEMBERS).forEach((n, k) => dv.setUint16(0x30 + k * 2, n - 1, true));
+  r.fill(0, 0xf8); // ab +0xF8 schreibt die Original-Software 00 (Runde 22)
   return r;
 }
 
@@ -134,6 +135,7 @@ export function aprsIntervalIndex(seconds: number): number {
 const MAX_FIXES = 8;
 const APRS_POWER = 2; // APRS +0x3B: Sendeleistung wie im Kanal (0 Lo, 1 Mi, 2 Hi, 3 Turbo); Lo kommt oft nicht durch
 const APRS_REPORT = 0x35; // Kanal: APRS Report Type (0 Off, 1 Analog), Runde 1
+const UPLOAD_BEACON = 0x0d;
 const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
 // Einstellungen, Runde 15 (am Gerät umgestellt und verglichen): Zone von Seite A/B (Index), Hauptseite (0 = A)
 const WORK_ZONE_A = 0x1f;
@@ -338,6 +340,8 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     });
     const beacon = a.beacon === 'gps' ? 0 : a.beacon + 1;
     if (beacon > a.fixes.length) throw new RangeError('APRS: Bake verweist auf eine feste Position, die es nicht gibt');
+    // Upload Beacon (APRS +0x0D: 0 GPS, 1 feste Position) und welche feste Position (Einstellungen 0x14E, Runde 22)
+    b[UPLOAD_BEACON] = beacon ? 1 : 0;
     at(SETTINGS + SATE_LOCAL_KIND, 1)[0] = beacon;
 
     // Seite B auf den APRS-Kanal (erster Kanal seiner Zone), gesprochen wird auf A

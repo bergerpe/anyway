@@ -5,14 +5,16 @@
   import Contacts from './lib/ui/Contacts.svelte';
   import BootImage from './lib/ui/BootImage.svelte';
   import Settings from './lib/ui/Settings.svelte';
+  import Satellites from './lib/ui/Satellites.svelte';
   import { connect, disconnect, radio, serialSupported } from './lib/radio/connection.svelte';
 
-  type Page = 'wizard' | 'settings' | 'contacts' | 'bootimage' | 'device';
+  type Page = 'wizard' | 'settings' | 'satellites' | 'contacts' | 'bootimage' | 'device';
   let page = $state<Page>('wizard');
 
   const pages: { id: Page; label: string }[] = [
     { id: 'wizard', label: 'Einrichten' },
     { id: 'settings', label: 'Einstellungen' },
+    { id: 'satellites', label: 'Satelliten' },
     { id: 'contacts', label: 'Kontakte' },
     { id: 'bootimage', label: 'Startbild' },
     { id: 'device', label: 'Gerät' },
@@ -75,6 +77,8 @@
         <Wizard />
       {:else if page === 'settings'}
         <Settings />
+      {:else if page === 'satellites'}
+        <Satellites />
       {:else if page === 'contacts'}
         <Contacts />
       {:else if page === 'bootimage'}

@@ -193,7 +193,7 @@ describe('eigene DMR-ID', () => {
     const r = encodeScanList('SCAN ZWEI', [10, 11]);
     expect([...r.subarray(0, 6)]).toEqual([0, 0, 0xff, 0xff, 0xff, 0xff]);
     expect([...r.subarray(0x0e, 0x34)]).toEqual([...hex('53 00 43 00 41 00 4e 00 20 00 5a 00 57 00 45 00 49 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 09 00 0a 00')]);
-    expect([r[0x34], r[0x35], r[0x36]]).toEqual([0xff, 0xff, 0xff]);
+    expect([r[0x34], r[0x35], r[0x36], r[0xf7], r[0xf8], r[0x1ff]]).toEqual([0xff, 0xff, 0xff, 0xff, 0, 0]);
   });
 
   it('behält am Gerät gewählte Zonenkanäle, solange es sie gibt', () => {
@@ -247,6 +247,7 @@ describe('APRS', () => {
       frequencies: [144.8, ...before.frequencies.slice(1)],
     });
     expect(decodeSettings(img)!.raw.SateLocalKind).toBe(0);
+    expect(img.read(0x0350100d, 1)![0]).toBe(0); // Upload Beacon: GPS
     expect(a.txPowerIndex).toBe(2); // Hi
     const ch = (n: number) => img.read(channelAddr(n), 0x80)!;
     // nur der APRS-Kanal sendet (Report Type) und empfängt (APRS RX) APRS
@@ -315,6 +316,7 @@ describe('APRS', () => {
     expect(a.fixedPositions[0].lon).toBeCloseTo(13 + 6.79 / 60, 6);
     expect(a.fixedPositions[1]).toEqual(decodeAprs(r5)!.fixedPositions[1]); // FIX 3 bleibt
     expect(decodeSettings(img)!.raw.SateLocalKind).toBe(2);
+    expect(img.read(0x0350100d, 1)![0]).toBe(1); // Upload Beacon: feste Position
   });
 
   it('lässt keine weiten Pfade zu', () => {

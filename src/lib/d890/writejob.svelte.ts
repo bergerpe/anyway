@@ -5,7 +5,7 @@ import { radio, disconnect } from '../radio/connection.svelte';
 import { serializeBackup, type Region } from './backup';
 import { checkRegions, readRegions, verifyRegions, writeRegions } from './write';
 
-export type WriteKind = 'contacts' | 'bootimage' | 'config' | 'settings';
+export type WriteKind = 'contacts' | 'bootimage' | 'config' | 'settings' | 'satellites';
 
 export const writeJob = $state<{
   kind: WriteKind | null;

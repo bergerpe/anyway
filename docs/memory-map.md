@@ -373,11 +373,11 @@ aus (0 aus, 10/30/60/120 min), `0x0B` Stromsparen (0 aus, 1 1:1, 2 2:1).
 
 ## Roaming-Einstellungen (Runde 23)
 
-Am Gerät Roaming → Roaming Zone → ZONE ZWEI gewählt: Einstellungen `0xDB` 0 → 1 = aktive Roaming-Zone ✓ (zugleich `0x1F`
-0 → 1, Zone A – vermutlich mit umgeschaltet). Reiter „Auto repeater“ (Werkswerte aus Screenshots): `0xDC` Repeater Check
+Am Gerät Roaming → Roaming Zone → ZONE ZWEI gewählt: Einstellungen `0xDB` 0 → 1 = aktive Roaming-Zone ✓ (`0x1F` Zone A hatte der
+Nutzer von Hand umgeschaltet – das Roaming-Menü erscheint nur auf einer DMR-Zone). Reiter „Auto repeater“ (Werkswerte aus Screenshots): `0xDC` Repeater Check
 (0 aus), `0xDD` Prüfabstand (Index, 5 = 30 s), `0xDE` Wiederholungen (Index, 2 = 3), `0xE4` Hinweis außer Reichweite
 (0 aus, 1 Glocke, 2 Stimme), `0xE9` Hinweise (Index, 2 = 3), `0xE6` Auto-Roaming (an/aus), `0xDF` Startbedingung
-(0 feste Zeit, 1 außer Reichweite – Zuordnung der beiden letzten aus den CSV-Namen, am Gerät zu prüfen), `0xBA` feste Zeit
+(0 feste Zeit, 1 außer Reichweite); mit Anyway geschrieben, am Gerät bestätigt: Auto Roaming ON, Repeater Check ON, `0xBA` feste Zeit
 (Index, 0 = 1 min). Kanal `0x34` Bit 2 = vom Roaming ausgenommen.
 
 ## Satelliten (`0x04A80000`, Runde 22)

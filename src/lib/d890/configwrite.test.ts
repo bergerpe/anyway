@@ -365,7 +365,11 @@ describe('DMR-Roaming (Runde 22/23)', () => {
     expect(String.fromCharCode(...t.subarray(0x5040, 0x5058).filter((_, i) => i % 2 === 0))).toBe('DMR Repeater');
     expect(t[0x5080]).toBe(0xff);
     const st = tables.get(0x03500000)!;
-    expect([st[0xdb], st[0xdc], st[0xdf], st[0xe6]]).toEqual([0, 1, 1, 1]);
+    expect([st[0xdb], st[0xdc], st[0xe6]]).toEqual([0, 0, 0]); // Automatik standardmäßig aus
+    const a = cfg();
+    a.roaming = { enabled: true, auto: true };
+    const st2 = applyConfig(empty(a), a).tables.get(0x03500000)!;
+    expect([st2[0xdc], st2[0xdf], st2[0xe6]]).toEqual([1, 1, 1]);
   });
 
   it('DMR-Simplex ist vom Roaming ausgenommen', () => {

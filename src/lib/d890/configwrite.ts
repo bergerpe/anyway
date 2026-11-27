@@ -354,9 +354,11 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     putUtf16(zone, 0x40, 'DMR Repeater', 0x20);
     const set = (o: number, v: number) => (at(SETTINGS + o, 1)[0] = v);
     set(CUR_ROAM_ZONE, 0);
-    set(REPEATER_CHECK, 1);
-    set(AUTO_ROAMING, 1);
-    set(ROAM_START, 1); // Start: Repeater außer Reichweite
+    // Automatik nur auf Wunsch (Standard aus): Repeater-Prüfung und Auto-Roaming, Start „außer Reichweite“ (Runde 23 bestätigt)
+    const auto = config.roaming.auto ? 1 : 0;
+    set(REPEATER_CHECK, auto);
+    set(AUTO_ROAMING, auto);
+    if (auto) set(ROAM_START, 1);
   }
 
   // APRS (docs/memory-map.md, „APRS“). Text, Sendeleistung und digitale APRS-Kanäle bleiben.

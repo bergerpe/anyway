@@ -256,8 +256,13 @@
     {/if}
     {#if a.modes.dmr}
       <label class="choice"><input type="checkbox" checked={a.features.roaming !== false} onchange={(e) => (a.features.roaming = e.currentTarget.checked)} />
-        <span><strong>DMR-Roaming</strong>Unterwegs wechselt das Gerät selbst zum nächsten DMR-Repeater, wenn der bisherige außer
-          Reichweite ist – Sprechgruppe und Kanal bleiben.</span></label>
+        <span><strong>DMR-Roaming</strong>Die DMR-Repeater in der Nähe als Roaming-Liste: Das Gerät sucht darin den stärksten
+          Repeater – Sprechgruppe und Kanal bleiben.</span></label>
+      {#if a.features.roaming !== false}
+        <label class="choice sub"><input type="checkbox" bind:checked={a.features.autoRoaming} />
+          <span><strong>Automatisch wechseln</strong>Repeater regelmäßig prüfen (alle 30 s) und selbst wechseln, wenn er nicht mehr
+            erreichbar ist. Aus: Roaming von Hand im Menü (Roaming) oder per Taste.</span></label>
+      {/if}
     {/if}
     <label class="choice"><input type="checkbox" bind:checked={a.features.gps} />
       <span><strong>GPS</strong>Position, Uhrzeit, Entfernung zu Repeatern.</span></label>

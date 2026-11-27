@@ -218,9 +218,13 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       const first = zones.length;
       zone(regions[code].name, list);
       if (zones.length === first) continue;
-      let pts = list.map((c) => entryOf.get(c.id)!).filter((e) => e.lat != null).map((e) => ({ lat: e.lat!, lon: e.lon! }));
-      if (regions[code].country !== a.region) pts = pts.filter((p) => home.some((h) => distanceKm(p, h) <= BORDER_REACH_KM));
-      for (const circle of coverCircles(pts)) gpsRoaming.push({ zoneId: zones[first].id, ...circle });
+      // Kreise über die Fläche der Region (aus den Daten); ältere Daten ohne Kreise: um die Repeater-Standorte
+      const own = regions[code].country === a.region;
+      let circles = regions[code].circles
+        ?? coverCircles(list.map((c) => entryOf.get(c.id)!).filter((e) => e.lat != null).map((e) => ({ lat: e.lat!, lon: e.lon! })));
+      // Nachbarregionen: nur Kreise in Grenznähe (Mittelpunkt höchstens 80 km vom nächsten Repeater des eigenen Landes)
+      if (!own) circles = circles.filter((c) => home.some((h) => distanceKm(c, h) <= BORDER_REACH_KM));
+      for (const circle of circles) gpsRoaming.push({ zoneId: zones[first].id, ...circle });
     }
     if (gpsRoaming.length > GPS_ROAMING_MAX) {
       notes.push(`GPS-Roaming: ${GPS_ROAMING_MAX} von ${gpsRoaming.length} Bereichen (das Gerät kennt höchstens ${GPS_ROAMING_MAX}); die fernsten fehlen.`);

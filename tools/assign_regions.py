@@ -59,6 +59,41 @@ def centroid_area(polys):
     return cy / (6 * A) / ky, cx / (6 * A) / kx, abs(A)
 
 
+COVER_KM = 62       # Radius der GPS-Roaming-Kreise (Gerät: Meter als u16, also höchstens 65 km)
+GRID_KM = 6         # Abstand der Prüfpunkte in der Fläche
+COVER_SHARE = 0.97  # Randstücke ohne eigenen Kreis (dort liegt ohnehin der Kreis der Nachbarregion)
+
+
+def cover_area(polys):
+    """Fläche einer Region mit möglichst wenigen Kreisen (≤ COVER_KM) überdecken: Prüfpunkte im Raster, gierige
+    Mengenüberdeckung, Mittelpunkte aus den Prüfpunkten (liegen also in der Region)."""
+    lats = [y for p in polys for x, y in p[0]]; lons = [x for p in polys for x, y in p[0]]
+    dlat = GRID_KM / 110.57
+    dlon = GRID_KM / (111.32 * math.cos(sum(lats) / len(lats) * math.pi / 180))
+    pts = []
+    y = min(lats)
+    while y <= max(lats):
+        x = min(lons)
+        while x <= max(lons):
+            if any(inside(x, y, poly) for poly in polys):
+                pts.append((y, x))
+            x += dlon
+        y += dlat
+    if not pts:  # sehr kleine Region
+        lat, lon, _ = centroid_area(polys)
+        return [{"lat": round(lat, 4), "lon": round(lon, 4), "radiusKm": 10}]
+    left = set(range(len(pts)))
+    near = {i: {j for j in range(len(pts)) if km(*pts[i], *pts[j]) <= COVER_KM} for i in range(len(pts))}
+    out = []
+    while len(left) > len(pts) * (1 - COVER_SHARE):
+        best = max(left, key=lambda i: len(near[i] & left))
+        got = near[best] & left
+        r = max(km(*pts[best], *pts[j]) for j in got) + GRID_KM
+        out.append({"lat": round(pts[best][0], 4), "lon": round(pts[best][1], 4), "radiusKm": min(65, math.ceil(r))})
+        left -= got
+    return out
+
+
 def main():
     src = sys.argv[1]
     data = sys.argv[sys.argv.index("--data") + 1] if "--data" in sys.argv else "public/data"
@@ -107,7 +142,8 @@ def main():
                    if abs(x1 - x2) < 0.3 and abs(y1 - y2) < 0.3):
                 borders.append(iso3[cc])
         out[code] = {"name": AT_NAMES.get(code, r["name"]), "country": iso3[r["cc"]], "lat": round(lat, 4), "lon": round(lon, 4),
-                     "radiusKm": round(math.sqrt(area / math.pi)), "borders": sorted(borders), "repeaters": used[code]}
+                     "radiusKm": round(math.sqrt(area / math.pi)), "borders": sorted(borders), "repeaters": used[code],
+                     "circles": cover_area(r["polys"])}
     with open(os.path.join(data, "regions.json"), "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
     index["regions"] = {"file": "regions.json", "source": "Eurostat GISCO NUTS 2024 (1:20 Mio.)",

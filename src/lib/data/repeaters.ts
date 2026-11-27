@@ -46,7 +46,11 @@ export interface DataIndex {
 }
 
 /** Region (NUTS) mit Mittelpunkt, Ersatzradius und Nachbarländern (ISO 3166-1 alpha-3) */
-export interface NutsRegion { name: string; country: string; lat: number; lon: number; radiusKm: number; borders: string[]; repeaters: number }
+export interface NutsRegion {
+  name: string; country: string; lat: number; lon: number; radiusKm: number; borders: string[]; repeaters: number;
+  /** Kreise (≤ 65 km), die die Fläche der Region überdecken – für GPS-Roaming (tools/assign_regions.py) */
+  circles?: { lat: number; lon: number; radiusKm: number }[];
+}
 
 const base = `${import.meta.env.BASE_URL}data/`;
 

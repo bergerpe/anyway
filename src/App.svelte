@@ -11,16 +11,21 @@
   type Page = 'wizard' | 'settings' | 'satellites' | 'contacts' | 'bootimage' | 'device';
   let page = $state<Page>('wizard');
 
-  const pages: { id: Page; label: string }[] = [
-    { id: 'wizard', label: 'Einrichten' },
-    { id: 'settings', label: 'Einstellungen' },
-    { id: 'satellites', label: 'Satelliten' },
-    { id: 'contacts', label: 'Kontakte' },
-    { id: 'bootimage', label: 'Startbild' },
-    { id: 'device', label: 'Gerät' },
+  // Gruppiert: was man zuerst braucht, oben
+  const groups: { label: string; pages: { id: Page; label: string; hint: string }[] }[] = [
+    { label: 'Konfigurieren', pages: [
+      { id: 'wizard', label: 'Kanäle & Zonen', hint: 'Assistent: Repeater, Simplex, APRS, Zonen' },
+      { id: 'settings', label: 'Einstellungen', hint: 'Anzeige, Töne, Tasten, GPS, Bluetooth' },
+    ] },
+    { label: 'Zusätze', pages: [
+      { id: 'contacts', label: 'Kontakte', hint: 'DMR-Rufzeichen aus radioid.net' },
+      { id: 'satellites', label: 'Satelliten', hint: 'Bahndaten für die Überflugvorhersage' },
+      { id: 'bootimage', label: 'Startbild', hint: 'Eigenes Bild beim Einschalten' },
+    ] },
+    { label: 'Gerät', pages: [
+      { id: 'device', label: 'Sicherung', hint: 'Gerät auslesen, Sicherung ansehen' },
+    ] },
   ];
-  // Kommt später – zeigt die Richtung, ohne die App aufzublähen
-  const soon = ['Kanäle & Zonen', 'Firmware'];
 
   const status = $derived(
     radio.state === 'connected' ? `Verbunden · AT-${radio.identity?.model} ${radio.identity?.hardware}`
@@ -45,12 +50,11 @@
     </div>
 
     <nav>
-      {#each pages as p (p.id)}
-        <button class:active={page === p.id} onclick={() => (page = p.id)}>{p.label}</button>
-      {/each}
-      <span class="label section">Bald</span>
-      {#each soon as s (s)}
-        <span class="soon">{s}</span>
+      {#each groups as g (g.label)}
+        <span class="label section">{g.label}</span>
+        {#each g.pages as p (p.id)}
+          <button class:active={page === p.id} onclick={() => (page = p.id)} title={p.hint}>{p.label}</button>
+        {/each}
       {/each}
     </nav>
   </aside>
@@ -90,7 +94,7 @@
 
     <footer>
       <Sources />
-      <p class="hint">Anyway · PolyForm Noncommercial 1.0.0 · © 2026 Peter Berger, OE2PDR · Entwicklungsversion</p>
+      <p class="hint">Anyway {__APP_VERSION__} · PolyForm Noncommercial 1.0.0 · © 2026 Peter Berger, OE2PDR</p>
     </footer>
   </div>
 </div>
@@ -121,8 +125,8 @@
   }
   nav button:hover { background: var(--bg); }
   nav button.active { border-left-color: var(--accent-line); background: var(--bg); color: var(--accent); font-weight: 600; }
-  nav .section { padding: 1.4rem 0.9rem 0.4rem; }
-  nav .soon { padding: 0.3em 0.9em; color: var(--off); font-size: 0.92em; }
+  nav .section { padding: 1.1rem 0.9rem 0.35rem; }
+  nav .section:first-child { padding-top: 0; }
 
   .main { display: flex; flex-direction: column; min-width: 0; }
   header {
@@ -152,7 +156,7 @@
     aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 0.7rem; }
     .brand { padding-bottom: 0.6rem; }
     nav { flex-direction: row; flex-wrap: wrap; }
-    nav .section, nav .soon { display: none; }
+    nav .section { display: none; }
     header { position: static; }
   }
 </style>

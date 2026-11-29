@@ -17,7 +17,8 @@
   let a = $state<WizardAnswers>(saved ? { ...defaultAnswers(), ...JSON.parse(saved) } : defaultAnswers());
   $effect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(a)));
 
-  const steps = ['Willkommen', 'Über dich', 'Standort', 'Betriebsarten', 'Zusatzfunktionen', 'Repeater', 'Ergebnis'] as const;
+  const steps = ['Willkommen', 'Über dich', 'Standort', 'Betriebsarten', 'Zusatzfunktionen', 'Repeater', 'Zonen', 'Ergebnis'] as const;
+  const ZONES = 6;
   let step = $state(0);
 
   $effect(() => { void ensureData(); });
@@ -87,6 +88,33 @@
   const regional = $derived(a.zoning === 'regions' && hasRegions);
   const candidates = $derived(regional ? selectRegional(a, data.repeaters, data.regions) : selectRepeaters(a, data.repeaters));
   const config = $derived(step === steps.length - 1 ? buildConfig(a, candidates, data.common, new Date(), regional ? data.regions : {}) : null);
+  // Schritt „Zonen“: alle Zonen in der gewählten Reihenfolge, auch die abgewählten (ohne GPS-Roaming-Planung, die kostet Zeit)
+  const draft = $derived(step === ZONES ? buildConfig({ ...a, zonesOff: [] }, candidates, data.common, new Date(), regional ? data.regions : {}, { planRoaming: false }) : null);
+  const zoneRows = $derived.by(() => {
+    if (!draft) return [];
+    const num = new Map(draft.channels.map((c) => [c.id, c.number ?? 0]));
+    const rows: { key: string; name: string; count: number; from: number; to: number }[] = [];
+    for (const z of draft.zones) {
+      const key = (z.key ?? z.id).split('#')[0];
+      const ns = z.channelIds.map((id) => num.get(id)!);
+      const row = rows.find((r) => r.key === key);
+      if (row) { row.count += ns.length; row.from = Math.min(row.from, ...ns); row.to = Math.max(row.to, ...ns); continue; }
+      rows.push({ key, name: z.name, count: ns.length, from: Math.min(...ns), to: Math.max(...ns) });
+    }
+    return rows;
+  });
+  const zoneOff = $derived(new Set(a.zonesOff ?? []));
+  function toggleZone(key: string) {
+    const next = new Set(zoneOff);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    a.zonesOff = [...next];
+  }
+  function moveZone(i: number, d: -1 | 1) {
+    const keys = zoneRows.map((r) => r.key);
+    [keys[i], keys[i + d]] = [keys[i + d], keys[i]];
+    a.zoneOrder = keys;
+  }
+  const pad = (n: number) => String(n).padStart(4, '0');
   const regionCount = $derived(new Set(candidates.map((c) => c.entry.nuts)).size);
   let regionMap = $state<RegionMapData | null>(null);
   $effect(() => {
@@ -98,9 +126,6 @@
     if (next.has(code)) next.delete(code); else next.add(code);
     a.extraRegions = [...next];
   }
-  // GPS-Roaming-Bereiche der Auswahl (wie im Planer): eigenes Land ganz, sonst nur grenznahe Kreise – hier grob gezählt
-  const circleCount = $derived([...new Set(candidates.map((c) => c.entry.nuts).filter((c): c is string => !!c))]
-    .reduce((n, c) => n + (data.regions[c]?.circles?.length ?? 1), 0));
   const position = $derived(resolvePosition(a));
 
   const canNext = $derived.by(() => {
@@ -156,8 +181,10 @@
       auf Wunsch APRS und PMR zum Mithören – sortiert in übersichtliche Zonen.</p>
     <p>Du kannst ohne Funkgerät planen. Bevor später etwas ins Gerät geschrieben wird, sichert Anyway immer zuerst
       den kompletten Inhalt.</p>
-    <p class="note">Frühe Entwicklungsversion: Das Schreiben ins Funkgerät ist noch nicht freigeschaltet. Die fertige
-      Konfiguration kannst du schon ansehen und speichern.</p>
+    <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: PMR446 1–16 auf 0001–0016,
+      Simplex auf 0017–0079, APRS auf 0090 und je Region ein Block zu 100 Plätzen (z. B. OE2 Salzburg 0200–0299).</p>
+    <p class="note">Alpha-Version zum Testen: Vor jedem Schreiben speichert Anyway den bisherigen Stand als
+      Rückgängig-Datei. Bitte Fehler und Auffälligkeiten melden.</p>
 
   {:else if step === 1}
     <h2>Über dich</h2>
@@ -283,10 +310,6 @@
             erreichbar ist. Aus: Roaming von Hand im Menü (Roaming) oder per Taste.</span></label>
       {/if}
     {/if}
-    <label class="choice"><input type="checkbox" bind:checked={a.features.gps} />
-      <span><strong>GPS</strong>Position, Uhrzeit, Entfernung zu Repeatern.</span></label>
-    <label class="choice"><input type="checkbox" bind:checked={a.features.bluetooth} />
-      <span><strong>Bluetooth</strong>Für Headsets oder die Programmierung per App.</span></label>
     <label class="choice"><input type="checkbox" bind:checked={a.features.pmr} />
       <span><strong>PMR446</strong>Die 16 Jedermannfunk-Kanäle, Leistung immer Lo. Standardmäßig nur Empfang.</span></label>
     {#if a.features.pmr}
@@ -294,6 +317,7 @@
         <span><strong>Auf PMR446 auch senden</strong>Das D890UV ist kein zugelassenes PMR-Gerät (abnehmbare Antenne,
           mehr als 0,5 W möglich) – Senden auf eigene Verantwortung.</span></label>
     {/if}
+    <p class="hint">GPS, Bluetooth (TNC für APRS-Apps), Tasten und Anzeige stellst du auf der Seite „Einstellungen“ ein.</p>
 
   {:else if step === 5}
     <h2>Repeater</h2>
@@ -331,19 +355,6 @@
         </select></label>
     </div>
     {/if}
-    {#if regional}
-      {#if regionMap}
-        <RegionMap map={regionMap} regions={data.regions} home={a.region} selected={extra} ontoggle={toggleRegion} />
-      {/if}
-      <p class="hint">{regionCount} Regionen{#if circleCount > GPS_ROAMING_MAX} – für GPS-Roaming hat das Gerät nur {GPS_ROAMING_MAX} Bereiche,
-        entfernte Regionen bekommen keinen{/if}.
-        <button class="link" onclick={() => (a.extraRegions = undefined)}>Angrenzende Regionen wählen</button>
-        · Regionsgrenzen: © EuroGeographics (Eurostat GISCO).</p>
-      <label class="choice"><input type="checkbox" bind:checked={a.features.gpsRoamingOn} />
-        <span><strong>GPS-Roaming gleich einschalten</strong>Das Gerät wechselt dann selbst zur Zone der Region, in der du bist –
-          solange es an ist, lässt es keinen Wechsel der Zone bzw. Hauptseite von Hand zu („GPS Roaming working“).
-          Aus: einschalten bei Bedarf im Menü oder per Taste „GPS-Roaming ein/aus“ (Seite Einstellungen).</span></label>
-    {/if}
     <p class="hint">{candidates.length} Repeater gefunden{position ? ` um ${latLonToLocator(position).toUpperCase()}` : ''}.</p>
     {#if candidates.length}
       <div class="scroll">
@@ -366,6 +377,46 @@
       </div>
     {/if}
 
+  {:else if step === ZONES}
+    <h2>Zonen</h2>
+    <p class="hint">Welche Zonen ins Gerät kommen und in welcher Reihenfolge – am Gerät blätterst du in dieser Folge durch.
+      Die Kanalnummern bleiben dabei gleich.</p>
+    {#if regional}
+      <h3>Regionen</h3>
+      {#if regionMap}
+        <RegionMap map={regionMap} regions={data.regions} home={a.region} selected={extra} ontoggle={toggleRegion} />
+      {/if}
+      <p class="hint">{regionCount} Regionen, je eine Zone. Für GPS-Roaming kennt das Gerät höchstens {GPS_ROAMING_MAX} Bereiche –
+        Anyway verteilt sie so, dass vor allem im eigenen Land die richtige Zone gilt.
+        <button class="link" onclick={() => (a.extraRegions = undefined)}>Angrenzende Regionen wählen</button>
+        · Regionsgrenzen: © EuroGeographics (Eurostat GISCO).</p>
+      <label class="choice"><input type="checkbox" bind:checked={a.features.gpsRoamingOn} />
+        <span><strong>GPS-Roaming gleich einschalten</strong>Das Gerät wechselt dann selbst zur Zone der Region, in der du bist –
+          solange es an ist, lässt es keinen Wechsel der Zone bzw. Hauptseite von Hand zu („GPS Roaming working“).
+          Aus: einschalten bei Bedarf im Menü oder per Taste „GPS-Roaming ein/aus“ (Seite Einstellungen).</span></label>
+    {/if}
+    <table class="zones">
+      <thead><tr><th></th><th>Zone</th><th class="num">Kanäle</th><th class="num">Plätze</th><th></th></tr></thead>
+      <tbody>
+        {#each zoneRows as r, i (r.key)}
+          <tr class:off={zoneOff.has(r.key) && r.key !== 'aprs'}>
+            <td><input type="checkbox" checked={r.key === 'aprs' || !zoneOff.has(r.key)} disabled={r.key === 'aprs'}
+                       onchange={() => toggleZone(r.key)} aria-label="{r.name} ins Gerät" /></td>
+            <td>{r.name}{#if r.key === 'aprs'} <span class="hint">(bleibt, Seite B)</span>{/if}</td>
+            <td class="num">{r.count}</td>
+            <td class="num mono">{r.from === r.to ? pad(r.from) : `${pad(r.from)}–${pad(r.to)}`}</td>
+            <td class="move">
+              <button onclick={() => moveZone(i, -1)} disabled={i === 0} aria-label="{r.name} nach oben">↑</button>
+              <button onclick={() => moveZone(i, 1)} disabled={i === zoneRows.length - 1} aria-label="{r.name} nach unten">↓</button>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if a.zoneOrder || a.zonesOff?.length}
+      <button class="link" onclick={() => { a.zoneOrder = undefined; a.zonesOff = undefined; }}>Alle Zonen in der vorgeschlagenen Reihenfolge</button>
+    {/if}
+
   {:else if config}
     <h2>Deine Konfiguration</h2>
     <p>{[
@@ -380,7 +431,7 @@
         <ul class="channels">
           {#each z.channelIds as cid (cid)}
             {@const c = config.channels.find((x) => x.id === cid)!}
-            <li><span class="mono">{c.name.padEnd(16, ' ')}</span>
+            <li><span class="hint mono">{pad(c.number ?? 0)}</span> <span class="mono">{c.name.padEnd(16, ' ')}</span>
               <span class="hint mono">{c.rxMHz.toFixed(4)}{c.txMHz == null ? ' RX' : c.txMHz !== c.rxMHz ? ` ${(c.txMHz - c.rxMHz > 0 ? '+' : '')}${(c.txMHz - c.rxMHz).toFixed(1)}` : ''}</span></li>
           {/each}
         </ul>
@@ -424,6 +475,12 @@
   .scroll thead th { position: sticky; top: 0; background: var(--panel); }
   .link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }
   .channels { list-style: none; padding-left: 1rem; columns: 2; }
+  .zones { margin: 0.8rem 0 0.4rem; }
+  .zones td { padding: 0.25rem 0.6rem 0.25rem 0; }
+  .zones tr.off td { color: var(--off); }
+  .zones .move { white-space: nowrap; text-align: right; }
+  .zones .move button { padding: 0.1em 0.55em; }
+  h3 { margin: 0.8rem 0 0.4rem; font-size: 1rem; }
   .channels .mono { white-space: pre; }
   details { margin: 0.3rem 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.45rem 0.8rem; }
   details[open] summary { margin-bottom: 0.4rem; }

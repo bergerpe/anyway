@@ -57,7 +57,7 @@ describe('Planer', () => {
   });
 
   it('baut Kanäle und Zonen', () => {
-    const a = answers({ features: { aprs: true, gps: false, bluetooth: false, simplex: true, pmr: true } });
+    const a = answers({ features: { aprs: true, simplex: true, pmr: true } });
     const cfg = buildConfig(a, selectRepeaters(a, data), common, new Date('2026-11-20T12:00:00Z'));
 
     expect(cfg.owner.callsign).toBe('OE2PDR');
@@ -68,7 +68,7 @@ describe('Planer', () => {
     expect(byName['OE2XNEAR Gaisber']).toMatchObject({ mode: 'fm', txTone: { kind: 'ctcss', hz: 88.5 } });
     expect(byName['OE2XMIX Sonnbl D']).toMatchObject({ mode: 'dmr', dmr: { colorCode: 1, timeslot: 1, talkgroup: 232 } });
     expect(byName['PMR 1']).toMatchObject({ txMHz: null, power: 'low' }); // PMR nur Empfang
-    const tx = buildConfig(answers({ features: { aprs: false, gps: false, bluetooth: false, simplex: false, pmr: true, pmrTx: true } }), [], common);
+    const tx = buildConfig(answers({ features: { aprs: false, simplex: false, pmr: true, pmrTx: true } }), [], common);
     expect(tx.zones.map((z) => z.name)).toEqual(['PMR446']);
     expect(tx.channels[0]).toMatchObject({ txMHz: 446.00625, power: 'low' });
     expect(cfg.channels.filter((c) => c.name.startsWith('S')).map((c) => c.rxMHz)).toEqual([145.5, 433.5]);
@@ -79,9 +79,26 @@ describe('Planer', () => {
     expect(z.name).toBe('APRS');
     expect(cfg.channels.filter((c) => c.aprs).map((c) => [c.name, c.rxMHz, c.txMHz])).toEqual([['APRS', 144.8, 144.8]]);
     expect(z.channelIds).toEqual([cfg.channels.find((c) => c.aprs)!.id]);
-    expect(cfg.gps).toBe(true); // APRS braucht GPS
     expect(cfg.notes.join('\n')).toMatch(/Kein Color Code.*OE2XMIX/);
     expect(cfg.notes.join('\n')).toMatch(/DMR-ID/);
+  });
+
+  it('Zonen weglassen und umordnen; APRS bleibt immer, Kanäle weggelassener Zonen fallen weg', () => {
+    const a = answers({ features: { aprs: true, simplex: true, pmr: true }, zonesOff: ['simplex', 'aprs'], zoneOrder: ['pmr', 'dmr'] });
+    const cfg = buildConfig(a, selectRepeaters(a, data), common, new Date('2026-11-20T12:00:00Z'));
+    expect(cfg.zones.map((z) => z.key)).toEqual(['pmr', 'dmr', 'fm', 'aprs']);
+    expect(cfg.channels.some((c) => c.name.startsWith('S20'))).toBe(false);
+    expect(new Set(cfg.zones.flatMap((z) => z.channelIds))).toEqual(new Set(cfg.channels.map((c) => c.id)));
+  });
+
+  it('feste Kanalplätze: PMR = Kanal, Simplex = V-Kanal / 50 + SU, APRS 90', () => {
+    const a = answers({ features: { aprs: true, simplex: true, pmr: true } });
+    const cfg = buildConfig(a, [], common, new Date('2026-11-20T12:00:00Z'));
+    const num = Object.fromEntries(cfg.channels.map((c) => [c.name, c.number]));
+    expect(num['PMR 1']).toBe(1);
+    expect(num['APRS']).toBe(90);
+    expect(cfg.channels.find((c) => c.rxMHz === 145.5)?.number).toBe(40);
+    expect(cfg.channels.find((c) => c.rxMHz === 433.5)?.number).toBe(70);
   });
 
   it('kennzeichnet Repeater mit mehreren Bändern', () => {

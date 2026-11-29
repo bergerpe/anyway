@@ -39,7 +39,7 @@
     {/each}
     {#each shown as c (c)}
       {#if isHome(c)}
-        <path class="region home" d={path(map.regions[c])} onpointerenter={() => (hover = c)} onpointerleave={() => (hover = null)}>
+        <path class="region home" role="img" aria-label="{regions[c].name}, eigenes Land" d={path(map.regions[c])} onpointerenter={() => (hover = c)} onpointerleave={() => (hover = null)}>
           <title>{regions[c].name} – immer dabei</title>
         </path>
       {:else}

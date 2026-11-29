@@ -25,7 +25,7 @@ const pmr: Channel = { id: 'c', name: 'PMR 1', mode: 'fm', rxMHz: 446.00625, txM
 const config = (channels: Channel[], zones = [{ id: 'z1', name: 'Repeater', channelIds: channels.map((c) => c.id) }]): RadioConfig => ({
   version: 1, createdAt: '2026-11-24T00:00:00Z', owner: { callsign: 'OE2XXX' }, region: 'AUT', channels, zones,
   talkgroups: [{ id: 9, name: 'Lokal', kind: 'group' }, { id: 232, name: 'Österreich', kind: 'group' }],
-  gps: false, bluetooth: false, notes: [],
+  notes: [],
 });
 
 const empty = (cfg: RadioConfig) => new Map(tablesFor(cfg).map((a) => [a, new Uint8Array(SLOT).fill(0xff)]));
@@ -248,7 +248,7 @@ describe('APRS', () => {
     return old;
   };
   const aprsCfg = (): RadioConfig => ({
-    ...config([fm, dmr, pmr]), gps: true,
+    ...config([fm, dmr, pmr]),
     channels: [fm, dmr, pmr, aprsCh],
     aprs: { enabled: true, callsign: 'oe2xxx', ssid: 7, frequencyMHz: 144.8, beaconIntervalS: 600, symbol: '/[', path: 'WIDE1-1', beacon: 'gps', fixes: [] },
   });

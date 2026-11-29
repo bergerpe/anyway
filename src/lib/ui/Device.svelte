@@ -42,6 +42,9 @@
   const kb = (n: number) => `${Math.round(n / 1024).toLocaleString('de-AT')} KB`;
 </script>
 
+<h2>Sicherung</h2>
+<p class="hint">Den ganzen Speicher des Funkgeräts lesen und als Datei aufheben – oder eine gespeicherte Sicherung ansehen.</p>
+
 <div class="grid">
   {#if radio.state !== 'connected'}
     <section class="card">
@@ -51,10 +54,9 @@
       <button class="option" onclick={connect} disabled={!serialSupported || radio.state !== 'disconnected'}>
         <strong>Kabel</strong>
         <span>{serialSupported
-          ? 'USB-Programmierkabel. Lesen, später auch Schreiben und Firmware-Updates.'
+          ? 'USB-Programmierkabel: lesen und schreiben.'
           : 'Dieser Browser kann nicht auf serielle Geräte zugreifen: Chrome, Edge oder Chromium verwenden.'}</span>
       </button>
-      <button class="option" disabled><strong>Bluetooth</strong><span>Noch nicht unterstützt.</span></button>
       {#if radio.state === 'restarting'}<p class="hint">Das Funkgerät startet nach dem Trennen neu – ca. 15 Sekunden.</p>{/if}
       <p class="hint">Linux: Zugriff auf <code>/dev/ttyACM*</code> über die Gruppe <code>uucp</code> bzw. <code>dialout</code>.
         Eine VM mit der Original-Software muss das Gerät freigeben.</p>

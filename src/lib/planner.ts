@@ -20,7 +20,7 @@ export interface WizardAnswers {
   locator?: string;
   position?: LatLon;
   modes: { fm: boolean; dmr: boolean; nxdn: boolean };
-  features: { aprs: boolean; gps: boolean; bluetooth: boolean; simplex: boolean; pmr: boolean; pmrTx?: boolean; roaming?: boolean; autoRoaming?: boolean; gpsRoamingOn?: boolean };
+  features: { aprs: boolean; simplex: boolean; pmr: boolean; pmrTx?: boolean; roaming?: boolean; autoRoaming?: boolean; gpsRoamingOn?: boolean };
   radiusKm: number;
   maxRepeaters: number;
   /** Rufzeichen oder Standortname als Kanalname. */
@@ -29,6 +29,10 @@ export interface WizardAnswers {
   zoning?: 'radius' | 'regions';
   /** Regionen außerhalb des eigenen Landes (NUTS-Codes); ohne Angabe: die angrenzenden */
   extraRegions?: string[];
+  /** Zonen in dieser Reihenfolge (Schlüssel wie Zone.key); nicht genannte folgen in der üblichen Reihenfolge */
+  zoneOrder?: string[];
+  /** Diese Zonen weglassen (samt ihren Kanälen); APRS bleibt immer */
+  zonesOff?: string[];
   aprs: { ssid: number; path: AprsPath; intervalMin: number; beacon: 'gps' | number; fixes: AprsFix[] };
 }
 
@@ -38,7 +42,7 @@ export const defaultAnswers = (): WizardAnswers => ({
   callsign: '',
   region: 'AUT',
   modes: { fm: true, dmr: true, nxdn: false },
-  features: { aprs: false, gps: true, bluetooth: false, simplex: true, pmr: false, roaming: true },
+  features: { aprs: false, simplex: true, pmr: false, roaming: true },
   radiusKm: 50,
   maxRepeaters: 60,
   naming: 'call+name',
@@ -148,7 +152,8 @@ export function pickSimplex(common: RepeaterEntry[]): RepeaterEntry[] {
     (e.band === '70cm' && /\(SU\d+\)/.test(e.name ?? '') && e.rx >= 433.4 && e.rx <= 433.6));
 }
 
-export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: RepeaterEntry[], now = new Date(), regions: Record<string, NutsRegion> = {}): RadioConfig {
+export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: RepeaterEntry[], now = new Date(),
+  regions: Record<string, NutsRegion> = {}, opts: { planRoaming?: boolean } = {}): RadioConfig {
   const region = regionById(a.region);
   if (!region) throw new Error(`Unbekannte Region ${a.region}`);
   const used = new Set<string>();
@@ -166,12 +171,13 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       ]
     : [];
 
-  const zone = (name: string, list: Channel[]) => {
+  const zone = (name: string, list: Channel[], key: string) => {
     if (!list.length) return;
     channels.push(...list);
     for (let i = 0; i < list.length; i += LIMITS.channelsPerZone) {
       const part = list.slice(i, i + LIMITS.channelsPerZone);
-      zones.push({ id: `z${zones.length + 1}`, name: i ? `${name} ${i / LIMITS.channelsPerZone + 1}` : name, channelIds: part.map((c) => c.id) });
+      const n = i / LIMITS.channelsPerZone + 1;
+      zones.push({ id: `z${zones.length + 1}`, key: n > 1 ? `${key}#${n}` : key, name: n > 1 ? `${name} ${n}` : name, channelIds: part.map((c) => c.id) });
     }
   };
 
@@ -213,6 +219,9 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   if (badTone.odd.size) notes.push(`Unbekannter Subton in den Daten, weggelassen – bitte prüfen: ${[...badTone.odd].join(', ')}.`);
   if (noCc.size) notes.push(`Kein Color Code in den Daten, 1 angenommen: ${[...noCc].join(', ')}.`);
   const gpsRoaming: NonNullable<RadioConfig['gpsRoaming']>['entries'] = [];
+  const targets: RoamingTarget[] = [];
+  const legacy: typeof gpsRoaming = [];
+  let withZone = 0;
   if (a.zoning === 'regions') {
     // Je Region eine Zone mit FM und DMR (Kanäle in Entfernungsreihenfolge); eigenes Land zuerst, dann nach Entfernung
     const pos = resolvePosition(a);
@@ -222,14 +231,11 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     codes.sort((x, y) => Number(regions[y].country === a.region) - Number(regions[x].country === a.region) || dist(x) - dist(y));
     const home = repeaters.filter((r) => r.entry.nuts && regions[r.entry.nuts]?.country === a.region && r.entry.lat != null)
       .map((r) => ({ lat: r.entry.lat!, lon: r.entry.lon! }));
-    const targets: RoamingTarget[] = [];
-    const legacy: typeof gpsRoaming = [];
-    let withZone = 0;
     for (const code of codes) {
       const list = all.filter((c) => entryOf.get(c.id)?.nuts === code)
         .sort((x, y) => (x.source?.distanceKm ?? 0) - (y.source?.distanceKm ?? 0));
       const first = zones.length;
-      zone(regions[code].name, list);
+      zone(regions[code].name, list, code);
       if (zones.length === first) continue;
       withZone++;
       const own = regions[code].country === a.region;
@@ -241,21 +247,9 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       if (!own) circles = circles.filter((c) => home.some((h) => distanceKm(c, h) <= BORDER_REACH_KM));
       for (const circle of circles) legacy.push({ zoneId: zones[first].id, ...circle });
     }
-    if (targets.length && targets.length === withZone) {
-      // Das Gerät nimmt den ersten passenden Eintrag – Reihenfolge zählt (src/lib/gpsroaming.ts)
-      const plan = planGpsRoaming(targets);
-      gpsRoaming.push(...plan.entries);
-      notes.push(`GPS-Roaming: ${plan.entries.length} Bereiche, im eigenen Land wählt das Gerät an etwa ${Math.round(plan.homeShare * 100)} % der Orte die richtige Zone; an den übrigen, meist an Grenzen, bleibt die bisherige.`);
-    } else {
-      gpsRoaming.push(...legacy);
-      if (gpsRoaming.length > GPS_ROAMING_MAX) {
-        notes.push(`GPS-Roaming: ${GPS_ROAMING_MAX} von ${gpsRoaming.length} Bereichen (das Gerät kennt höchstens ${GPS_ROAMING_MAX}); die fernsten fehlen.`);
-        gpsRoaming.length = GPS_ROAMING_MAX;
-      }
-    }
   } else {
-    zone('FM Repeater', fm);
-    zone('DMR Repeater', dmr);
+    zone('FM Repeater', fm, 'fm');
+    zone('DMR Repeater', dmr, 'dmr');
   }
 
   if (a.features.simplex) {
@@ -263,7 +257,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       id: id(), number: standardNumber(e), name: uniqueName(`${e.name?.match(/\((S\w+)\)/)?.[1] ?? e.name} ${e.rx.toFixed(3)}`, used),
       mode: 'fm' as const, rxMHz: e.rx, txMHz: e.rx, bandwidthKHz: 25 as const, power: 'high' as const,
       source: { provider: e.src }, scan: false,
-    })));
+    })), 'simplex');
   }
 
   if (a.features.pmr) {
@@ -273,7 +267,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       id: id(), number: standardNumber(e), name: uniqueName(`PMR ${e.name?.replace(/^Ch0?/, '') ?? ''}`, used),
       mode: 'fm' as const, rxMHz: e.rx, txMHz: tx ? e.rx : null, bandwidthKHz: 12.5 as const, power: 'low' as const,
       source: { provider: e.src }, scan: true,
-    })));
+    })), 'pmr');
     notes.push(tx
       ? 'PMR446 mit Senden angelegt (Leistung Low). Das D890UV ist kein zugelassenes PMR-Gerät – Senden auf eigene Verantwortung.'
       : 'PMR446-Kanäle sind nur zum Empfang angelegt (PTT gesperrt, am Gerät im Menü aufhebbar).');
@@ -284,7 +278,36 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     zone('APRS', [{
       id: id(), number: APRS_NUMBER, name: uniqueName('APRS', used), mode: 'fm', rxMHz: region.aprsMHz, txMHz: region.aprsMHz,
       bandwidthKHz: 25, power: 'high', scan: false, aprs: true,
-    }]);
+    }], 'aprs');
+  }
+
+  // Auswahl und Reihenfolge der Zonen (Assistent, Schritt „Zonen“); APRS bleibt immer, weil Seite B darauf steht
+  const off = new Set(a.zonesOff ?? []);
+  const order = a.zoneOrder ?? [];
+  const base = (z: Zone) => (z.key ?? '').split('#')[0];
+  const rank = (z: Zone) => { const i = order.indexOf(base(z)); return i < 0 ? Infinity : i; };
+  const kept = zones.filter((z) => base(z) === 'aprs' || !off.has(base(z)))
+    .map((z, i) => ({ z, i })).sort((x, y) => rank(x.z) - rank(y.z) || x.i - y.i).map((x) => x.z);
+  zones.splice(0, zones.length, ...kept);
+  const inZone = new Set(zones.flatMap((z) => z.channelIds));
+  channels.splice(0, channels.length, ...channels.filter((c) => inZone.has(c.id)));
+
+  // GPS-Roaming über die verbliebenen Regionszonen
+  const keptIds = new Set(zones.map((z) => z.id));
+  const liveTargets = targets.filter((t) => keptIds.has(t.zoneId));
+  if (opts.planRoaming === false) {
+    // nur Vorschau (Schritt „Zonen“): die Planung kostet Rechenzeit
+  } else if (liveTargets.length && targets.length === withZone) {
+    // Das Gerät nimmt den ersten passenden Eintrag – Reihenfolge zählt (src/lib/gpsroaming.ts)
+    const plan = planGpsRoaming(liveTargets);
+    gpsRoaming.push(...plan.entries);
+    notes.push(`GPS-Roaming: ${plan.entries.length} Bereiche, im eigenen Land wählt das Gerät an etwa ${Math.round(plan.homeShare * 100)} % der Orte die richtige Zone; an den übrigen, meist an Grenzen, bleibt die bisherige.`);
+  } else {
+    gpsRoaming.push(...legacy.filter((g) => keptIds.has(g.zoneId)));
+    if (gpsRoaming.length > GPS_ROAMING_MAX) {
+      notes.push(`GPS-Roaming: ${GPS_ROAMING_MAX} von ${gpsRoaming.length} Bereichen (das Gerät kennt höchstens ${GPS_ROAMING_MAX}); die fernsten fehlen.`);
+      gpsRoaming.length = GPS_ROAMING_MAX;
+    }
   }
 
   if (a.modes.nxdn) notes.push('NXDN: Die Repeater-Daten enthalten noch keine NXDN-Repeater; Kanäle bitte im Editor ergänzen.');
@@ -308,9 +331,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     talkgroups,
     aprs: a.features.aprs ? aprsSettings(a, region.aprsMHz) : undefined,
     gpsRoaming: gpsRoaming.length ? { entries: gpsRoaming, on: !!a.features.gpsRoamingOn } : undefined,
-    roaming: { enabled: a.modes.dmr && a.features.roaming !== false && dmr.length > 0, auto: !!a.features.autoRoaming },
-    gps: a.features.gps || a.features.aprs,
-    bluetooth: a.features.bluetooth,
+    roaming: { enabled: a.modes.dmr && a.features.roaming !== false && channels.some((c) => c.mode === 'dmr'), auto: !!a.features.autoRoaming },
     notes: [...new Set(notes)],
   };
 }

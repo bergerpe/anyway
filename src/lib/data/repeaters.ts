@@ -50,6 +50,8 @@ export interface NutsRegion {
   name: string; country: string; lat: number; lon: number; radiusKm: number; borders: string[]; repeaters: number;
   /** Kreise (≤ 65 km), die die Fläche der Region überdecken – für GPS-Roaming (tools/assign_regions.py) */
   circles?: { lat: number; lon: number; radiusKm: number }[];
+  /** Rasterpunkte [Breite, Länge] etwa alle 10 km in der Region – für die GPS-Roaming-Planung (src/lib/gpsroaming.ts) */
+  points?: [number, number][];
 }
 
 const base = `${import.meta.env.BASE_URL}data/`;

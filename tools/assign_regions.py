@@ -94,6 +94,27 @@ def cover_area(polys):
     return out
 
 
+POINT_KM = 10  # Rasterpunkte je Region für die GPS-Roaming-Planung in der App (src/lib/gpsroaming.ts)
+
+
+def grid_points(polys, step=POINT_KM):
+    lats = [y for p in polys for x, y in p[0]]; lons = [x for p in polys for x, y in p[0]]
+    dlat = step / 110.57
+    dlon = step / (111.32 * math.cos(sum(lats) / len(lats) * math.pi / 180))
+    pts, y = [], min(lats) + dlat / 2
+    while y <= max(lats):
+        x = min(lons) + dlon / 2
+        while x <= max(lons):
+            if any(inside(x, y, poly) for poly in polys):
+                pts.append([round(y, 3), round(x, 3)])
+            x += dlon
+        y += dlat
+    if not pts:
+        lat, lon, _ = centroid_area(polys)
+        pts = [[round(lat, 3), round(lon, 3)]]
+    return pts
+
+
 def simplify(ring, tol):
     """Douglas-Peucker in Grad (tol ≈ 0,01° ≈ 1 km)."""
     if len(ring) < 4:
@@ -171,7 +192,7 @@ def main():
                 borders.append(iso3[cc])
         out[code] = {"name": AT_NAMES.get(code, r["name"]), "country": iso3[r["cc"]], "lat": round(lat, 4), "lon": round(lon, 4),
                      "radiusKm": round(math.sqrt(area / math.pi)), "borders": sorted(borders), "repeaters": used[code],
-                     "circles": cover_area(r["polys"])}
+                     "circles": cover_area(r["polys"]), "points": grid_points(r["polys"])}
     # Karte: Umrisse der Regionen mit Repeatern und – als Hintergrund – der Länder rundherum
     xs = [x for c in out for poly in regions[c]["polys"] for x, y in poly[0]]
     ys = [y for c in out for poly in regions[c]["polys"] for x, y in poly[0]]
@@ -183,7 +204,7 @@ def main():
     with open(os.path.join(data, "regions-map.json"), "w", encoding="utf-8") as fh:
         json.dump(karte, fh, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(data, "regions.json"), "w", encoding="utf-8") as fh:
-        json.dump(out, fh, ensure_ascii=False, indent=1)
+        json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))
     index["regions"] = {"file": "regions.json", "source": "Eurostat GISCO NUTS 2024 (1:20 Mio.)",
                         "license": "© EuroGeographics für die Verwaltungsgrenzen",
                         "url": "https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/territorial-units-statistics"}

@@ -3,6 +3,7 @@
 
 import type { AprsFix, AprsPath, AprsSettings, Channel, RadioConfig, Squelch, TalkGroup, Zone } from './model/config';
 import { distanceKm, locatorToLatLon, type LatLon } from './geo';
+import { GPS_ROAMING_MAX, planGpsRoaming, type RoamingTarget } from './gpsroaming';
 import { inBands, regionById } from './model/regions';
 import { CTCSS } from './d890/codeplug';
 import type { NutsRegion, RepeaterEntry } from './data/repeaters';
@@ -86,7 +87,7 @@ export function selectRegional(a: WizardAnswers, data: RepeaterEntry[], regions:
 }
 
 /** GPS-Roaming: Kreise (Radius höchstens 65 km, Gerät speichert Meter als u16) um die Repeater einer Region. */
-export const GPS_ROAMING_MAX = 32;
+export { GPS_ROAMING_MAX };
 const COVER_KM = 62;
 /** Nachbarregionen: nur Repeater in Grenznähe bekommen GPS-Roaming-Kreise */
 const BORDER_REACH_KM = 80;
@@ -219,23 +220,36 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     codes.sort((x, y) => Number(regions[y].country === a.region) - Number(regions[x].country === a.region) || dist(x) - dist(y));
     const home = repeaters.filter((r) => r.entry.nuts && regions[r.entry.nuts]?.country === a.region && r.entry.lat != null)
       .map((r) => ({ lat: r.entry.lat!, lon: r.entry.lon! }));
+    const targets: RoamingTarget[] = [];
+    const legacy: typeof gpsRoaming = [];
+    let withZone = 0;
     for (const code of codes) {
       const list = all.filter((c) => entryOf.get(c.id)?.nuts === code)
         .sort((x, y) => (x.source?.distanceKm ?? 0) - (y.source?.distanceKm ?? 0));
       const first = zones.length;
       zone(regions[code].name, list);
       if (zones.length === first) continue;
-      // Kreise über die Fläche der Region (aus den Daten); ältere Daten ohne Kreise: um die Repeater-Standorte
+      withZone++;
       const own = regions[code].country === a.region;
+      const points = regions[code].points;
+      if (points?.length) targets.push({ zoneId: zones[first].id, points, home: own });
+      // Ältere Daten ohne Rasterpunkte: Kreise über die Fläche bzw. um die Repeater-Standorte
       let circles = regions[code].circles
         ?? coverCircles(list.map((c) => entryOf.get(c.id)!).filter((e) => e.lat != null).map((e) => ({ lat: e.lat!, lon: e.lon! })));
-      // Nachbarregionen: nur Kreise in Grenznähe (Mittelpunkt höchstens 80 km vom nächsten Repeater des eigenen Landes)
       if (!own) circles = circles.filter((c) => home.some((h) => distanceKm(c, h) <= BORDER_REACH_KM));
-      for (const circle of circles) gpsRoaming.push({ zoneId: zones[first].id, ...circle });
+      for (const circle of circles) legacy.push({ zoneId: zones[first].id, ...circle });
     }
-    if (gpsRoaming.length > GPS_ROAMING_MAX) {
-      notes.push(`GPS-Roaming: ${GPS_ROAMING_MAX} von ${gpsRoaming.length} Bereichen (das Gerät kennt höchstens ${GPS_ROAMING_MAX}); die fernsten fehlen.`);
-      gpsRoaming.length = GPS_ROAMING_MAX;
+    if (targets.length && targets.length === withZone) {
+      // Das Gerät nimmt den ersten passenden Eintrag – Reihenfolge zählt (src/lib/gpsroaming.ts)
+      const plan = planGpsRoaming(targets);
+      gpsRoaming.push(...plan.entries);
+      notes.push(`GPS-Roaming: ${plan.entries.length} Bereiche, im eigenen Land wählt das Gerät an etwa ${Math.round(plan.homeShare * 100)} % der Orte die richtige Zone; an den übrigen, meist an Grenzen, bleibt die bisherige.`);
+    } else {
+      gpsRoaming.push(...legacy);
+      if (gpsRoaming.length > GPS_ROAMING_MAX) {
+        notes.push(`GPS-Roaming: ${GPS_ROAMING_MAX} von ${gpsRoaming.length} Bereichen (das Gerät kennt höchstens ${GPS_ROAMING_MAX}); die fernsten fehlen.`);
+        gpsRoaming.length = GPS_ROAMING_MAX;
+      }
     }
   } else {
     zone('FM Repeater', fm);

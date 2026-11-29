@@ -298,6 +298,7 @@ Er taugt nur als „Vorher“, wenn die Einstellungen in der Original-Software z
 | `0xF4`–`0x103` | Auto Repeater 2: VHF von/bis, UHF von/bis ✓ |
 | `0x116`, `0x12A` | Hinweiston 4 und 5 ✓ (Runde 4) |
 | `0x6F`, `0x70` | vermutlich PriZoneA/B (Work_Zone1/2 liegen bei `0x1F`/`0x20`) |
+| `0xB1` | Bluetooth (CSV „BlueToothOn“): 0 aus, 1 an, 2 KISS-TNC – Runden 3/4 = 1 wie CSV, am 29.11.2026 = 2; `0xB2`/`0xB3` vermutlich BT + Mikrofon/Lautsprecher intern, `0xB5` MeasurePeriod, `0xB6`/`0xB7` BT-Mikrofon/Lautsprecher-Pegel (Werte wie CSV). Am Gerät noch zu bestätigen |
 
 Geänderte Bytes ohne CSV-Gegenstück, vermutlich Einstellungen, die der CSV-Export nicht enthält
 (Tastenbelegung aus „Key Function“?): `0x10`–`0x14` (Runde 4 je +1 bis +3), `0x1B`, `0x34`, `0x41`–`0x45`,

@@ -1,11 +1,12 @@
 <script lang="ts">
   // Einstellungen, nach Gruppen. Geschrieben wird nur die Einstellungs-Tabelle; Kanäle, Zonen usw. bleiben.
-  import { AUTO_OFF, GPS_SYSTEMS, POWER_SAVE, STARTUP_SCREEN, STARTUP_TEXT_MAX, TIME_ZONES, BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applyAllSettings, settingsTables, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
+  import { AUTO_OFF, BLUETOOTH_MODES, GPS_SYSTEMS, POWER_SAVE, STARTUP_SCREEN, STARTUP_TEXT_MAX, TIME_ZONES, BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applyAllSettings, settingsTables, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
   import { AM_MAX, FM_MAX } from '../d890/broadcast';
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
   import { radio } from '../radio/connection.svelte';
   import WriteStatus from './WriteStatus.svelte';
+  import LcdPreview from './LcdPreview.svelte';
 
   const KEY = 'anyway.settings.v1';
   // Ohne APRS im Assistenten: PF2 kurz Talk Around statt APRS senden
@@ -32,6 +33,7 @@
         power: { ...d.power, ...s.power },
         broadcast: { ...d.broadcast, ...s.broadcast },
         keys: { ...d.keys, ...s.keys, keys: { ...d.keys.keys, ...s.keys?.keys } },
+        bluetooth: { ...d.bluetooth, ...s.bluetooth },
       };
     } catch { /* Standard */ }
     return d;
@@ -86,24 +88,7 @@
     </div>
 
     <!-- Vorschau nach dem Bild der Bedienungsanleitung (4.1 LCD) -->
-    <div class="lcd" class:dim={d.nightMode} aria-label="Vorschau des Displays">
-      <div class="bar" style="color:{CSS[pkg.standby]}">
-        {#if d.showTime}<span>25-11-24 14:05</span>{:else}<span></span>{/if}<span>▮▮▮</span>
-      </div>
-      <div class="side main">
-        {#if d.dmrInfo.type}<span class="tag">DMR</span>{/if}{#if d.dmrInfo.slot}<span class="tag">T1</span>{/if}
-        {#if d.dmrInfo.colorCode}<span class="cc">C01</span>{/if}
-        <div class="big" style="color:{CSS[pkg.channel[0]]}">{d.showFrequency ? '438.6000' : 'OE2XZR D'}</div>
-        <div class="zone" style="color:{CSS[pkg.zone[0]]}">DMR Repeater</div>
-      </div>
-      {#if d.subChannel}
-        <div class="side">
-          <div class="big" style="color:{CSS[pkg.channel[1]]}">{d.showFrequency ? '144.8000' : 'APRS'}</div>
-          <div class="zone" style="color:{CSS[pkg.zone[1]]}">APRS</div>
-        </div>
-      {/if}
-      <div class="bar menu" style="color:{CSS[pkg.standby]}"><span>Menu</span><span>Zone</span><span>List</span></div>
-    </div>
+    <div class="preview"><LcdPreview d={s.display} {pkg} gps={s.gps.on} bluetooth={s.bluetooth.mode > 0} /></div>
   </div>
 
   <div class="grid">
@@ -252,6 +237,21 @@
 </section>
 
 <section class="card">
+  <h3>Bluetooth</h3>
+  <div class="grid">
+    <label class="field"><span>Bluetooth</span>
+      <select bind:value={s.bluetooth.mode}>{#each BLUETOOTH_MODES as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+  </div>
+  {#if s.bluetooth.mode === 2}
+    <p class="hint">KISS-TNC: Eine App auf dem Smartphone (z. B. APRSdroid, Einstellung „Bluetooth TNC“, Protokoll KISS) koppelt sich
+      mit dem Funkgerät und sendet und empfängt APRS-Nachrichten und Baken über dessen Sender. Die APRS-Frequenz kommt aus dem
+      Kanal; Seite B auf „APRS“ (Assistent) passt dafür. Koppeln am Gerät: Menü → Bluetooth.</p>
+  {:else}
+    <p class="hint">Aus spart Strom. „An“ für Headsets und Lautsprecher-Mikrofone, „KISS-TNC“ für APRS-Apps am Smartphone.</p>
+  {/if}
+</section>
+
+<section class="card">
   <h3>Strom sparen</h3>
   <div class="grid">
     <label class="field"><span>Automatisch ausschalten</span>
@@ -310,16 +310,7 @@
   .pkg .hint { display: block; }
   .swatches { display: grid; grid-template-columns: repeat(2, 0.9rem); gap: 2px; padding: 3px; background: #000; border-radius: 3px; }
   .swatches i { width: 0.9rem; height: 0.55rem; border-radius: 1px; }
-  .lcd { width: 13.5rem; background: #000; border-radius: 6px; padding: 0.35rem 0.5rem; font-family: ui-monospace, monospace; font-size: 0.72rem; color: #fff; flex: none; }
-  .lcd.dim { filter: brightness(0.55); }
-  .bar { display: flex; justify-content: space-between; }
-  .bar.menu { border-top: 1px solid #333; margin-top: 0.3rem; padding-top: 0.15rem; }
-  .side { padding: 0.3rem 0 0.2rem; }
-  .side.main { border-bottom: 1px solid #222; }
-  .tag { background: #1f6fd1; color: #fff; padding: 0 0.25rem; margin-right: 0.25rem; font-size: 0.62rem; }
-  .cc { color: #fff; font-size: 0.62rem; }
-  .big { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; }
-  .zone { text-align: center; }
+  .preview { flex: 0 1 20rem; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.4rem 1.2rem; margin-top: 1rem; }
   .checks { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-top: 0.8rem; }
   .row { display: flex; gap: 0.6rem; margin: 1rem 0; }

@@ -131,6 +131,14 @@ export interface StartupSettings { screen: number; text: [string, string] }
 export interface GpsSettings { on: boolean; systems: number; timeZone: number }
 export interface PowerSettings { autoOff: number; powerSave: number }
 
+/**
+ * Bluetooth („BT On/Off“ im Menü VOX/BT): aus, an (Headset, Lautsprecher-Mikrofon) oder KISS-TNC – dann tauscht eine
+ * App auf dem Smartphone (z. B. APRSdroid) APRS-Pakete über das Funkgerät aus.
+ * Byte 0x0B1 aus den Exporten der Runden 3/4 (CSV „BlueToothOn“ = 1) und dem Stand vom 29.11.2026 (2); am Gerät noch zu bestätigen.
+ */
+export const BLUETOOTH_MODES = ['aus', 'an (Headset)', 'KISS-TNC (APRS-App)'] as const;
+export interface BluetoothSettings { mode: number }
+
 export interface RadioSettings {
   /** Optional: UKW-Radio und Flugfunk; aus = Tabellen bleiben, wie sie sind */
   broadcast: BroadcastSettings & { enabled: boolean };
@@ -143,9 +151,11 @@ export interface RadioSettings {
   keys: KeySettings;
   /** Andere DMR-Stationen dürfen die eigene Position abfragen */
   gpsReply: boolean;
+  bluetooth: BluetoothSettings;
 }
 
 export const defaultSettings = (callsign = ''): RadioSettings => ({
+  bluetooth: { mode: 0 },
   broadcast: { enabled: false, ...defaultBroadcast() },
   startup: { screen: 2, text: [callsign.toUpperCase().slice(0, STARTUP_TEXT_MAX), ''] },
   gps: { on: true, systems: 0, timeZone: 14 },
@@ -177,7 +187,7 @@ const O = {
   channelColorB: 0x109, zoneColorA: 0x10d, zoneColorB: 0x10e, dmrInfo: 0x110, nightMode: 0x14d,
   keyShort: 0x10, keyLong: 0x41, longPress: 0x46, keyLock: 0x02,
   fmMonitor: 0x2b,
-  remoteKill: 0x3c, remoteMonitor: 0x3e, gpsReply: 0x3f,
+  remoteKill: 0x3c, remoteMonitor: 0x3e, gpsReply: 0x3f, bluetooth: 0xb1,
   keyTone: 0x00, startupSound: 0x39, talkPermit: 0x31, analogIdleTone: 0x111, digitalIdleTone: 0x36, smsRing: 0x29,
   startupScreen: 0x06, startupText: 0x900, gpsOn: 0x28, gpsSystems: 0x105, timeZone: 0x30, autoOff: 0x03, powerSave: 0x0b,
   squelchA: 0x09, squelchB: 0x0a, step: 0x08, tot: 0x04, totWarning: 0x10b, tbst: 0x2e, txPowerAgc: 0x10c,
@@ -275,6 +285,7 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   t[O.remoteKill] = 0;
   t[O.remoteMonitor] = 0;
   t[O.gpsReply] = s.gpsReply ? 1 : 0;
+  t[O.bluetooth] = int(s.bluetooth.mode, 0, BLUETOOTH_MODES.length - 1, 'Bluetooth');
   return t;
 }
 

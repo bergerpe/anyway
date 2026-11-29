@@ -22,6 +22,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write # nur für das Nummernregister data/channel-slots.json (Schritt „Nummernregister sichern“)
     steps:
       - uses: actions/checkout@v7
 
@@ -41,9 +43,21 @@ jobs:
       - name: Datenlauf
         run: python3 -I tools/build_data.py --out public/data
       - name: Regionen, GPS-Roaming-Raster und feste Kanalplätze
-        # Kanalplätze aus dem Register data/channel-slots.json; neue Repeater bekommen freie Plätze. Das Register
-        # selbst wird hier nicht zurückgeschrieben – dafür lokal `npm run data` und data/channel-slots.json committen.
+        # Kanalplätze aus dem Register data/channel-slots.json; neue Repeater bekommen freie Plätze
         run: python3 tools/assign_regions.py --data public/data
+      - name: Nummernregister sichern
+        # Neu vergebene Kanalplätze müssen bleiben, sonst wandern die Nummern beim nächsten Lauf.
+        # Nur auf main, nie bei Pull Requests; der Commit enthält ausschließlich das Register.
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          if ! git diff --quiet -- data/channel-slots.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/channel-slots.json
+            git commit -m "Nummernregister: neue Kanalplätze aus dem Datenlauf"
+            git pull --rebase --quiet
+            git push
+          fi
 
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5

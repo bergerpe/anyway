@@ -180,6 +180,13 @@
   {/each}
 </ol>
 
+<div class="nav">
+  <button onclick={() => step--} disabled={step === 0}>Zurück</button>
+  {#if step < steps.length - 1}
+    <button class="primary" onclick={() => step++} disabled={!canNext}>Weiter</button>
+  {/if}
+</div>
+
 <section class="card">
   {#if planError}<p class="note error">Die Konfiguration lässt sich so nicht erstellen: {planError}</p>{/if}
   {#if step === 0}
@@ -323,6 +330,18 @@
       <label class="choice sub"><input type="checkbox" bind:checked={a.features.pmrTx} />
         <span><strong>Auf PMR446 auch senden</strong>Das D890UV ist kein zugelassenes PMR-Gerät (abnehmbare Antenne,
           mehr als 0,5 W möglich) – Senden auf eigene Verantwortung.</span></label>
+      {#if a.features.pmrTx}
+        <div class="sub note">
+          <strong>Am Gerät vorher erweiterte Frequenzen freischalten</strong> – sonst sendet es auf PMR446 nicht:
+          <ol>
+            <li>Funkgerät ausschalten.</li>
+            <li>PTT und die Zifferntaste „1“ gedrückt halten.</li>
+            <li>Gerät einschalten und beide Tasten halten, bis „TEST MODE“ im Display steht.</li>
+            <li>Mit dem Drehknopf den Modus auf „00000“ stellen.</li>
+            <li>Gerät ausschalten.</li>
+          </ol>
+        </div>
+      {/if}
     {/if}
     <p class="hint">GPS, Bluetooth (TNC für APRS-Apps), Tasten und Anzeige stellst du auf der Seite „Einstellungen“ ein.</p>
 
@@ -457,12 +476,6 @@
   {/if}
 </section>
 
-<div class="nav">
-  <button onclick={() => step--} disabled={step === 0}>Zurück</button>
-  {#if step < steps.length - 1}
-    <button class="primary" onclick={() => step++} disabled={!canNext}>Weiter</button>
-  {/if}
-</div>
 
 <style>
   .progress { display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 1.25rem; border-bottom: 1px solid var(--border); }
@@ -474,7 +487,8 @@
   .progress li.done b { color: var(--ok); }
   .progress li.current button { color: var(--accent); border-bottom-color: var(--accent-line); font-weight: 600; }
   .progress li.current b { color: var(--accent); }
-  .nav { display: flex; justify-content: space-between; margin-top: 1rem; }
+  .nav { display: flex; justify-content: space-between; margin: 0 0 1rem; }
+  .sub.note ol { margin: 0.4rem 0 0; padding-left: 1.4rem; }
   .row { display: flex; gap: 0.6rem; align-items: center; }
   .row.wrap { flex-wrap: wrap; gap: 1.5rem; align-items: flex-end; }
   .scroll { max-height: 26rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }

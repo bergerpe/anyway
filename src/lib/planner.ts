@@ -283,7 +283,9 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       source: { provider: e.src }, scan: true,
     })), 'pmr');
     notes.push(tx
-      ? 'PMR446 mit Senden angelegt (Leistung Low). Das D890UV ist kein zugelassenes PMR-Gerät – Senden auf eigene Verantwortung.'
+      ? 'PMR446 mit Senden angelegt (Leistung Low). Das D890UV ist kein zugelassenes PMR-Gerät – Senden auf eigene Verantwortung. '
+        + 'Am Gerät vorher die erweiterten Frequenzen freischalten: ausschalten, PTT und „1“ halten, einschalten bis „TEST MODE“, '
+        + 'mit dem Drehknopf „00000“ wählen, ausschalten.'
       : 'PMR446-Kanäle sind nur zum Empfang angelegt (PTT gesperrt, am Gerät im Menü aufhebbar).');
   }
 

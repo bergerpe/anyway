@@ -61,6 +61,7 @@
 
   <div class="main">
     <header>
+      <div class="bar">
       <span class="status" class:on={radio.state === 'connected'} class:busy={radio.state === 'connecting' || radio.state === 'restarting'}>
         <i></i>{status}
       </span>
@@ -72,6 +73,7 @@
           Mit Kabel verbinden
         </button>
       {/if}
+      </div>
     </header>
 
     {#if radio.error}<p class="note error">{radio.error}</p>{/if}
@@ -130,17 +132,15 @@
 
   .main { display: flex; flex-direction: column; min-width: 0; }
   header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.7rem 1.5rem;
+    padding: 0.7rem 0;
     border-bottom: 1px solid var(--border);
     position: sticky;
     top: 0;
     background: var(--bg);
     z-index: 1;
   }
+  /* gleiche Breite wie der Inhalt: der Verbinden-Knopf steht über „Weiter“ */
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; max-width: 980px; padding: 0 1.5rem; }
   .status { display: flex; align-items: center; gap: 0.55rem; font-weight: 500; }
   .status i { width: 9px; height: 9px; border-radius: 50%; background: var(--off); }
   .status.on i { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }

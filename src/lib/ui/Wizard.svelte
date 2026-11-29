@@ -1,6 +1,6 @@
 <script lang="ts">
   import { APRS_MAX_FIXES, GPS_ROAMING_MAX, buildConfig, defaultExtraRegions, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
-  import { APRS_PATHS, type AprsFix } from '../model/config';
+  import { APRS_PATHS, APRS_TEXT_MAX, type AprsFix } from '../model/config';
   import { GEOCODE_ATTRIBUTION, geocode, type Place } from '../geocode';
   import { REGIONS, guessRegion, regionById } from '../model/regions';
   import { latLonToLocator, locatorToLatLon } from '../geo';
@@ -195,8 +195,8 @@
       auf Wunsch APRS und PMR zum Mithören – sortiert in übersichtliche Zonen.</p>
     <p>Du kannst ohne Funkgerät planen. Bevor später etwas ins Gerät geschrieben wird, sichert Anyway immer zuerst
       den kompletten Inhalt.</p>
-    <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: PMR446 1–16 auf 0001–0016,
-      Simplex auf 0017–0079, APRS auf 0090 und je Region ein Block zu 100 Plätzen (z. B. OE2 Salzburg 0200–0299).</p>
+    <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: APRS auf 0001,
+      Simplex auf 0017–0079, PMR446 1–16 auf 0081–0096 und je Region ein Block zu 100 Plätzen (z. B. OE2 Salzburg 0200–0299).</p>
     <p class="note">Alpha-Version zum Testen: Vor jedem Schreiben speichert Anyway den bisherigen Stand als
       Rückgängig-Datei. Bitte Fehler und Auffälligkeiten melden.</p>
 
@@ -276,6 +276,11 @@
         </div>
         <p class="hint">WIDE1-1 reicht in Europa: Der nächste Digipeater oder IGate gibt die Bake weiter. Weitere Sprünge
           belasten das Netz und sind deshalb nicht wählbar.</p>
+        <label class="field"><span>Bakentext (Upload Text)</span>
+          <input type="text" bind:value={a.aprs.text} maxlength={APRS_TEXT_MAX} placeholder="z. B. QRV 145,500 · Anyway"
+                 style="max-width: 24em" /></label>
+        <p class="hint">Erscheint als Kommentar zur Position, z. B. auf aprs.fi. Bis {APRS_TEXT_MAX} Zeichen, ohne Umlaute;
+          leer lassen für keinen Text.</p>
 
         <fieldset>
           <legend>Gesendete Position</legend>

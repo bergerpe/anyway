@@ -5,8 +5,8 @@ import type { RepeaterEntry } from './data/repeaters';
 const e = (o: Partial<RepeaterEntry>): RepeaterEntry => ({ rx: 145.5, tx: 145.5, ...o });
 
 describe('Feste Kanalplätze', () => {
-  it('Standardkanäle: PMR-Kanal, V-Kanal, 50 + SU-Nummer', () => {
-    expect(standardNumber(e({ band: 'pmr', name: 'Ch05' }))).toBe(5);
+  it('Standardkanäle: 80 + PMR-Kanal, V-Kanal, 50 + SU-Nummer', () => {
+    expect(standardNumber(e({ band: 'pmr', name: 'Ch05' }))).toBe(85);
     expect(standardNumber(e({ band: '2m', name: 'V40 (S20)' }))).toBe(40);
     expect(standardNumber(e({ band: '70cm', name: 'U280 (SU20)' }))).toBe(70);
     expect(standardNumber(e({ band: '70cm', name: 'U001' }))).toBeUndefined();

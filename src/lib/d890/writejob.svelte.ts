@@ -3,6 +3,7 @@
 // erneuten Verbinden geprüft werden kann.
 import { radio, disconnect } from '../radio/connection.svelte';
 import { serializeBackup, type Region } from './backup';
+import { unsupportedReason } from '../radio/protocol';
 import { checkRegions, readRegions, verifyRegions, writeRegions } from './write';
 
 export type WriteKind = 'contacts' | 'bootimage' | 'config' | 'settings' | 'satellites';
@@ -32,6 +33,8 @@ export async function startWrite(kind: WriteKind, regions: Region[], undoPrefix:
   const link = radio.link;
   if (!link || !radio.identity || writeBusy()) return;
   Object.assign(writeJob, { kind, regions, error: null, info: null, progress: 0 });
+  const bad = unsupportedReason(radio.identity);
+  if (bad) { writeJob.error = bad; return; }
   try {
     checkRegions(regions);
     writeJob.phase = 'undo';
@@ -64,6 +67,8 @@ export async function startTableWrite(
   const link = radio.link;
   if (!link || !radio.identity || writeBusy()) return;
   Object.assign(writeJob, { kind, regions: null, error: null, info: null, progress: 0 });
+  const bad = unsupportedReason(radio.identity);
+  if (bad) { writeJob.error = bad; return; }
   try {
     writeJob.phase = 'undo';
     const read = await readRegions(link, tables.map((addr) => ({ addr, data: new Uint8Array(slot) })), (d, t) => (writeJob.progress = d / t));

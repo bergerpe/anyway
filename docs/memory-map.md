@@ -335,8 +335,12 @@ Ermittelt in Runde 5, Werte laut `APRS.CSV`; Decoder `src/lib/d890/aprs.ts`.
 im CSV auch „SateLocalKind“): 0 = GPS, 1–8 = FIX 1–8 (Runde 5: FIX 2 → 2).
 
 Anyway schreibt bei gewähltem APRS: Rufzeichen, SSID, Symbol, Pfad `WIDE1-1,WIDE2-1`, Sendefrequenz 1, Auto TX Interval,
-Bake (GPS oder FIX), FIX 1–8, und nur im Kanal „APRS“ Report Type Analog und APRS RX (Kanal-Bytes `0x35`, `0x21`
-Bit 5; Frequenzauswahl 0 = Sendefrequenz 1). Text, Sendeleistung, digitale APRS-Kanäle und FIX-Positionen bleiben. Am Gerät noch nicht geprüft.
+Bake (GPS oder FIX), FIX 1–8, Upload Text (`0x03501200`, UTF-16, mit 00 auf 0x60 Bytes aufgefüllt wie die Original-Software,
+Runde 5; Anyway höchstens 40 Zeichen ASCII), Sendeleistung Hi, und nur im Kanal „APRS“ Report Type Analog und APRS RX
+(Kanal-Bytes `0x35`, `0x21` Bit 5; Frequenzauswahl 0 = Sendefrequenz 1). Digitale APRS-Kanäle bleiben.
+Offen (29.11.2026): Menü „Upload Type“ (None / Sel A APRS / Sel D APRS, CSV vermutlich „AprsUpDate“) – Ort unbekannt;
+am Gerät auf „Sel A APRS“ gestellt, trotzdem keine Bake. Zu prüfen: ob die Bake nur gesendet wird, wenn der Kanal der
+Hauptseite Report Type Analog hat, und ob GPS einen Fix hatte.
 Runde 15 (am Gerät umgestellt, ausgelesen, verglichen): Einstellungen `0x1F`/`0x20` = Zone von Seite A/B (Index,
 = Work_Zone1/2 der CSV) ✓, `0x2C` MainState = Hauptseite (0 = A, 1 = B) ✓, `0x16` änderte sich beim Bedienen von 1 auf 0
 (unbekannt). Anyway legt bei APRS Seite B auf die Zone „APRS“, A wird Hauptseite, Dec Path B.

@@ -160,11 +160,11 @@ describe.skipIf(!existsSync(backupPath))('mit dem Stand aus dem Funkgerät', () 
 
 describe('Feste Kanalplätze', () => {
   it('schreibt Kanäle auf ihre Nummer, Bitmap und Zone verweisen darauf', () => {
-    const cfg = config([{ ...fm, number: 207 }, { ...dmr, number: 261 }, { ...pmr, number: 1 }]);
+    const cfg = config([{ ...fm, number: 207 }, { ...dmr, number: 261 }, { ...pmr, number: 81 }]);
     expect(tablesFor(cfg)).toContain(channelAddr(207) - (channelAddr(207) % 0x40000));
     const cp = decodeCodeplug(image(applyConfig(empty(cfg), cfg).tables));
-    expect(cp.channels.map((c) => [c.number, c.name])).toEqual([[1, 'PMR 1'], [207, 'OE2XZR 2m'], [261, 'OE2XZR DMR1']]);
-    expect(cp.zones[0].members).toEqual([207, 261, 1]);
+    expect(cp.channels.map((c) => [c.number, c.name])).toEqual([[81, 'PMR 1'], [207, 'OE2XZR 2m'], [261, 'OE2XZR DMR1']]);
+    expect(cp.zones[0].members).toEqual([207, 261, 81]);
   });
 
   it('weist doppelte oder unmögliche Nummern zurück', () => {
@@ -338,6 +338,22 @@ describe('APRS', () => {
     expect(a.fixedPositions[1]).toEqual(decodeAprs(r5)!.fixedPositions[1]); // FIX 3 bleibt
     expect(decodeSettings(img)!.raw.SateLocalKind).toBe(2);
     expect(img.read(0x0350100d, 1)![0]).toBe(1); // Upload Beacon: feste Position
+  });
+
+  it('Bakentext wie die Original-Software (Runde 5: „ANYWAY TEST“, 0x60 Bytes mit 00 aufgefüllt)', () => {
+    const cfg = aprsCfg();
+    cfg.aprs!.text = 'ANYWAY TEST';
+    const old = withRound5(cfg);
+    const t = applyConfig(old, cfg).tables.get(0x03500000)!;
+    expect(t.subarray(0x1200, 0x1260)).toEqual(r5.read(0x03501200, 0x60)!);
+    expect(decodeAprs(image(applyConfig(old, cfg).tables))!.text).toBe('ANYWAY TEST');
+    cfg.aprs!.text = 'QRV';
+    const u = applyConfig(old, cfg).tables.get(0x03500000)!;
+    expect([...u.subarray(0x1200, 0x1208)]).toEqual([0x51, 0, 0x52, 0, 0x56, 0, 0, 0]);
+    expect(u.subarray(0x1208, 0x1260).every((b) => b === 0)).toBe(true);
+    expect(u.subarray(0x1260, 0x1280)).toEqual(old.get(0x03500000)!.subarray(0x1260, 0x1280));
+    cfg.aprs!.text = 'Grüße';
+    expect(() => applyConfig(old, cfg)).toThrow(/Umlaute/);
   });
 
   it('lässt keine weiten Pfade zu', () => {

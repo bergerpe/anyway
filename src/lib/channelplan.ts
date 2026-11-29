@@ -1,19 +1,21 @@
 // Feste Kanalplätze (Kurzwahl am Gerät). Aufbau und Register: tools/channel_slots.py.
-//   0001–0016  PMR446 1–16          0017–0047  2 m Simplex (Nummer = V-Kanal)
-//   0050–0079  70 cm Simplex (50 + SU-Nummer)   0080–0089 DMR-Simplex (frei)   0090 APRS
+//   0001 APRS   0002–0016 DMR-Simplex (frei)   0017–0047 2 m Simplex (Nummer = V-Kanal)
+//   0050–0079  70 cm Simplex (50 + SU-Nummer)   0081–0096 PMR446 1–16 (80 + Kanal)
 //   0100–3999  Repeater: je Region ein Block zu 100 (+00…+59 FM, +60…+99 DMR)
+// Amateurfunk zuerst; PMR steht hinter den Simplexkanälen, vor den Repeatern.
 import type { RepeaterEntry } from './data/repeaters';
 
 export const BLOCK = 100;
 export const FM_SLOTS = 60;
-export const APRS_NUMBER = 90;
+export const APRS_NUMBER = 1;
+export const PMR_BASE = 80; // PMR-Kanal n auf 80 + n
 export const FIRST_REPEATER = 100;
 export const LAST_NUMBER = 3999;
 
 /** Nummer eines Standardkanals aus seinem Namen in der IARU-Liste („Ch05“, „V40 (S20)“, „U280 (SU20)“). */
 export function standardNumber(e: RepeaterEntry): number | undefined {
   const name = e.name ?? '';
-  if (e.band === 'pmr') { const m = /^Ch(\d+)/.exec(name); return m ? Number(m[1]) : undefined; }
+  if (e.band === 'pmr') { const m = /^Ch(\d+)/.exec(name); const v = m ? Number(m[1]) : NaN; return v >= 1 && v <= 16 ? PMR_BASE + v : undefined; }
   if (e.band === '2m') { const m = /^V(\d+)/.exec(name); const v = m ? Number(m[1]) : NaN; return v >= 17 && v <= 47 ? v : undefined; }
   if (e.band === '70cm') { const m = /\(SU(\d+)\)/.exec(name); const v = m ? 50 + Number(m[1]) : NaN; return v >= 50 && v <= 79 ? v : undefined; }
   return undefined;

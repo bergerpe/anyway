@@ -2,11 +2,11 @@
 
 Aufbau der 4000 Kanalplätze (am Gerät per Ziffernblock direkt wählbar):
 
-    0001–0016  PMR446 Kanal 1–16 (Nummer = PMR-Kanal)
+    0001       APRS
+    0002–0016  frei für DMR-Simplex
     0017–0047  2 m Simplex (Nummer = V-Kanal, z. B. 0040 = V40/S20 145.500)
     0050–0079  70 cm Simplex (0050 + SU-Nummer, z. B. 0070 = SU20 433.500)
-    0080–0089  frei für DMR-Simplex
-    0090       APRS
+    0081–0096  PMR446 Kanal 1–16 (80 + PMR-Kanal) – hinter dem Amateurfunk
     0100–3999  Repeater: je Region ein Block zu 100 Plätzen (Block b = b·100 … b·100+99)
                  +00…+59 FM, +60…+99 DMR
                Blöcke 1–9 (bzw. 1–n) für die Regionen des eigenen Landes; Österreich nach Rufzeichenbezirk

@@ -74,7 +74,7 @@ describe('Planer', () => {
     expect(cfg.channels.filter((c) => c.name.startsWith('S')).map((c) => c.rxMHz)).toEqual([145.5, 433.5]);
     expect(cfg.channels.every((c) => c.name.length <= 16)).toBe(true);
 
-    expect(cfg.aprs).toMatchObject({ callsign: 'OE2PDR', frequencyMHz: 144.8, path: 'WIDE1-1', beaconIntervalS: 600, beacon: 'gps' });
+    expect(cfg.aprs).toMatchObject({ callsign: 'OE2PDR', frequencyMHz: 144.8, path: 'WIDE1-1', beaconIntervalS: 300, beacon: 'gps' });
     const z = cfg.zones.at(-1)!;
     expect(z.name).toBe('APRS');
     expect(cfg.channels.filter((c) => c.aprs).map((c) => [c.name, c.rxMHz, c.txMHz])).toEqual([['APRS', 144.8, 144.8]]);
@@ -91,12 +91,12 @@ describe('Planer', () => {
     expect(new Set(cfg.zones.flatMap((z) => z.channelIds))).toEqual(new Set(cfg.channels.map((c) => c.id)));
   });
 
-  it('feste Kanalplätze: PMR = Kanal, Simplex = V-Kanal / 50 + SU, APRS 90', () => {
+  it('feste Kanalplätze: APRS 1, Simplex = V-Kanal / 50 + SU, PMR = 80 + Kanal', () => {
     const a = answers({ features: { aprs: true, simplex: true, pmr: true } });
     const cfg = buildConfig(a, [], common, new Date('2026-11-20T12:00:00Z'));
     const num = Object.fromEntries(cfg.channels.map((c) => [c.name, c.number]));
-    expect(num['PMR 1']).toBe(1);
-    expect(num['APRS']).toBe(90);
+    expect(num['PMR 1']).toBe(81);
+    expect(num['APRS']).toBe(1);
     expect(cfg.channels.find((c) => c.rxMHz === 145.5)?.number).toBe(40);
     expect(cfg.channels.find((c) => c.rxMHz === 433.5)?.number).toBe(70);
   });

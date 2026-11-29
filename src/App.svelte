@@ -7,6 +7,7 @@
   import Settings from './lib/ui/Settings.svelte';
   import Satellites from './lib/ui/Satellites.svelte';
   import { connect, disconnect, radio, serialSupported } from './lib/radio/connection.svelte';
+  import { unsupportedReason } from './lib/radio/protocol';
 
   type Page = 'wizard' | 'settings' | 'satellites' | 'contacts' | 'bootimage' | 'device';
   let page = $state<Page>('wizard');
@@ -77,6 +78,10 @@
     </header>
 
     {#if radio.error}<p class="note error">{radio.error}</p>{/if}
+    {#if radio.state === 'connected' && unsupportedReason(radio.identity)}
+      <p class="note error">Dieses Funkgerät meldet sich als „{radio.identity?.model}“. Anyway ist nur für das AT-D890UV gebaut:
+        Lesen geht, Schreiben ist gesperrt.</p>
+    {/if}
 
     <main>
       {#if page === 'wizard'}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProtocolError, checksum, decodeIdent, decodeReadReply, encodeRead } from './protocol';
+import { ProtocolError, checksum, decodeIdent, decodeReadReply, encodeRead, unsupportedReason } from './protocol';
 
 const bytes = (s: string) => new Uint8Array(s.trim().split(/\s+/).map((x) => parseInt(x, 16)));
 
@@ -8,6 +8,15 @@ describe('AnyTone-Protokoll', () => {
     // Echte Antwort des AT-D890UV vom 2026-11-20
     const id = decodeIdent(bytes('49 44 38 39 30 55 56 00 03 56 31 30 30 00 00 06'));
     expect(id).toMatchObject({ model: 'D890UV', variant: 3, hardware: 'V100' });
+    expect(unsupportedReason(id)).toBeNull();
+  });
+
+  it('sperrt das Schreiben bei anderen Modellen', () => {
+    // gleicher Aufbau, Modell „D878UV“
+    const id = decodeIdent(bytes('49 44 38 37 38 55 56 00 00 56 31 30 30 00 00 06'));
+    expect(id.model).toBe('D878UV');
+    expect(unsupportedReason(id)).toMatch(/D878UV/);
+    expect(unsupportedReason(null)).toMatch(/Kein Funkgerät/);
   });
 
   it('baut den Lesebefehl', () => {

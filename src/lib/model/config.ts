@@ -63,7 +63,12 @@ export interface AprsSettings {
   /** Bake: GPS-Position oder feste Position (Index in `fixes`). */
   beacon: 'gps' | number;
   fixes: AprsFix[];
+  /** Upload Text: Kommentar der Bake (z. B. auf aprs.fi), nur ASCII */
+  text?: string;
 }
+
+/** Länge des Bakentexts. Platz im Gerät: 0x60 Bytes UTF-16 (Runde 5); 40 Zeichen lassen Luft. */
+export const APRS_TEXT_MAX = 40;
 
 export interface RadioConfig {
   version: 1;

@@ -9,7 +9,7 @@
 // Frequenz 1, Intervall, Bake (GPS oder FIX), feste Positionen; nur der APRS-Kanal sendet und empfängt APRS.
 // Alles andere (Einstellungen, Kontakte …) bleibt unverändert.
 
-import { APRS_PATHS, type AprsFix, type Channel, type RadioConfig, type Squelch } from '../model/config';
+import { APRS_PATHS, APRS_TEXT_MAX, type AprsFix, type Channel, type RadioConfig, type Squelch } from '../model/config';
 import type { Region } from './backup';
 import { APRS } from './aprs';
 import { SETTINGS } from './settings';
@@ -146,6 +146,8 @@ const MAX_FIXES = 8;
 const APRS_POWER = 2; // APRS +0x3B: Sendeleistung wie im Kanal (0 Lo, 1 Mi, 2 Hi, 3 Turbo); Lo kommt oft nicht durch
 const APRS_REPORT = 0x35; // Kanal: APRS Report Type (0 Off, 1 Analog), Runde 1
 const UPLOAD_BEACON = 0x0d;
+const APRS_TEXT = 0x200;
+const APRS_TEXT_BYTES = 0x60;
 const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
 // Einstellungen, Runde 15 (am Gerät umgestellt und verglichen): Zone von Seite A/B (Index), Hauptseite (0 = A)
 const WORK_ZONE_A = 0x1f;
@@ -399,7 +401,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     if (auto) set(ROAM_START, 1);
   }
 
-  // APRS (docs/memory-map.md, „APRS“). Text, Sendeleistung und digitale APRS-Kanäle bleiben.
+  // APRS (docs/memory-map.md, „APRS“). Digitale APRS-Kanäle bleiben.
   if (config.aprs?.enabled) {
     const a = config.aprs;
     const call = a.callsign.trim().toUpperCase();
@@ -424,6 +426,11 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
       // FIX 2–8: je Feld 7 Bytes nebeneinander
       [...lat, ...lon].forEach((v, k) => (b[0xcd + k * 7 + i - 1] = v));
     });
+    if (a.text !== undefined) {
+      // Upload Text (APRS +0x200): UTF-16, mit 00 aufgefüllt auf 0x60 Bytes wie die Original-Software (Runde 5)
+      if (a.text.length > APRS_TEXT_MAX || !/^[\x20-\x7e]*$/.test(a.text)) throw new RangeError(`APRS: Bakentext höchstens ${APRS_TEXT_MAX} Zeichen ohne Umlaute`);
+      putUtf16(at(APRS + APRS_TEXT, APRS_TEXT_BYTES), 0, a.text, APRS_TEXT_BYTES);
+    }
     const beacon = a.beacon === 'gps' ? 0 : a.beacon + 1;
     if (beacon > a.fixes.length) throw new RangeError('APRS: Bake verweist auf eine feste Position, die es nicht gibt');
     // Upload Beacon (APRS +0x0D: 0 GPS, 1 feste Position) und welche feste Position (Einstellungen 0x14E, Runde 22)

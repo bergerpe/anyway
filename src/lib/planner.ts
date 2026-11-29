@@ -1,7 +1,7 @@
 // Aus den Antworten des Assistenten und den Repeater-Daten eine Konfiguration bauen.
 // Reine Funktion ohne Ein-/Ausgabe, damit testbar.
 
-import type { AprsFix, AprsPath, AprsSettings, Channel, RadioConfig, Squelch, TalkGroup, Zone } from './model/config';
+import { APRS_TEXT_MAX, type AprsFix, type AprsPath, type AprsSettings, type Channel, type RadioConfig, type Squelch, type TalkGroup, type Zone } from './model/config';
 import { distanceKm, locatorToLatLon, type LatLon } from './geo';
 import { GPS_ROAMING_MAX, planGpsRoaming, type RoamingTarget } from './gpsroaming';
 import { APRS_NUMBER, assignNumbers, repeaterNumber, standardNumber } from './channelplan';
@@ -33,7 +33,7 @@ export interface WizardAnswers {
   zoneOrder?: string[];
   /** Diese Zonen weglassen (samt ihren Kanälen); APRS bleibt immer */
   zonesOff?: string[];
-  aprs: { ssid: number; path: AprsPath; intervalMin: number; beacon: 'gps' | number; fixes: AprsFix[] };
+  aprs: { ssid: number; path: AprsPath; intervalMin: number; beacon: 'gps' | number; fixes: AprsFix[]; text?: string };
 }
 
 export const APRS_MAX_FIXES = 8;
@@ -60,7 +60,7 @@ export const defaultAnswers = (): WizardAnswers => ({
   radiusKm: 50,
   maxRepeaters: 60,
   naming: 'call+name',
-  aprs: { ssid: 7, path: 'WIDE1-1', intervalMin: 10, beacon: 'gps', fixes: [] },
+  aprs: { ssid: 7, path: 'WIDE1-1', intervalMin: 5, beacon: 'gps', fixes: [], text: '' },
 });
 
 export interface Candidate { entry: RepeaterEntry; distanceKm: number }
@@ -356,8 +356,10 @@ function aprsSettings(a: WizardAnswers, frequencyMHz: number): AprsSettings {
   const o = { ...defaultAnswers().aprs, ...a.aprs };
   const fixes = o.fixes.slice(0, APRS_MAX_FIXES).map((f) => ({ ...f }));
   const beacon = typeof o.beacon === 'number' && o.beacon < fixes.length ? o.beacon : 'gps';
+  const text = String(o.text ?? '').trim();
+  if (text.length > APRS_TEXT_MAX || !/^[\x20-\x7e]*$/.test(text)) throw new RangeError(`APRS-Bakentext: höchstens ${APRS_TEXT_MAX} Zeichen, ohne Umlaute und Sonderzeichen`);
   return {
     enabled: true, callsign: a.callsign.trim().toUpperCase(), ssid: o.ssid, frequencyMHz,
-    beaconIntervalS: o.intervalMin * 60, symbol: '/[', path: o.path, beacon, fixes,
+    beaconIntervalS: o.intervalMin * 60, symbol: '/[', path: o.path, beacon, fixes, text,
   };
 }

@@ -118,8 +118,9 @@
   </div>
   <WriteStatus kind="bootimage" what="das Startbild" done="Das Startbild steht vollständig im Funkgerät." />
 
-  <p class="note">Damit das Bild erscheint, am Funkgerät einstellen:
-    <b>Menü → Settings → Radio Set → Display Func → Start Display → Customer's Pic</b>.</p>
+  <p class="note">Damit das Bild erscheint, auf der Seite <b>Einstellungen → Einschalten → Anzeige beim Einschalten</b>
+    „eigenes Bild“ wählen (ist vorausgewählt) und die Einstellungen ins Funkgerät schreiben. Am Gerät selbst lässt
+    sich das nicht umstellen.</p>
 </section>
 
 <style>

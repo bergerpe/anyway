@@ -77,6 +77,17 @@ export interface Identity {
   raw: string;
 }
 
+/** Nur dieses Modell beschreibt Anyway. Ältere AnyTone (AT-D878UV, AT-D578UV …) melden sich mit demselben USB-Baustein,
+ *  haben aber einen anderen Speicheraufbau – Schreiben würde sie unbrauchbar konfigurieren. */
+export const SUPPORTED_MODEL = 'D890UV';
+
+/** Fehlertext, wenn das verbundene Gerät nicht beschrieben werden darf, sonst null. */
+export function unsupportedReason(id: Identity | null): string | null {
+  if (!id) return 'Kein Funkgerät verbunden.';
+  if (id.model !== SUPPORTED_MODEL) return `Verbunden ist ein AnyTone „${id.model || '?'}“. Anyway schreibt nur ins AT-D890UV – Schreiben abgebrochen, am Gerät wurde nichts geändert.`;
+  return null;
+}
+
 /** Antwort auf 0x02: "I" Modell(7, nullterminiert) Variante(1) HW(5) .. ACK – 16 Bytes */
 export function decodeIdent(reply: Uint8Array): Identity {
   if (reply.length !== IDENT_REPLY_LEN || reply[0] !== 0x49 || reply[15] !== ACK) {

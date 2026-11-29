@@ -2,13 +2,10 @@
   // Vorschau des Displays (320 × 240) nach dem Bild der Bedienungsanleitung, Kap. 4.1 „LCD“:
   // Statusleiste mit Symbolen, Datum/Uhrzeit auf blauem Balken, Seite A groß (Kanaltyp, Zeitschlitz, Leistung, Color Code),
   // Seite B kleiner, unten die Softkeys. Farben aus dem gewählten Farbpaket.
-  import type { DisplaySettings, ColorPackage } from '../d890/settingswrite';
+  import { COLOR_CSS, type DisplaySettings, type ColorPackage } from '../d890/settingswrite';
 
   let { d, pkg, gps = false, bluetooth = false }: { d: DisplaySettings; pkg: ColorPackage; gps?: boolean; bluetooth?: boolean } = $props();
 
-  const CSS: Record<string, string> = {
-    Orange: '#ff9a1f', Rot: '#ff3b30', Gelb: '#ffe14a', Grün: '#3ddc5a', Türkis: '#2ee6d6', Blau: '#3d8bff', Weiß: '#ffffff', Schwarz: '#000000',
-  };
   // Beispielkanäle: A ein DMR-Repeater, B der APRS-Kanal
   const A = { type: 'DMR', slot: 'T1', power: 'H', cc: 'C01', name: 'OE2XZR Gais 70 D', freq: ['438.600', '00'], zone: 'OE2 Salzburg' };
   const B = { type: 'ANA', slot: '', power: 'H', cc: '', name: 'APRS', freq: ['144.800', '00'], zone: 'APRS' };
@@ -35,7 +32,7 @@
 
   <!-- Datum und Uhrzeit -->
   <rect y="19" width="320" height="20" fill="#0e3a57" />
-  {#if d.showTime}<text x="8" y="34" class="t16" fill={CSS[pkg.standby]}>{stamp}</text>{/if}
+  {#if d.showTime}<text x="8" y="34" class="t16" fill={COLOR_CSS[pkg.standby]}>{stamp}</text>{/if}
 
   <!-- Seite A -->
   {#if d.dmrInfo.type}<rect x="6" y="44" width="36" height="14" fill="#1f6fd1" /><text x="9" y="55" class="t12" fill="#fff">{A.type}</text>{/if}
@@ -43,22 +40,22 @@
   <rect x="8" y="64" width="15" height="15" fill="#d6332a" /><text x="11" y="76" class="t13" fill="#fff">{A.power}</text>
   {#if d.dmrInfo.colorCode}<text x="5" y="98" class="t14" fill="#fff">{A.cc}</text>{/if}
   {#if d.showFrequency}
-    <text x="48" y="96" class="t34" fill={CSS[pkg.channel[0]]}>{A.freq[0]}<tspan class="t20">{A.freq[1]}</tspan></text>
+    <text x="48" y="96" class="t34" fill={COLOR_CSS[pkg.channel[0]]}>{A.freq[0]}<tspan class="t20">{A.freq[1]}</tspan></text>
   {:else}
-    <text x="48" y="94" class="t22" fill={CSS[pkg.channel[0]]}>{A.name}</text>
+    <text x="48" y="94" class="t22" fill={COLOR_CSS[pkg.channel[0]]}>{A.name}</text>
   {/if}
-  <text x="184" y="122" class="t17" text-anchor="middle" fill={CSS[pkg.zone[0]]}>{A.zone}</text>
+  <text x="184" y="122" class="t17" text-anchor="middle" fill={COLOR_CSS[pkg.zone[0]]}>{A.zone}</text>
 
   <!-- Seite B -->
   {#if d.subChannel}
     <text x="9" y="148" class="t12" fill="#fff">{B.type}</text>
     <rect x="8" y="156" width="15" height="15" fill="#d6332a" /><text x="11" y="168" class="t13" fill="#fff">{B.power}</text>
     {#if d.showFrequency}
-      <text x="48" y="178" class="t26" fill={CSS[pkg.channel[1]]}>{B.freq[0]}<tspan class="t16">{B.freq[1]}</tspan></text>
+      <text x="48" y="178" class="t26" fill={COLOR_CSS[pkg.channel[1]]}>{B.freq[0]}<tspan class="t16">{B.freq[1]}</tspan></text>
     {:else}
-      <text x="48" y="176" class="t20" fill={CSS[pkg.channel[1]]}>{B.name}</text>
+      <text x="48" y="176" class="t20" fill={COLOR_CSS[pkg.channel[1]]}>{B.name}</text>
     {/if}
-    <text x="184" y="200" class="t15" text-anchor="middle" fill={CSS[pkg.zone[1]]}>{B.zone}</text>
+    <text x="184" y="200" class="t15" text-anchor="middle" fill={COLOR_CSS[pkg.zone[1]]}>{B.zone}</text>
   {/if}
 
   <!-- Softkeys -->

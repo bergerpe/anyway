@@ -38,6 +38,20 @@ export interface WizardAnswers {
 
 export const APRS_MAX_FIXES = 8;
 
+/** Gespeicherte Antworten mit den Vorgaben zusammenführen; fehlerhafte oder fehlende Teile kommen aus den Vorgaben. */
+export function mergeAnswers(raw: unknown): WizardAnswers {
+  const d = defaultAnswers();
+  const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+  const s = obj(raw);
+  const aprs = obj(s.aprs);
+  const fixes = Array.isArray(aprs.fixes) ? aprs.fixes as AprsFix[] : [];
+  const beacon = typeof aprs.beacon === 'number' && aprs.beacon < fixes.length ? aprs.beacon : 'gps';
+  const out = { ...d, ...s, modes: { ...d.modes, ...obj(s.modes) }, features: { ...d.features, ...obj(s.features) },
+    aprs: { ...d.aprs, ...aprs, fixes, beacon } } as WizardAnswers;
+  if (!regionById(out.region)) out.region = d.region;
+  return out;
+}
+
 export const defaultAnswers = (): WizardAnswers => ({
   callsign: '',
   region: 'AUT',

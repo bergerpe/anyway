@@ -35,8 +35,13 @@ export function latLonToLocator({ lat, lon }: LatLon): string {
 
 /** Großkreisentfernung in km. */
 export function distanceKm(a: LatLon, b: LatLon): number {
+  return haversineKm(a.lat, a.lon, b.lat, b.lon);
+}
+
+/** Wie distanceKm, mit Zahlen statt Objekten – für Schleifen über viele Punkte (GPS-Roaming). */
+export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371, rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }

@@ -5,6 +5,8 @@
 // noch offene Rasterpunkte richtig zu und möglichst wenige falsch; Punkte, die ein früherer Eintrag schon erfasst, zählen
 // nicht mehr. Rasterpunkte je Region kommen aus tools/assign_regions.py (etwa alle 10 km).
 
+import { haversineKm as km } from './geo';
+
 export interface RoamingTarget { zoneId: string; points: [number, number][]; home: boolean }
 export interface RoamingEntry { zoneId: string; lat: number; lon: number; radiusKm: number }
 
@@ -14,12 +16,6 @@ const WRONG = 2; // ein falsch zugeordneter Punkt wiegt doppelt: falsche Zone is
 const EXTRA_WEIGHT = 0.25; // Punkte in Regionen außerhalb des eigenen Landes zählen weniger
 const EXTRA_REACH_KM = 80; // … und nur in Grenznähe
 const MAX_POINTS = 1800; // Rechenzeit im Browser (Abstände n²)
-
-const RAD = Math.PI / 180;
-function km(a: number, b: number, c: number, d: number): number {
-  const s = Math.sin((c - a) * RAD / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin((d - b) * RAD / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(s));
-}
 
 export function planGpsRoaming(targets: RoamingTarget[], max = GPS_ROAMING_MAX): { entries: RoamingEntry[]; homeShare: number } {
   type P = { lat: number; lon: number; zone: number; w: number; home: boolean };

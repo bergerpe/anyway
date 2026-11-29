@@ -37,7 +37,7 @@ const abortCheck = (signal?: AbortSignal) => {
 /** Liest die Bereiche, die gleich überschrieben werden – für eine Rückgängig-Datei. */
 export async function readRegions(dev: BlockDevice, regions: Region[], onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Region[]> {
   const total = regions.reduce((s, r) => s + r.data.length, 0);
-  let done = 0;
+  let done = 0, calls = 0;
   const out: Region[] = [];
   for (const r of regions) {
     const data = new Uint8Array(r.data.length);
@@ -46,7 +46,7 @@ export async function readRegions(dev: BlockDevice, regions: Region[], onProgres
       const n = Math.min(MAX_READ, data.length - o);
       data.set(await dev.readBlock(r.addr + o, n), o);
       done += n;
-      if ((done / MAX_READ) % 32 === 0) onProgress?.(done, total);
+      if (++calls % 32 === 0) onProgress?.(done, total);
     }
     out.push({ addr: r.addr, data });
   }

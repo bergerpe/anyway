@@ -1,19 +1,20 @@
 <script lang="ts">
   // Einstellungen, nach Gruppen. Geschrieben wird nur die Einstellungs-Tabelle; Kanäle, Zonen usw. bleiben.
-  import { AUTO_OFF, BLUETOOTH_MODES, GPS_SYSTEMS, POWER_SAVE, STARTUP_SCREEN, STARTUP_TEXT_MAX, TIME_ZONES, BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applyAllSettings, settingsTables, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
+  import { AUTO_OFF, BLUETOOTH_MODES, COLOR_CSS, GPS_SYSTEMS, POWER_SAVE, STARTUP_SCREEN, STARTUP_TEXT_MAX, TIME_ZONES, BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applyAllSettings, settingsTables, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
   import { AM_MAX, FM_MAX } from '../d890/broadcast';
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
   import { radio } from '../radio/connection.svelte';
   import WriteStatus from './WriteStatus.svelte';
   import LcdPreview from './LcdPreview.svelte';
+  import { WIZARD_KEY } from './storage';
 
   const KEY = 'anyway.settings.v1';
   // Ohne APRS im Assistenten: PF2 kurz Talk Around statt APRS senden
   function defaultSettings(): RadioSettings {
     let d = baseDefaults();
     try {
-      const w = JSON.parse(localStorage.getItem('anyway.wizard.v1') ?? 'null');
+      const w = JSON.parse(localStorage.getItem(WIZARD_KEY) ?? 'null');
       if (w?.callsign) d = baseDefaults(String(w.callsign).trim());
       if (w && !w.features?.aprs) d.keys.keys.PF2[0] = 3;
     } catch { /* Standard */ }
@@ -46,13 +47,11 @@
   function choosePackage(id: string) {
     s.display.colors = id;
     const p = COLOR_PACKAGES.find((x) => x.id === id);
+    // Nachtpaket dimmt; beim Wechsel weg davon wieder normal (Vorgaben)
     if (p?.night) { s.display.nightMode = true; s.display.brightness = 1; }
+    else if (s.display.nightMode) { s.display.nightMode = false; s.display.brightness = baseDefaults().display.brightness; }
   }
 
-  // Bildschirmfarben für die Vorschau
-  const CSS: Record<string, string> = {
-    Orange: '#ff9a1f', Rot: '#ff3b30', Gelb: '#ffe14a', Grün: '#3ddc5a', Türkis: '#2ee6d6', Blau: '#3d8bff', Weiß: '#ffffff', Schwarz: '#000000',
-  };
   const seconds = Array.from({ length: 30 }, (_, i) => i + 1);
 
   async function write() {
@@ -79,7 +78,7 @@
           <label class="pkg" class:active={d.colors === p.id}>
             <input type="radio" name="colors" checked={d.colors === p.id} onchange={() => choosePackage(p.id)} />
             <span class="swatches">
-              {#each [p.channel[0], p.zone[0], p.channel[1], p.zone[1]] as c, i (i)}<i style="background:{CSS[c]}"></i>{/each}
+              {#each [p.channel[0], p.zone[0], p.channel[1], p.zone[1]] as c, i (i)}<i style="background:{COLOR_CSS[c]}"></i>{/each}
             </span>
             <span><strong>{p.label}</strong><span class="hint">{p.hint}</span></span>
           </label>

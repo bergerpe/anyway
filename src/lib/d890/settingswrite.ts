@@ -8,6 +8,10 @@ import { AM_TABLE, FM_TABLE, applyAm, applyFm, defaultBroadcast, type BroadcastS
 export const NAME_COLORS = ['Orange', 'Rot', 'Gelb', 'Grün', 'Türkis', 'Blau', 'Weiß'] as const;
 /** Farben der Standby-Schrift (Uhrzeit, Menüzeile), andere Reihenfolge (Runde 17: Grün = 5). */
 export const CHAR_COLORS = ['Weiß', 'Schwarz', 'Orange', 'Rot', 'Gelb', 'Grün', 'Türkis', 'Blau'] as const;
+/** Gerätefarben als Bildschirmfarben – nur für Vorschauen in der App */
+export const COLOR_CSS: Record<string, string> = {
+  Orange: '#ff9a1f', Rot: '#ff3b30', Gelb: '#ffe14a', Grün: '#3ddc5a', Türkis: '#2ee6d6', Blau: '#3d8bff', Weiß: '#ffffff', Schwarz: '#000000',
+};
 type NameColor = (typeof NAME_COLORS)[number];
 type CharColor = (typeof CHAR_COLORS)[number];
 

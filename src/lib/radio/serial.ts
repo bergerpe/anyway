@@ -72,6 +72,8 @@ export class AnytoneLink {
   private stream: ByteStream | null = null;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private inProgram = false;
+  /** Nach einer zu kurzen Antwort (Zeitüberschreitung) ist die Zuordnung Befehl ↔ Antwort nicht mehr sicher. */
+  private broken = false;
 
   private constructor(private port: SerialPort) {}
 
@@ -88,10 +90,15 @@ export class AnytoneLink {
     this.writer = this.port.writable!.getWriter();
   }
 
-  private async xfer(data: Uint8Array, replyLen: number, timeoutMs = 1000): Promise<Uint8Array> {
+  private async xfer(data: Uint8Array, replyLen: number, timeoutMs = 1000, force = false): Promise<Uint8Array> {
     if (!this.stream || !this.writer) throw new Error('Nicht verbunden');
+    if (this.broken && !force) throw new ProtocolError('Verbindung gestört (Antwort blieb aus) – bitte trennen und neu verbinden.');
+    // Reste einer verspäteten Antwort dürfen nie als Antwort auf diesen Befehl gelten
+    this.stream.discard();
     await this.writer.write(data);
-    return this.stream.take(replyLen, timeoutMs);
+    const r = await this.stream.take(replyLen, timeoutMs);
+    if (r.length < replyLen) this.broken = true;
+    return r;
   }
 
   async enterProgramMode() {
@@ -136,7 +143,7 @@ export class AnytoneLink {
   /** Verlässt den Programmiermodus. Das Gerät startet danach neu und trennt die USB-Verbindung. */
   async close() {
     try {
-      if (this.inProgram) await this.xfer(CMD_END, 1, 500);
+      if (this.inProgram) await this.xfer(CMD_END, 1, 500, true);
     } catch { /* Gerät evtl. schon weg */ }
     this.inProgram = false;
     try { this.writer?.releaseLock(); } catch { /* egal */ }

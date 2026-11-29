@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { APRS_MAX_FIXES, GPS_ROAMING_MAX, buildConfig, defaultAnswers, defaultExtraRegions, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
+  import { APRS_MAX_FIXES, GPS_ROAMING_MAX, buildConfig, defaultExtraRegions, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
   import { APRS_PATHS, type AprsFix } from '../model/config';
   import { GEOCODE_ATTRIBUTION, geocode, type Place } from '../geocode';
   import { REGIONS, guessRegion, regionById } from '../model/regions';
@@ -10,12 +10,11 @@
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
   import WriteStatus from './WriteStatus.svelte';
   import RegionMap from './RegionMap.svelte';
+  import { loadAnswers, saveAnswers } from './storage';
   import { loadRegionMap, type RegionMapData } from '../data/repeaters';
 
-  const STORAGE_KEY = 'anyway.wizard.v1';
-  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
-  let a = $state<WizardAnswers>(saved ? { ...defaultAnswers(), ...JSON.parse(saved) } : defaultAnswers());
-  $effect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(a)));
+  let a = $state<WizardAnswers>(loadAnswers());
+  $effect(() => saveAnswers($state.snapshot(a) as WizardAnswers));
 
   const steps = ['Willkommen', 'Über dich', 'Standort', 'Betriebsarten', 'Zusatzfunktionen', 'Repeater', 'Zonen', 'Ergebnis'] as const;
   const ZONES = 6;
@@ -87,9 +86,17 @@
   const hasRegions = $derived(Object.values(data.regions).some((r) => r.country === a.region));
   const regional = $derived(a.zoning === 'regions' && hasRegions);
   const candidates = $derived(regional ? selectRegional(a, data.repeaters, data.regions) : selectRepeaters(a, data.repeaters));
-  const config = $derived(step === steps.length - 1 ? buildConfig(a, candidates, data.common, new Date(), regional ? data.regions : {}) : null);
+  // Planung kann bei unpassenden Daten werfen (z. B. keine freien Kanalplätze): Meldung statt stehender Seite
+  const attempt = <T,>(f: () => T): { value: T | null; error: string | null } => {
+    try { return { value: f(), error: null }; } catch (e) { return { value: null, error: (e as Error).message }; }
+  };
+  const none = { value: null, error: null };
+  const built = $derived(step === steps.length - 1 ? attempt(() => buildConfig(a, candidates, data.common, new Date(), regional ? data.regions : {})) : none);
+  const config = $derived(built.value);
   // Schritt „Zonen“: alle Zonen in der gewählten Reihenfolge, auch die abgewählten (ohne GPS-Roaming-Planung, die kostet Zeit)
-  const draft = $derived(step === ZONES ? buildConfig({ ...a, zonesOff: [] }, candidates, data.common, new Date(), regional ? data.regions : {}, { planRoaming: false }) : null);
+  const drafted = $derived(step === ZONES ? attempt(() => buildConfig({ ...a, zonesOff: [] }, candidates, data.common, new Date(), regional ? data.regions : {}, { planRoaming: false })) : none);
+  const draft = $derived(drafted.value);
+  const planError = $derived(built.error ?? drafted.error);
   const zoneRows = $derived.by(() => {
     if (!draft) return [];
     const num = new Map(draft.channels.map((c) => [c.id, c.number ?? 0]));
@@ -135,7 +142,6 @@
     return true;
   });
 
-  const WRITE_ENABLED = true; // Runde 13: am Gerät bestätigt (Ursache von „Program Error“ in Runde 11 behoben)
   let writeNotes = $state<string[]>([]);
   async function writeToRadio() {
     if (!config) return;
@@ -175,6 +181,7 @@
 </ol>
 
 <section class="card">
+  {#if planError}<p class="note error">Die Konfiguration lässt sich so nicht erstellen: {planError}</p>{/if}
   {#if step === 0}
     <h2>Willkommen</h2>
     <p>In wenigen Schritten entsteht eine Grundkonfiguration für dein AT-D890UV: Repeater in deiner Nähe, Simplexkanäle,
@@ -439,8 +446,7 @@
     {/each}
     <div class="row" style="margin-top: 1rem">
       <button onclick={download}>Konfiguration speichern (.json)</button>
-      <button class="primary" disabled={!WRITE_ENABLED || radio.state !== 'connected' || writeBusy()}
-              title={!WRITE_ENABLED ? 'Noch gesperrt: Der erste Test am Gerät brachte eine Fehlermeldung, die Ursache wird gesucht.' : radio.state !== 'connected' ? 'Zuerst oben mit dem Funkgerät verbinden' : ''} onclick={writeToRadio}>
+      <button class="primary" disabled={radio.state !== 'connected' || writeBusy()} onclick={writeToRadio}>
         Ins Funkgerät schreiben
       </button>
       {#if radio.state !== 'connected'}<span class="hint">Zuerst oben rechts mit dem Funkgerät verbinden.</span>

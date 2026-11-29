@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { distanceKm, latLonToLocator, locatorToLatLon } from './geo';
-import { selectRegional, coverCircles, buildConfig, defaultAnswers, pickSimplex, selectRepeaters, uniqueName, type WizardAnswers } from './planner';
+import { selectRegional, coverCircles, buildConfig, defaultAnswers, mergeAnswers, pickSimplex, selectRepeaters, uniqueName, type WizardAnswers } from './planner';
 import { guessRegion } from './model/regions';
 import type { RepeaterEntry } from './data/repeaters';
 
@@ -116,6 +116,18 @@ describe('Planer', () => {
     const used = new Set<string>();
     expect(uniqueName('OE2XABC Gaisberg Salzburg', used)).toBe('OE2XABC Gaisberg');
     expect(uniqueName('OE2XABC Gaisberg Salzburg', used)).toBe('OE2XABC Gaisbe 2');
+  });
+});
+
+describe('Gespeicherte Antworten', () => {
+  it('ergänzt fehlende Felder, verwirft Kaputtes, setzt Bake ohne FIX auf GPS', () => {
+    const m = mergeAnswers({ callsign: 'OE2PDR', region: 'XYZ', features: 'kaputt', aprs: { beacon: 2, fixes: null } });
+    expect(m.callsign).toBe('OE2PDR');
+    expect(m.region).toBe('AUT');
+    expect(m.features).toEqual(defaultAnswers().features);
+    expect(m.aprs.fixes).toEqual([]);
+    expect(m.aprs.beacon).toBe('gps');
+    expect(mergeAnswers([1, 2])).toEqual(defaultAnswers());
   });
 });
 

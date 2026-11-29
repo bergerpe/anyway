@@ -6,7 +6,8 @@
   } from '../contacts/radioid';
   import { clearList, loadList, saveList } from '../contacts/store';
   import { contactsSize, contactsToCpsCsv } from '../d890/contacts';
-  import { defaultAnswers, resolvePosition, type WizardAnswers } from '../planner';
+  import { resolvePosition, type WizardAnswers } from '../planner';
+  import { loadAnswers } from './storage';
   import { latLonToLocator, locatorToLatLon } from '../geo';
   import { radio } from '../radio/connection.svelte';
   import { checkRegions, contactRegions } from '../d890/write';
@@ -15,10 +16,7 @@
   import WriteStatus from './WriteStatus.svelte';
 
   // Rufzeichen und Standort aus dem Assistenten
-  const wizard: WizardAnswers = (() => {
-    try { return { ...defaultAnswers(), ...JSON.parse(localStorage.getItem('anyway.wizard.v1') ?? '{}') }; }
-    catch { return defaultAnswers(); }
-  })();
+  const wizard: WizardAnswers = loadAnswers();
 
   const SEL_KEY = 'anyway.contacts.v1';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(SEL_KEY) ?? 'null'); } catch { return null; } })();

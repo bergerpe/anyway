@@ -180,7 +180,7 @@ Jede Bank belegt 0x4000 Bytes; der Abstand 0x80000 lässt Platz für die Kopie.
 | `0x20` | 1 | RX Color Code ✓ |
 | `0x21` | 1 | Bit 0 Zeitschlitz (0 = TS1, 1 = TS2) ✓ · Bit 2 Double Slot/DCDM ✓ · Bit 5 APRS RX ✓ · Bit 7 Work Alone ✓ |
 | `0x34` | 1 | Bit 1 DMR direkt (nicht über Repeater) ✓ · Bit 2 Exclude Roaming ✓ · Bit 3 ? (bei Kanal 1–8 gesetzt) · Bit 4 Auto Scan ✓ · Bit 5 Idle TX ✓ |
-| `0x35` | 1 | APRS Report Type (0 Off, 1 Analog; Runde 1: Kanal 13) ✓ |
+| `0x35` | 1 | APRS Report Type (0 Off, 1 Analog; Runde 1: Kanal 13) ✓ = Gerätemenü APRS → „Upload Type“ (None / Sel A APRS) des aktuellen Kanals ✓ Runde 31 |
 | `0x39` | 1 | Correct Frequency in 10 Hz (5 = 50 Hz) ✓ |
 | `0x3B` | 1 | Bit 2 SMS Forbid ✓ · Bit 3 Ana APRS Mute (Runde 1: Kanal 14) |
 | `0x43` | 1 | TX Color Code ✓ |
@@ -338,9 +338,9 @@ Anyway schreibt bei gewähltem APRS: Rufzeichen, SSID, Symbol, Pfad `WIDE1-1,WID
 Bake (GPS oder FIX), FIX 1–8, Upload Text (`0x03501200`, UTF-16, mit 00 auf 0x60 Bytes aufgefüllt wie die Original-Software,
 Runde 5; Anyway höchstens 40 Zeichen ASCII), Sendeleistung Hi, und nur im Kanal „APRS“ Report Type Analog und APRS RX
 (Kanal-Bytes `0x35`, `0x21` Bit 5; Frequenzauswahl 0 = Sendefrequenz 1). Digitale APRS-Kanäle bleiben.
-Offen (29.11.2026): Menü „Upload Type“ (None / Sel A APRS / Sel D APRS, CSV vermutlich „AprsUpDate“) – Ort unbekannt;
-am Gerät auf „Sel A APRS“ gestellt, trotzdem keine Bake. Zu prüfen: ob die Bake nur gesendet wird, wenn der Kanal der
-Hauptseite Report Type Analog hat, und ob GPS einen Fix hatte.
+Runde 31 (29.11.2026, am Gerät umgestellt und gelesen): Menü „Upload Type“ ist das Kanalbyte `0x35` (None → 0, Sel A APRS → 1);
+in den Einstellungen `0x03500000–0x03502FFF` ändert sich dabei nichts. Offen: Trotz Sel A APRS auf der Hauptseite (B, Kanal APRS)
+und GPS-Fix ging keine Bake hinaus.
 Runde 15 (am Gerät umgestellt, ausgelesen, verglichen): Einstellungen `0x1F`/`0x20` = Zone von Seite A/B (Index,
 = Work_Zone1/2 der CSV) ✓, `0x2C` MainState = Hauptseite (0 = A, 1 = B) ✓, `0x16` änderte sich beim Bedienen von 1 auf 0
 (unbekannt). Anyway legt bei APRS Seite B auf die Zone „APRS“, A wird Hauptseite, Dec Path B.

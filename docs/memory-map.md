@@ -393,3 +393,12 @@ Mitschnitt von „Tool → Satellite Data Update“: 25 Plätze zu je 0x200 Byte
 beide 1, ohne: 0 – welches Feld was bedeutet, ist bei anderen Tönen noch offen). Anyway erzeugt die Einträge byte-gleich
 (Test mit CelesTrak-TLE derselben Epoche). Satellitenbetrieb in den Einstellungen: `0x14F` Sendeleistung (0 Lo … 3 Turbo),
 `0x150` Rauschsperre (0 aus, 1–5), `0x151` Mindesthöhe in Grad.
+
+## Gerätemodus (Test Mode, Runde 32)
+
+Einstellen: ausschalten, PTT + „1“ halten, einschalten bis „TEST MODE“, Modus mit dem Drehknopf, ausschalten.
+Modus „00003“ (Auslieferung) = Amateurfunk mit VFO und Menü „Chan Set“; „00000“ = erweiterte Frequenzen (z. B. Senden auf
+PMR446), dann **ohne VFO und ohne „Chan Set“** (am Gerät bestätigt 29.11.2026). Jeder Moduswechsel setzt die ganze
+Einstellungstabelle `0x03500000` auf Werkswerte zurück (Einstellungen, APRS, GPS-Roaming-Liste gelöscht, Einschalttext
+„WELCOME ANYTONE“). Der Modus selbst steht vermutlich nicht in dieser Tabelle: Unterschiede 00000 → 00003 außer Werkswerten nur
+`0x34` 1 → 0 und `0x15C` 0 → 0x55; `0x15`/`0x16` (CSV-Reihenfolge „RMV1/RMV2“) blieben 1. Weitere Modi ungeprüft.

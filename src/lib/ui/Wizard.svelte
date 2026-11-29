@@ -337,7 +337,12 @@
           mehr als 0,5 W möglich) – Senden auf eigene Verantwortung.</span></label>
       {#if a.features.pmrTx}
         <div class="sub note">
-          <strong>Am Gerät vorher erweiterte Frequenzen freischalten</strong> – sonst sendet es auf PMR446 nicht:
+          <strong>Achtung, Nachteile für den Amateurfunk:</strong> Senden auf PMR446 geht nur im Gerätemodus „00000“
+          (erweiterte Frequenzen). In diesem Modus gibt es <strong>keinen VFO und kein Menü „Chan Set“</strong> – Frequenzen und
+          Kanäle lassen sich am Gerät nicht mehr einstellen. Jeder Moduswechsel setzt außerdem alle Einstellungen,
+          APRS und GPS-Roaming auf Werkszustand zurück; danach Einstellungen und Assistent neu schreiben.
+          Zurück zum Amateurfunk-Modus: wie unten, aber „00003“ wählen. Wir empfehlen, PMR446 nur zu empfangen.
+          <br /><strong>Wer trotzdem senden will</strong>, schaltet vorher am Gerät die erweiterten Frequenzen frei:
           <ol>
             <li>Funkgerät ausschalten.</li>
             <li>PTT und die Zifferntaste „1“ gedrückt halten.</li>

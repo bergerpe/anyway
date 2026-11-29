@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Repeatern ihre Region (NUTS) zuordnen und eine kleine Regionsliste schreiben.
 
-    assign_regions.py NUTS.geojson [--data public/data]
+    assign_regions.py [NUTS.geojson] [--data public/data]
 
 NUTS.geojson: Eurostat GISCO, NUTS_RG_20M_2024_4326.geojson (alle Ebenen), z. B. von
 https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/ – © EuroGeographics für die Verwaltungsgrenzen.
@@ -11,6 +11,7 @@ Ergänzt in jeder repeaters-<LAND>.json das Feld "nuts" und schreibt regions.jso
     { "AT32": { "name": "OE2 Salzburg", "country": "AUT", "lat": …, "lon": …, "radiusKm": …, "borders": ["DEU", …] } }
 """
 import json, math, os, sys
+import channel_slots
 
 # Ebene je Land: überall NUTS-2 (in Deutschland Regierungsbezirke – ein Bundesland wäre als Zone zu groß)
 LEVEL: dict = {}
@@ -143,8 +144,24 @@ def outline(polys, tol=0.012):
     return rings
 
 
+NUTS_URL = "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_20M_2024_4326.geojson"
+NUTS_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".cache", "nuts20m.geojson")
+
+
+def nuts_file():
+    """Grenzdaten einmal laden und zwischenspeichern (Eurostat GISCO, frei; © EuroGeographics)."""
+    if not os.path.exists(NUTS_CACHE):
+        import urllib.request
+        os.makedirs(os.path.dirname(NUTS_CACHE), exist_ok=True)
+        print("Lade NUTS-Grenzen von Eurostat GISCO …")
+        urllib.request.urlretrieve(NUTS_URL, NUTS_CACHE + ".part")
+        os.replace(NUTS_CACHE + ".part", NUTS_CACHE)
+    return NUTS_CACHE
+
+
 def main():
-    src = sys.argv[1]
+    args = [a for i, a in enumerate(sys.argv[1:], 1) if a != "--data" and sys.argv[i - 1] != "--data"]
+    src = args[0] if args else nuts_file()
     data = sys.argv[sys.argv.index("--data") + 1] if "--data" in sys.argv else "public/data"
     feats = json.load(open(src, encoding="utf-8"))["features"]
     iso3 = {f["properties"]["CNTR_CODE"]: f["properties"]["ISO3_CODE"] for f in feats if f["properties"]["LEVL_CODE"] == 0}
@@ -157,6 +174,7 @@ def main():
 
     index = json.load(open(os.path.join(data, "index.json"), encoding="utf-8"))
     used = {}
+    files = {}
     for land, info in index["countries"].items():
         path = os.path.join(data, info["file"])
         entries = json.load(open(path, encoding="utf-8"))
@@ -164,6 +182,7 @@ def main():
         miss = 0
         for e in entries:
             e.pop("nuts", None)
+            e.pop("slot", None)
             if e.get("lat") is None:
                 continue
             hit = AT_STATE.get(e.get("state")) if land == "AUT" else None
@@ -173,8 +192,7 @@ def main():
                 miss += 1
             e["nuts"] = hit
             used[hit] = used.get(hit, 0) + 1
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(entries, fh, ensure_ascii=False, separators=(",", ":"))
+        files[path] = entries
         print(f"{land}: {len(entries)} Repeater, {miss} knapp außerhalb zugeordnet")
 
     out = {}
@@ -193,6 +211,25 @@ def main():
         out[code] = {"name": AT_NAMES.get(code, r["name"]), "country": iso3[r["cc"]], "lat": round(lat, 4), "lon": round(lon, 4),
                      "radiusKm": round(math.sqrt(area / math.pi)), "borders": sorted(borders), "repeaters": used[code],
                      "circles": cover_area(r["polys"]), "points": grid_points(r["polys"])}
+    # Feste Kanalplätze (Register im Repository, siehe tools/channel_slots.py)
+    reg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "channel-slots.json")
+    reg = channel_slots.load(reg_path)
+    every = {c: {"country": iso3[r["cc"]], "points": grid_points(r["polys"], 20)} for c, r in regions.items() if r["cc"] in iso3}
+    channel_slots.assign_blocks(reg, every, index["countries"].keys())
+    by_region = {}
+    for entries in files.values():
+        for e in entries:
+            if e.get("nuts") in out:
+                by_region.setdefault(e["nuts"], []).append(e)
+    channel_slots.assign_positions(reg, by_region)
+    channel_slots.save(reg_path, reg)
+    for home, blocks in reg["blocks"].items():
+        for c, b in blocks.items():
+            if c in out:
+                out[c].setdefault("blocks", {})[home] = b
+    for path, entries in files.items():
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(entries, fh, ensure_ascii=False, separators=(",", ":"))
     # Karte: Umrisse der Regionen mit Repeatern und – als Hintergrund – der Länder rundherum
     xs = [x for c in out for poly in regions[c]["polys"] for x, y in poly[0]]
     ys = [y for c in out for poly in regions[c]["polys"] for x, y in poly[0]]

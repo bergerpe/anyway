@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
-    "data": "python3 -I tools/build_data.py"
+    "data": "python3 -I tools/build_data.py && python3 tools/assign_regions.py"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

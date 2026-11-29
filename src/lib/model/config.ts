@@ -10,6 +10,8 @@ export type Squelch = Tone | Dcs | null;
 
 export interface Channel {
   id: string;
+  /** Fester Kanalplatz am Gerät (1–4000, Kurzwahl); ohne Angabe der Reihe nach */
+  number?: number;
   name: string;
   mode: Mode;
   rxMHz: number;

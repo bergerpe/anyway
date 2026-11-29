@@ -1,0 +1,48 @@
+// Feste Kanalplätze (Kurzwahl am Gerät). Aufbau und Register: tools/channel_slots.py.
+//   0001–0016  PMR446 1–16          0017–0047  2 m Simplex (Nummer = V-Kanal)
+//   0050–0079  70 cm Simplex (50 + SU-Nummer)   0080–0089 DMR-Simplex (frei)   0090 APRS
+//   0100–3999  Repeater: je Region ein Block zu 100 (+00…+59 FM, +60…+99 DMR)
+import type { RepeaterEntry } from './data/repeaters';
+
+export const BLOCK = 100;
+export const FM_SLOTS = 60;
+export const APRS_NUMBER = 90;
+export const FIRST_REPEATER = 100;
+export const LAST_NUMBER = 3999;
+
+/** Nummer eines Standardkanals aus seinem Namen in der IARU-Liste („Ch05“, „V40 (S20)“, „U280 (SU20)“). */
+export function standardNumber(e: RepeaterEntry): number | undefined {
+  const name = e.name ?? '';
+  if (e.band === 'pmr') { const m = /^Ch(\d+)/.exec(name); return m ? Number(m[1]) : undefined; }
+  if (e.band === '2m') { const m = /^V(\d+)/.exec(name); const v = m ? Number(m[1]) : NaN; return v >= 17 && v <= 47 ? v : undefined; }
+  if (e.band === '70cm') { const m = /\(SU(\d+)\)/.exec(name); const v = m ? 50 + Number(m[1]) : NaN; return v >= 50 && v <= 79 ? v : undefined; }
+  return undefined;
+}
+
+/** Fester Platz eines Repeaterkanals im Block seiner Region, sonst undefined. */
+export function repeaterNumber(block: number | undefined, e: RepeaterEntry, mode: 'fm' | 'dmr'): number | undefined {
+  const pos = e.slot?.[mode];
+  if (!block || pos == null) return undefined;
+  return block * BLOCK + (mode === 'fm' ? pos : FM_SLOTS + pos);
+}
+
+/**
+ * Nummern vergeben: feste, wo es sie gibt; Kanäle ohne festen Platz (Region ohne Block, doppelte Nummer) bekommen
+ * freie Plätze ab 0100 von hinten. Gibt die Anzahl der Kanäle ohne festen Platz zurück.
+ */
+export function assignNumbers(list: { number?: number }[]): number {
+  const used = new Set<number>();
+  const loose: { number?: number }[] = [];
+  for (const c of list) {
+    if (c.number != null && !used.has(c.number)) used.add(c.number);
+    else { c.number = undefined; loose.push(c); }
+  }
+  let next = LAST_NUMBER;
+  for (const c of loose) {
+    while (next >= FIRST_REPEATER && used.has(next)) next--;
+    if (next < FIRST_REPEATER) throw new RangeError('Keine freien Kanalplätze mehr');
+    c.number = next;
+    used.add(next);
+  }
+  return loose.length;
+}

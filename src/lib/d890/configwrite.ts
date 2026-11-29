@@ -183,8 +183,7 @@ export function encodeTalkGroup(id: number, name: string, group = true): Uint8Ar
 
 /** Tabellen, die gelesen und geschrieben werden müssen. */
 export function tablesFor(config: RadioConfig): number[] {
-  const n = writableChannels(config).length;
-  const banks = Array.from({ length: Math.ceil(n / CHANNEL_BANK) }, (_, b) => tableOf(channelAddr(b * CHANNEL_BANK + 1)));
+  const banks = [...channelNumbers(writableChannels(config)).values()].map((n) => tableOf(channelAddr(n)));
   const t = [...banks, tableOf(channelAddr(4001)), tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
   if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroups));
   if (config.owner.dmrId) t.push(tableOf(ADDR.radioIds));
@@ -194,6 +193,21 @@ export function tablesFor(config: RadioConfig): number[] {
 }
 
 const writableChannels = (config: RadioConfig) => config.channels.filter((c) => c.mode === 'fm' || c.mode === 'dmr');
+
+/** Kanalplatz je Kanal: feste Nummer (Channel.number) oder – ältere Konfigurationen – der Reihe nach ab 1. */
+export function channelNumbers(channels: Channel[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const taken = new Set<number>();
+  const fixed = channels.every((c) => c.number != null);
+  channels.forEach((c, i) => {
+    const n = fixed ? c.number! : i + 1;
+    if (!Number.isInteger(n) || n < 1 || n > 4000) throw new RangeError(`${c.name}: Kanalplatz ${n} gibt es nicht (1–4000)`);
+    if (taken.has(n)) throw new RangeError(`${c.name}: Kanalplatz ${n} ist doppelt vergeben`);
+    taken.add(n);
+    out.set(c.id, n);
+  });
+  return out;
+}
 
 export interface ConfigPlan {
   /** Neue Tabelleninhalte (je SLOT Bytes, ab Tabellenadresse). */
@@ -241,14 +255,14 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     }
   }
 
-  // Kanäle 1…n; Bitmap nur für 1–4000 neu, VFO A/B (4001/4002) bleiben
-  const number = new Map<string, number>();
-  channels.forEach((c, i) => {
+  // Kanäle auf ihre Plätze; Bitmap nur für 1–4000 neu, VFO A/B (4001/4002) bleiben
+  const number = channelNumbers(channels);
+  for (const c of channels) {
     const tg = c.dmr ? tgIndex.get(c.dmr.talkgroup) : undefined;
     if (c.mode === 'dmr' && tg == null) throw new Error(`${c.name}: Sprechgruppe ${c.dmr?.talkgroup} fehlt in der Liste`);
-    at(channelAddr(i + 1), CHANNEL_SIZE).set(encodeChannel(c, tg ?? 0));
-    number.set(c.id, i + 1);
-  });
+    at(channelAddr(number.get(c.id)!), CHANNEL_SIZE).set(encodeChannel(c, tg ?? 0));
+  }
+  const usedNumbers = new Set(number.values());
   // VFO A/B (4001/4002): nur die Leistung auf Hi, sonst bleibt alles
   for (const n of [4001, 4002]) {
     const r = at(channelAddr(n) + 0x08, 1);
@@ -257,7 +271,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   const bitmap = at(ADDR.channelBitmap, 500);
   for (let n = 1; n <= 4000; n++) {
     const bit = 1 << ((n - 1) & 7);
-    if (n <= channels.length) bitmap[(n - 1) >> 3] |= bit;
+    if (usedNumbers.has(n)) bitmap[(n - 1) >> 3] |= bit;
     else bitmap[(n - 1) >> 3] &= ~bit;
   }
 

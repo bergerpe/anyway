@@ -29,3 +29,4 @@ __pycache__/
 # Daten aus dem Datenlauf (werden erzeugt)
 public/data/
 memory_channels_processor_cache.sqlite
+.cache/

@@ -16,6 +16,8 @@ export interface RepeaterEntry {
   dcsRx?: number;
   fm?: boolean;
   dmr?: boolean;
+  /** Fester Platz im Block der Region (tools/channel_slots.py): FM 0–59, DMR 0–39 */
+  slot?: { fm?: number; dmr?: number };
   c4fm?: boolean;
   dstar?: boolean;
   cc?: number;
@@ -52,6 +54,8 @@ export interface NutsRegion {
   circles?: { lat: number; lon: number; radiusKm: number }[];
   /** Rasterpunkte [Breite, Länge] etwa alle 10 km in der Region – für die GPS-Roaming-Planung (src/lib/gpsroaming.ts) */
   points?: [number, number][];
+  /** Fester Kanalblock je Heimatland (ISO 3166-1 alpha-3): Kanäle Block·100 … Block·100+99 */
+  blocks?: Record<string, number>;
 }
 
 const base = `${import.meta.env.BASE_URL}data/`;

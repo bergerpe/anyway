@@ -4,6 +4,7 @@
 import type { AprsFix, AprsPath, AprsSettings, Channel, RadioConfig, Squelch, TalkGroup, Zone } from './model/config';
 import { distanceKm, locatorToLatLon, type LatLon } from './geo';
 import { GPS_ROAMING_MAX, planGpsRoaming, type RoamingTarget } from './gpsroaming';
+import { APRS_NUMBER, assignNumbers, repeaterNumber, standardNumber } from './channelplan';
 import { inBands, regionById } from './model/regions';
 import { CTCSS } from './d890/codeplug';
 import type { NutsRegion, RepeaterEntry } from './data/repeaters';
@@ -185,12 +186,13 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   const entryOf = new Map<string, RepeaterEntry>(); // Kanal → Repeater (für Regionen)
   const noCc = new Set<string>();
   const badTone = { burst: new Set<string>(), odd: new Set<string>() };
+  const blockOf = (e: RepeaterEntry) => (e.nuts ? regions[e.nuts]?.blocks?.[a.region] : undefined);
   for (const { entry: e, distanceKm } of repeaters) {
     const label = repeaterLabel(e, a.naming);
     const source = { callsign: e.call, provider: e.src, distanceKm: Math.round(distanceKm) };
     if (a.modes.fm && e.fm) {
       fm.push({
-        id: id(), name: uniqueName(label, used, bandTag(e)), mode: 'fm', rxMHz: e.rx, txMHz: e.tx,
+        id: id(), number: repeaterNumber(blockOf(e), e, 'fm'), name: uniqueName(label, used, bandTag(e)), mode: 'fm', rxMHz: e.rx, txMHz: e.tx,
         bandwidthKHz: e.bw === 12.5 ? 12.5 : 25, power: 'high',
         txTone: toneOf(e.ctcssTx, e.dcsTx, e.call ?? label, badTone), rxTone: null, source, scan: true,
       });
@@ -198,7 +200,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     }
     if (a.modes.dmr && e.dmr) {
       dmr.push({
-        id: id(), name: uniqueName(label, used, `${bandTag(e)} D`), mode: 'dmr', rxMHz: e.rx, txMHz: e.tx,
+        id: id(), number: repeaterNumber(blockOf(e), e, 'dmr'), name: uniqueName(label, used, `${bandTag(e)} D`), mode: 'dmr', rxMHz: e.rx, txMHz: e.tx,
         bandwidthKHz: 12.5, power: 'high',
         dmr: { colorCode: e.cc ?? 1, timeslot: 1, talkgroup: region.dmrNationalTg },
         source, scan: true,
@@ -258,7 +260,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
 
   if (a.features.simplex) {
     zone('Simplex', pickSimplex(common).map((e) => ({
-      id: id(), name: uniqueName(`${e.name?.match(/\((S\w+)\)/)?.[1] ?? e.name} ${e.rx.toFixed(3)}`, used),
+      id: id(), number: standardNumber(e), name: uniqueName(`${e.name?.match(/\((S\w+)\)/)?.[1] ?? e.name} ${e.rx.toFixed(3)}`, used),
       mode: 'fm' as const, rxMHz: e.rx, txMHz: e.rx, bandwidthKHz: 25 as const, power: 'high' as const,
       source: { provider: e.src }, scan: false,
     })));
@@ -268,7 +270,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     // Standard nur Empfang (PTT gesperrt, am Gerät aufhebbar); auf Wunsch mit Senden. Immer Leistung Low, 12,5 kHz.
     const tx = !!a.features.pmrTx;
     zone(tx ? 'PMR446' : 'PMR446 (RX)', common.filter((e) => e.band === 'pmr').map((e) => ({
-      id: id(), name: uniqueName(`PMR ${e.name?.replace(/^Ch0?/, '') ?? ''}`, used),
+      id: id(), number: standardNumber(e), name: uniqueName(`PMR ${e.name?.replace(/^Ch0?/, '') ?? ''}`, used),
       mode: 'fm' as const, rxMHz: e.rx, txMHz: tx ? e.rx : null, bandwidthKHz: 12.5 as const, power: 'low' as const,
       source: { provider: e.src }, scan: true,
     })));
@@ -280,7 +282,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   if (a.features.aprs) {
     // Eigene Zone mit einem Kanal: Seite B bleibt darauf und empfängt APRS durchgehend, gesprochen wird auf A.
     zone('APRS', [{
-      id: id(), name: uniqueName('APRS', used), mode: 'fm', rxMHz: region.aprsMHz, txMHz: region.aprsMHz,
+      id: id(), number: APRS_NUMBER, name: uniqueName('APRS', used), mode: 'fm', rxMHz: region.aprsMHz, txMHz: region.aprsMHz,
       bandwidthKHz: 25, power: 'high', scan: false, aprs: true,
     }]);
   }
@@ -290,6 +292,10 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
 
   if (channels.length > LIMITS.channels) {
     notes.push(`Mehr als ${LIMITS.channels} Kanäle – bitte Umkreis verkleinern.`);
+  } else {
+    // Feste Kanalplätze (Kurzwahl), siehe src/lib/channelplan.ts
+    const loose = assignNumbers(channels);
+    if (loose) notes.push(`${loose} Kanäle ohne festen Platz (Region ohne eigenen Nummernblock) – sie liegen auf freien Plätzen ab 3999 abwärts und können sich bei Änderungen verschieben.`);
   }
 
   return {

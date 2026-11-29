@@ -158,6 +158,27 @@ describe.skipIf(!existsSync(backupPath))('mit dem Stand aus dem Funkgerät', () 
   });
 });
 
+describe('Feste Kanalplätze', () => {
+  it('schreibt Kanäle auf ihre Nummer, Bitmap und Zone verweisen darauf', () => {
+    const cfg = config([{ ...fm, number: 207 }, { ...dmr, number: 261 }, { ...pmr, number: 1 }]);
+    expect(tablesFor(cfg)).toContain(channelAddr(207) - (channelAddr(207) % 0x40000));
+    const cp = decodeCodeplug(image(applyConfig(empty(cfg), cfg).tables));
+    expect(cp.channels.map((c) => [c.number, c.name])).toEqual([[1, 'PMR 1'], [207, 'OE2XZR 2m'], [261, 'OE2XZR DMR1']]);
+    expect(cp.zones[0].members).toEqual([207, 261, 1]);
+  });
+
+  it('weist doppelte oder unmögliche Nummern zurück', () => {
+    expect(() => applyConfig(empty(config([fm])), config([{ ...fm, number: 5 }, { ...dmr, number: 5 }]))).toThrow(/doppelt/);
+    expect(() => tablesFor(config([{ ...fm, number: 4001 }]))).toThrow(/gibt es nicht/);
+  });
+
+  it('ohne Nummern (ältere Konfiguration) der Reihe nach ab 1', () => {
+    const cfg = config([fm, dmr]);
+    const cp = decodeCodeplug(image(applyConfig(empty(cfg), cfg).tables));
+    expect(cp.channels.map((c) => c.number)).toEqual([1, 2]);
+  });
+});
+
 describe('eigene DMR-ID', () => {
   it('setzt Eintrag 0 und seine Kopie, behält weitere IDs', () => {
     const cfg = { ...config([dmr]), owner: { callsign: 'OE2PDR', dmrId: 2320086 } };

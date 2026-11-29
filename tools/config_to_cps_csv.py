@@ -64,7 +64,8 @@ def main():
     power = {"low": "Low", "mid": "Mid", "high": "High", "turbo": "Turbo"}  # „Mid“ wie bei anderen AnyTone-Modellen (ungeprüft)
     rows, by_id = [], {}
     chans = [c for c in cfg["channels"] if c["mode"] in ("fm", "dmr")]
-    for n, c in enumerate(chans, 1):
+    fixed = all(c.get("number") for c in chans)  # feste Kanalplätze (src/lib/channelplan.ts)
+    for n, c in sorted(((c["number"] if fixed else i, c) for i, c in enumerate(chans, 1)), key=lambda x: x[0]):
         dmr = c["mode"] == "dmr"
         r = list(digital if dmr else analog)
         tx = c["txMHz"] if c["txMHz"] is not None else c["rxMHz"]

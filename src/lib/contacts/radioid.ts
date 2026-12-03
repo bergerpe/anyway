@@ -1,6 +1,6 @@
 // Kontaktliste von radioid.net (https://radioid.net/database/dumps).
 //
-// Regeln laut https://radioid.net/data-access-guide (Stand 2026-11-23, docs/kontakte.md):
+// Regeln laut https://radioid.net/data-access-guide (Stand 2026-11-23, docs/contacts.md):
 // - Ein API-Token darf nicht in ein Browser-Paket oder öffentliches Repo. Anyway enthält deshalb keinen
 //   Token und ruft radioid.net nicht selbst ab (ginge ohnehin nicht: keine CORS-Kopfzeilen).
 // - Weitergabe der Daten nur mit Vereinbarung: Anyway liefert keine Liste mit, der Benutzer lädt

@@ -254,7 +254,7 @@
       auf Wunsch APRS und PMR zum Mithören – sortiert in übersichtliche Zonen.</p>
     <p>Du kannst ohne Funkgerät planen. Bevor später etwas ins Gerät geschrieben wird, sichert Anyway immer zuerst
       den kompletten Inhalt.</p>
-    <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: APRS auf 0001, Hotspot auf 0002,
+    <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: APRS auf 0001, Hotspot auf 0002/0003,
       Simplex auf 0017–0079, PMR446 1–16 auf 0081–0096 und je Region ein Block zu 100 Plätzen (z. B. OE2 Salzburg 0200–0299).</p>
     <p class="note">Alpha-Version zum Testen: Vor jedem Schreiben speichert Anyway den bisherigen Stand als
       Rückgängig-Datei. Bitte Fehler und Auffälligkeiten melden.</p>
@@ -433,6 +433,7 @@
           {/if}
           <label class="field"><span>Color Code</span>
             <input type="number" min="0" max="15" bind:value={hs.colorCode} style="width: 5em" /></label>
+          {#if hs.kind === 'simplex'}
           <div class="row wrap">
             <label class="choice inline"><input type="radio" checked={(hs.timeslot ?? 1) === 1} onchange={() => (hs.timeslot = 1)} name="hsts" />
               <span><strong>TS1</strong></span></label>
@@ -441,6 +442,12 @@
           </div>
           <p class="hint">Kanal 0002 „Hotspot TS{hs.timeslot ?? 1}“, Leistung Lo. Am Hotspot denselben Zeitschlitz einschalten
             (Pi-Star/MMDVM: „Slot{hs.timeslot ?? 1}=1“), bei BrandMeister die statischen Gruppen auf diesen Zeitschlitz legen.</p>
+          {:else}
+          <p class="hint">Zwei Kanäle wie bei einem Repeater, Leistung Lo: 0002 „Hotspot TS1“ sendet auf die Landesgruppe
+            (Weltweit, Europa, DACH und Land hörst du über die RX-Liste), 0003 „Hotspot TS2“ lokal auf die Gruppe deines
+            Bundeslands (aus dem Rufzeichen bzw. dem nächsten Repeater). Am Hotspot beide Zeitschlitze einschalten
+            (Pi-Star/MMDVM: „Slot1=1“, „Slot2=1“) und bei BrandMeister die statischen Gruppen auf den passenden Zeitschlitz legen.</p>
+          {/if}
         </div>
       {/if}
     {/if}

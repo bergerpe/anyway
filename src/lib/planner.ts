@@ -304,20 +304,26 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   }
 
   if (hotspot) {
-    // Eigener Hotspot: ein Kanal auf dem gewählten Zeitschlitz (Vorgabe TS1) – Simplex auf einer Frequenz, Duplex mit Ablage wie ein Repeater (dann hört der
-    // Hotspot auch während er sendet, z. B. ein „Trennen“)
+    // Eigener Hotspot. Duplex: zwei Kanäle wie bei einem Repeater – TS1 mit der Landesgruppe (Weltweit, Europa, DACH,
+    // Land über die RX-Liste), TS2 lokal mit der Gruppe des eigenen Bundeslands. Simplex: ein Kanal (ein Zeitschlitz).
+    // Mit Ablage hört der Hotspot auch, während er sendet (z. B. ein „Trennen“).
     const { rxMHz: rx, txMHz: tx0 } = hotspot;
     const tx = hotspot.kind === 'simplex' ? rx : tx0;
     const ok = (f: number) => Number.isFinite(f) && f >= HOTSPOT_BAND.fromMHz && f <= HOTSPOT_BAND.toMHz && inBands(f, region.txBands);
     if (!ok(rx) || !ok(tx)) throw new RangeError('Hotspot: Frequenzen bitte im 70-cm-Band (430–440 MHz) angeben.');
     if (hotspot.kind === 'duplex' && rx === tx) throw new RangeError('Hotspot Duplex: Sende- und Empfangsfrequenz müssen sich unterscheiden.');
-    const ts = hotspot.timeslot === 2 ? 2 : 1;
     const cc = Number.isInteger(hotspot.colorCode) && hotspot.colorCode >= 0 && hotspot.colorCode <= 15 ? hotspot.colorCode : 1;
-    zone('Hotspot', [{
-      id: id(), number: HOTSPOT_NUMBER, name: uniqueName(`Hotspot TS${ts}`, used),
+    // Eigene Region: in OE aus dem Rufzeichenbezirk, sonst aus dem nächsten Repeater
+    const call = a.callsign.trim().toUpperCase();
+    const localTg = /^OE[1-9]/.test(call) ? regionalTalkgroup({ call }) : regionalTalkgroup({ nuts: repeaters[0]?.entry.nuts });
+    const slots: (1 | 2)[] = hotspot.kind === 'duplex' ? [1, 2] : [hotspot.timeslot === 2 ? 2 : 1];
+    const list: Channel[] = slots.map((ts, k) => ({
+      id: id(), number: HOTSPOT_NUMBER + k, name: uniqueName(`Hotspot TS${ts}`, used),
       mode: 'dmr', rxMHz: rx, txMHz: tx, bandwidthKHz: 12.5, power: 'low',
-      dmr: { colorCode: cc, timeslot: ts, talkgroup: txTg }, scan: false, hotspot: true,
-    }], 'hotspot');
+      dmr: { colorCode: cc, timeslot: ts, talkgroup: ts === 2 && slots.length === 2 ? localTg : txTg }, scan: false, hotspot: true,
+    }));
+    for (const c of list) if (!talkgroups.some((t) => t.id === c.dmr!.talkgroup)) talkgroups.push(...talkgroupList([c.dmr!.talkgroup], nets, a.talkgroupNames));
+    zone('Hotspot', list, 'hotspot');
     // Sendet der Hotspot-Kanal auf dem Eingang eines Repeaters in der Nähe (oder hört auf seinem Ausgang)?
     const near = (f: number, g: number) => Math.abs(f - g) < 0.00625;
     const clash = repeaters.filter(({ entry: e }) => near(e.tx, tx) || near(e.rx, rx)).map(({ entry: e }) => e.call ?? e.name ?? '?');

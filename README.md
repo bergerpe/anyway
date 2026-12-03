@@ -35,8 +35,8 @@ in der Nähe oder je Region, Simplex, APRS, PMR446 zum Mithören – und schreib
 | Nummer | Inhalt |
 | --- | --- |
 | 0001 | APRS |
-| 0002 | eigener DMR-Hotspot (TS1 oder TS2, Simplex oder Duplex) |
-| 0003–0016 | frei (DMR-Simplex) |
+| 0002–0003 | eigener DMR-Hotspot: Duplex 0002 TS1 (Land, DACH, Europa, Weltweit) und 0003 TS2 (lokal, z. B. 2322); Simplex nur 0002 |
+| 0004–0016 | frei (DMR-Simplex) |
 | 0017–0047 | 2 m Simplex, Nummer = V-Kanal (0040 = V40/S20, 145,500 MHz) |
 | 0050–0079 | 70 cm Simplex, 50 + SU-Kanal (0070 = SU20, 433,500 MHz) |
 | 0081–0096 | PMR446 Kanal 1–16 (80 + Kanal) – Amateurfunk steht vorne |

@@ -228,10 +228,12 @@ describe('Sprechgruppen und Hotspot', () => {
     const s = buildConfig(answers({ hotspot: { kind: 'simplex', rxMHz: 432.6, txMHz: 999, colorCode: 1 } }), [], common);
     const h = s.channels.filter((c) => s.zones.find((z) => z.key === 'hotspot')!.channelIds.includes(c.id));
     expect(h.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.power, c.dmr!.timeslot, c.hotspot])).toEqual([[2, 'Hotspot TS1', 432.6, 432.6, 'low', 1, true]]);
-    const d = buildConfig(answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.375, colorCode: 3, timeslot: 2 } }), [], common);
+    // Duplex: zwei Kanäle, TS1 Landesgruppe, TS2 lokal (OE2 → 2322 Salzburg)
+    const d = buildConfig(answers({ callsign: 'oe2pdr', hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.375, colorCode: 3 } }), [], common);
     const hd = d.channels.filter((c) => c.name.startsWith('Hotspot'));
-    expect(hd.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.dmr!.timeslot, c.dmr!.colorCode]))
-      .toEqual([[2, 'Hotspot TS2', 432.6, 430.375, 2, 3]]);
+    expect(hd.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.dmr!.timeslot, c.dmr!.colorCode, c.dmr!.talkgroup]))
+      .toEqual([[2, 'Hotspot TS1', 432.6, 430.375, 1, 3, 232], [3, 'Hotspot TS2', 432.6, 430.375, 2, 3, 2322]]);
+    expect(d.talkgroups.some((t) => t.id === 2322)).toBe(true);
     expect(() => buildConfig(answers({ hotspot: { kind: 'simplex', rxMHz: 145.5, txMHz: 145.5, colorCode: 1 } }), [], common)).toThrow(/70-cm/);
     expect(() => buildConfig(answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 432.6, colorCode: 1 } }), [], common)).toThrow(/unterscheiden/);
     // ohne DMR kein Hotspot

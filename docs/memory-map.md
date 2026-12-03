@@ -145,6 +145,7 @@ und unveränderte Tabellen werden nicht geschrieben. Am Gerät bestätigt: ID si
 | `0x03888000` | AM-Zonen (Runde 21): Name UTF-16 0x20 Bytes, u16 A-Kanal bei +0x20, Mitglieder u16 (0-basiert) ab +0x22 mit `ffff`-Ende, +0x62–0x7F 00 (unbekannt); die Original-Software legte 10 Mitglieder ab | ✓ |
 | `0x03A00000` | DMR-Sprechgruppen, je 200 Bytes | 13/13 ✓ |
 | `0x03900000` | Reihenfolge der Sprechgruppen: u32-Index je Eintrag (LE), `ffffffff` = Ende; die Original-Software schreibt immer 0, 1, … n−1 mit 0x9C40 Bytes (Runde 7, 12). Runde 34: Anyway hatte sie beim Ersetzen nicht geschrieben – Gerät zeigte nicht alle Gruppen, TS2-Kanal mit 2322 als „Vorarlberg“ (alte Liste mit 14 Einträgen). Anyway schreibt sie jetzt mit – **am Gerät noch ungeprüft** | ✓ |
+| `0x03F00000` | Nachschlage-Index der Sprechgruppen, je 8 Bytes, nach Schlüssel aufsteigend: u32 LE (BCD-ID « 1, Bit 0 = 1 bei Gruppenruf), u32 LE Platz in `0x03A00000`; dahinter `ff`. Das Gerät holt hier den Namen zur ID (Senden, Anzeige). Runde 35: Anyway hatte ihn nicht geschrieben – 2322 zeigte „Vorarlberg“, 2325 „Burgenland“ (Plätze aus dem alten Stand der Original-Software). Bit 0 bei Einzelruf vermutlich 0 (wie Kontakt-Index) | 14 ✓ |
 | `0x03F80000` | Startbild, 160 × 128 Pixel, RGB565 Big Endian, **spaltenweise** (x außen, y innen), 0xA000 Bytes ohne Kopf; Kopie `0x03FC0000` | 20 480/20 480 Pixel ✓ |
 
 Oberhalb von `0x04000000` liegen weitere Daten bis etwa `0x07A00000` (Kontakte, Texte mit dem Rufzeichen,

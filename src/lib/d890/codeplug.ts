@@ -22,6 +22,8 @@ export const ADDR = {
   talkgroups: 0x03a00000,
   // Reihenfolge der Sprechgruppen: u32-Index je Eintrag, ffffffff = Ende (Original-Software: 0, 1, 2 …; 0x9C40 Bytes)
   talkgroupOrder: 0x03900000,
+  // Nachschlage-Index der Sprechgruppen, nach Schlüssel sortiert, je 8 Bytes: u32 (BCD-ID « 1 | 1 bei Gruppenruf), u32 Platz
+  talkgroupLookup: 0x03f00000,
   radioIds: 0x03680000,
 } as const;
 

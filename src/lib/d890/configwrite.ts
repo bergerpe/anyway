@@ -190,7 +190,7 @@ export function encodeTalkGroup(id: number, name: string, group = true): Uint8Ar
 export function tablesFor(config: RadioConfig): number[] {
   const banks = [...channelNumbers(writableChannels(config)).values()].map((n) => tableOf(channelAddr(n)));
   const t = [...banks, tableOf(channelAddr(4001)), tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
-  if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroupOrder), tableOf(ADDR.talkgroups));
+  if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroupOrder), tableOf(ADDR.talkgroups), tableOf(ADDR.talkgroupLookup));
   if (config.rxGroup) t.push(tableOf(ADDR.rxGroupLists));
   if (config.owner.dmrId) t.push(tableOf(ADDR.radioIds));
   if (config.roaming?.enabled) t.push(tableOf(ROAMING));
@@ -271,6 +271,17 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     order.fill(0xff);
     const dv = new DataView(order.buffer, order.byteOffset, order.byteLength);
     for (let i = 0; i < count; i++) dv.setUint32(i * 4, i, true);
+    // Nachschlage-Index (Runde 35): Das Gerät sucht den Namen zur ID hier, nicht in der Tabelle. Veraltet zeigte es
+    // „2322 → Vorarlberg“ (alter Platz 12). Schlüssel wie beim Kontakt-Index, Bit 0 = Gruppenruf.
+    const lookup = at(ADDR.talkgroupLookup, TALKGROUP_SLOTS * 8);
+    lookup.fill(0xff);
+    const lv = new DataView(lookup.buffer, lookup.byteOffset, lookup.byteLength);
+    const tgs = at(ADDR.talkgroups, count * TALKGROUP_SIZE);
+    Array.from({ length: count }, (_, i) => {
+      const r = tgs.subarray(i * TALKGROUP_SIZE);
+      const bcdId = ((r[2] << 24) | (r[3] << 16) | (r[4] << 8) | r[5]) >>> 0;
+      return { key: (bcdId * 2 + (r[0] === 1 ? 1 : 0)) >>> 0, i };
+    }).sort((a, b) => a.key - b.key).forEach(({ key, i }, k) => { lv.setUint32(k * 8, key, true); lv.setUint32(k * 8 + 4, i, true); });
   }
 
   // Kanäle auf ihre Plätze; Bitmap nur für 1–4000 neu, VFO A/B (4001/4002) bleiben

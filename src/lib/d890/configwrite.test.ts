@@ -63,7 +63,7 @@ describe('Kanal kodieren', () => {
 
 describe('Konfiguration einsetzen', () => {
   it('liest nur die nötigen Tabellen', () => {
-    expect(tablesFor(config([fm])).map((a) => a.toString(16))).toEqual(['1000000', '1f80000', '2000000', '2100000', '3480000', '3500000', '3600000', '3900000', '3a00000']);
+    expect(tablesFor(config([fm])).map((a) => a.toString(16))).toEqual(['1000000', '1f80000', '2000000', '2100000', '3480000', '3500000', '3600000', '3900000', '3a00000', '3f00000']);
     const many = Array.from({ length: 200 }, (_, i) => ({ ...fm, id: `c${i}` }));
     expect(tablesFor(config(many))).toContain(0x01080000); // Kanal 129 liegt in der zweiten Bank
   });
@@ -102,6 +102,9 @@ describe('Konfiguration einsetzen', () => {
     expect(cp.talkgroups.map((t) => [t.index, t.id, t.name])).toEqual([[0, 232, 'Österreich'], [1, 2322, 'Salzburg'], [2, 9990, 'Echo-Test']]);
     // Reihenfolge-Liste wie bei der Original-Software: 0 … n−1, dann ff
     expect([...plan.tables.get(0x03900000)!.subarray(0, 16)]).toEqual([...hex('00 00 00 00 01 00 00 00 02 00 00 00 ff ff ff ff')]);
+    // Nachschlage-Index nach Schlüssel sortiert (wie Runde 12: 2322 → 00004645): 232 Gruppe, 2322 Gruppe, 9990 privat
+    expect([...plan.tables.get(0x03f00000)!.subarray(0, 32)]).toEqual([...hex(
+      '65 04 00 00 00 00 00 00 45 46 00 00 01 00 00 00 20 33 01 00 02 00 00 00 ff ff ff ff ff ff ff ff')]);
     expect(cp.rxGroupLists).toEqual([{ index: 0, name: 'Anyway', talkgroups: [0, 1] }]);
     expect(cp.channels.map((c) => [c.name, c.rxGroupList, c.talkgroupIndex])).toEqual([['OE2XZR 2m', null, 0], ['OE2XZR DMR1', 0, 0]]);
   });

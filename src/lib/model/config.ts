@@ -28,6 +28,8 @@ export interface Channel {
   aprs?: boolean;
   /** Bake auch senden, wenn dieser Kanal auf der Hauptseite steht (Report Type Analog, Menü „Upload Type“), ohne APRS RX. */
   aprsBeacon?: boolean;
+  /** Kanal für den eigenen Hotspot (kommt nicht in die Roaming-Liste). */
+  hotspot?: boolean;
 }
 
 export interface Zone {

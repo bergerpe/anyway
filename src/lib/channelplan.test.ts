@@ -12,10 +12,13 @@ describe('Feste Kanalplätze', () => {
     expect(standardNumber(e({ band: '70cm', name: 'U001' }))).toBeUndefined();
   });
 
-  it('Repeater: Block · 100, FM ab +0, DMR ab +60', () => {
+  it('Repeater: Block · 100, FM ab +0, DMR ab +60 je TS1/TS2 nebeneinander', () => {
     const r = e({ slot: { fm: 7, dmr: 1 } });
     expect(repeaterNumber(2, r, 'fm')).toBe(207);
-    expect(repeaterNumber(2, r, 'dmr')).toBe(261);
+    expect(repeaterNumber(2, r, 'dmr')).toBe(262);
+    expect(repeaterNumber(2, r, 'dmr', 2)).toBe(263);
+    expect(repeaterNumber(2, e({ slot: { dmr: 19 } }), 'dmr', 2)).toBe(299);
+    expect(repeaterNumber(2, e({ slot: { dmr: 20 } }), 'dmr')).toBeUndefined(); // ab dem 21. DMR-Repeater kein fester Platz
     expect(repeaterNumber(undefined, r, 'fm')).toBeUndefined();
     expect(repeaterNumber(2, e({}), 'fm')).toBeUndefined();
   });

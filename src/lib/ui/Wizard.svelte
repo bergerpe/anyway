@@ -1,6 +1,6 @@
 <script lang="ts">
   import { APRS_MAX_FIXES, GPS_ROAMING_MAX, buildConfig, chosenTalkgroups, defaultAnswers, defaultExtraRegions, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
-  import { CATALOG, NETS, NET_SOURCES, RX_GROUP_MAX, catalogGroup, hotspotPresets, inNets, isPrivate, tgName, type Net } from '../talkgroups';
+  import { CATALOG, NETS, NET_SOURCES, RX_GROUP_MAX, catalogGroup, hotspotPairs, hotspotPresets, inNets, isControl, isPrivate, tgName, type Net } from '../talkgroups';
   import { APRS_PATHS, APRS_TEXT_MAX, type AprsFix } from '../model/config';
   import { GEOCODE_ATTRIBUTION, geocode, type Place } from '../geocode';
   import { REGIONS, guessRegion, regionById } from '../model/regions';
@@ -148,15 +148,27 @@
   a.hotspot ??= defaultAnswers().hotspot;
   const hs = $derived(a.hotspot!);
   const presets = $derived(hotspotPresets(a.region));
-  let hsCustom = $state(!hotspotPresets(a.region).some((p) => p.mhz === a.hotspot?.rxMHz));
+  const pairs = hotspotPairs();
+  const pairKey = (p: { rxMHz: number; txMHz: number }) => `${p.rxMHz}/${p.txMHz}`;
+  let hsCustom = $state(a.hotspot?.kind === 'duplex'
+    ? !hotspotPairs().some((p) => pairKey(p) === pairKey(a.hotspot!))
+    : !hotspotPresets(a.region).some((p) => p.mhz === a.hotspot?.rxMHz));
   function setHotspot(kind: 'none' | 'simplex' | 'duplex') {
     hs.kind = kind;
-    if (kind === 'simplex' && !hsCustom) hs.txMHz = hs.rxMHz;
+    // Beim Umschalten einen passenden Vorschlag nehmen, eigene Frequenzen bleiben
+    if (kind === 'simplex') { hsCustom = false; hs.rxMHz = hs.txMHz = presets[0].mhz; }
+    if (kind === 'duplex') { hsCustom = false; hs.rxMHz = pairs[0].rxMHz; hs.txMHz = pairs[0].txMHz; }
   }
   function pickPreset(v: string) {
     hsCustom = v === 'custom';
     if (!hsCustom) { hs.rxMHz = Number(v); hs.txMHz = Number(v); }
   }
+  function pickPair(v: string) {
+    hsCustom = v === 'custom';
+    const p = pairs.find((x) => pairKey(x) === v);
+    if (p) { hs.rxMHz = p.rxMHz; hs.txMHz = p.txMHz; }
+  }
+  const mhz = (f: number) => f.toFixed(4).replace('.', ',');
 
   // Sprechgruppen
   const nets = $derived<Net[]>(a.nets?.length ? a.nets : ['bm', 'plus']);
@@ -187,7 +199,7 @@
     return /^\d{1,8}$/.test(tgQuery.trim()) && n > 0 && n <= 16777215 && !tgIds.includes(n) && !catalogGroup(n) ? n : null;
   });
   const netsOf = (id: number) => { const g = catalogGroup(id); return g ? (['bm', 'plus'] as Net[]).filter((n) => g[n] != null).map((n) => NETS[n]).join(' · ') : 'eigene'; };
-  const groupCount = $derived(tgIds.filter((id) => !isPrivate(id)).length);
+  const groupCount = $derived(tgIds.filter((id) => !isControl(id)).length);
 
   let writeNotes = $state<string[]>([]);
   async function writeToRadio() {
@@ -377,14 +389,15 @@
       {/if}
       <label class="choice"><input type="checkbox" checked={hs.kind !== 'none'} onchange={(e) => setHotspot(e.currentTarget.checked ? 'simplex' : 'none')} />
         <span><strong>Eigener DMR-Hotspot</strong>Kanal für deinen Hotspot (z. B. MMDVM mit Pi-Star) auf 70 cm, Platz 0002,
-          Leistung Lo, Zone „Hotspot“.</span></label>
+          Zone „Hotspot“.</span></label>
       {#if hs.kind !== 'none'}
         <div class="sub">
           <div class="row wrap">
             <label class="choice inline"><input type="radio" checked={hs.kind === 'simplex'} onchange={() => setHotspot('simplex')} name="hskind" />
-              <span><strong>Simplex</strong>Eine Frequenz, nur Zeitschlitz 2.</span></label>
+              <span><strong>Simplex</strong>Eine Frequenz.</span></label>
             <label class="choice inline"><input type="radio" checked={hs.kind === 'duplex'} onchange={() => setHotspot('duplex')} name="hskind" />
-              <span><strong>Duplex</strong>Getrennte Sende- und Empfangsfrequenz, beide Zeitschlitze (Kanäle 0002 TS1 und 0003 TS2).</span></label>
+              <span><strong>Duplex</strong>Getrennte Sende- und Empfangsfrequenz wie bei einem Repeater – der Hotspot hört
+                dich auch, während er sendet (z. B. „Trennen“ bei belegtem Kanal).</span></label>
           </div>
           {#if hs.kind === 'simplex'}
             <div class="row wrap">
@@ -400,17 +413,27 @@
             </div>
           {:else}
             <div class="row wrap">
+              <label class="field"><span>Frequenzpaar</span>
+                <select value={hsCustom ? 'custom' : pairKey(hs)} onchange={(e) => pickPair(e.currentTarget.value)}>
+                  {#each pairs as p (pairKey(p))}<option value={pairKey(p)}>{p.label}: Hotspot sendet {mhz(p.rxMHz)}, empfängt {mhz(p.txMHz)} MHz</option>{/each}
+                  <option value="custom">Eigene Frequenzen …</option>
+                </select></label>
+            </div>
+            {#if hsCustom}
+            <div class="row wrap">
               <label class="field"><span>Hotspot sendet (RX des Funkgeräts)</span>
                 <input type="number" step="0.0125" min="430" max="440" bind:value={hs.rxMHz} style="width: 9em" /></label>
               <label class="field"><span>Hotspot empfängt (TX des Funkgeräts)</span>
                 <input type="number" step="0.0125" min="430" max="440" bind:value={hs.txMHz} style="width: 9em" /></label>
             </div>
-            <p class="hint">In Pi-Star heißen sie „TXFrequency“ (Hotspot sendet) und „RXFrequency“ (Hotspot empfängt). Für Duplex-Hotspots
-              sieht der Bandplan kein festes Paar vor; die Frequenzen nicht auf Ein- oder Ausgänge von Repeatern in der Nähe legen –
-              Anyway warnt, wenn ein Repeater aus der Liste dieselbe nutzt.</p>
+            {/if}
+            <p class="hint">In Pi-Star: „TXFrequency“ = Hotspot sendet, „RXFrequency“ = Hotspot empfängt. Die Paare bilden sich aus den
+              acht IARU-Gateway-Frequenzen (1+5, 2+6, 3+7, 4+8), so liegen sie sauber getrennt. Eigene Frequenzen nicht auf Ein- oder
+              Ausgänge von Repeatern legen – Anyway warnt, wenn ein Repeater aus der Liste dieselbe nutzt.</p>
           {/if}
           <label class="field"><span>Color Code</span>
             <input type="number" min="0" max="15" bind:value={hs.colorCode} style="width: 5em" /></label>
+          <p class="hint">Kanal 0002 „Hotspot TS2“, Zeitschlitz 2, Leistung Lo.</p>
         </div>
       {/if}
     {/if}
@@ -461,18 +484,18 @@
         <input type="number" min="1" max={LIMITS.channels} bind:value={a.maxRepeaters} style="width: 6em" /></label>
       <label class="field"><span>Kanalname</span>
         <select bind:value={a.naming}>
-          <option value="call+name">Rufzeichen + Standort</option>
-          <option value="call">Rufzeichen</option>
-          <option value="name">Standort</option>
+          <option value="call+name">Rufzeichen Technik Standort (OE2XZR 2A Gaisberg)</option>
+          <option value="call">Rufzeichen Technik (OE2XZR TS1)</option>
+          <option value="name">Standort Technik (Gaisberg 7A)</option>
         </select></label>
     </div>
     {:else}
     <div class="row wrap">
       <label class="field"><span>Kanalname</span>
         <select bind:value={a.naming}>
-          <option value="call+name">Rufzeichen + Standort</option>
-          <option value="call">Rufzeichen</option>
-          <option value="name">Standort</option>
+          <option value="call+name">Rufzeichen Technik Standort (OE2XZR 2A Gaisberg)</option>
+          <option value="call">Rufzeichen Technik (OE2XZR TS1)</option>
+          <option value="name">Standort Technik (Gaisberg 7A)</option>
         </select></label>
     </div>
     {/if}
@@ -504,9 +527,10 @@
       <p>Sprechgruppen gibt es nur bei DMR – im Schritt „Betriebsarten“ DMR wählen, sonst einfach weiter.</p>
     {:else}
       <p class="hint">In dieser Reihenfolge stehen die Gruppen im Funkgerät – am Gerät wählst du eine andere Gruppe über die
-        Kontakte, die wichtigsten gehören deshalb nach oben. Die Repeater- und Hotspot-Kanäle senden auf
-        {tgName(tgIds.includes(national) ? national : (tgIds.find((id) => !isPrivate(id)) ?? national), nets, a.talkgroupNames)}.
-        Alle Gruppen der Liste (bis {RX_GROUP_MAX}) kommen in die RX-Gruppenliste, damit du sie auf jedem DMR-Kanal hörst.</p>
+        Kontakte, die wichtigsten gehören deshalb nach oben, „Trennen“ (4000) ganz oben. Je DMR-Repeater gibt es zwei Kanäle:
+        TS1 sendet auf {tgName(tgIds.includes(national) ? national : (tgIds.find((id) => !isControl(id)) ?? national), nets, a.talkgroupNames)},
+        TS2 auf die Gruppe seines Bundeslands (sonst 9 Lokal); der Hotspot auf TS2 ebenfalls auf die Landesgruppe.
+        Alle hörbaren Gruppen der Liste (bis {RX_GROUP_MAX}, ohne Trennen und Echo-Test) kommen in die RX-Gruppenliste.</p>
       <div class="row wrap" style="margin-bottom: 0.6rem">
         {#each Object.entries(NETS) as [n, label] (n)}
           <label class="choice inline"><input type="checkbox" checked={nets.includes(n as Net)} onchange={() => toggleNet(n as Net)} />
@@ -522,7 +546,7 @@
               <td class="num mono">{id}</td>
               <td><input type="text" value={tgName(id, nets, a.talkgroupNames)} maxlength="16" style="width: 11em"
                          onchange={(e) => renameTg(id, e.currentTarget.value)} aria-label="Name von TG {id}" />
-                {#if isPrivate(id)}<span class="hint">privater Ruf</span>{/if}</td>
+                {#if isPrivate(id)}<span class="hint">privater Ruf</span>{:else if isControl(id)}<span class="hint">nur senden</span>{/if}</td>
               <td class="hint">{netsOf(id)}</td>
               <td class="hint">{g?.ts?.map((t) => `TS${t}`).join(' / ') ?? ''}</td>
               <td class="move">
@@ -551,7 +575,7 @@
         </ul>
       {/if}
       <p class="hint">Gleiche Nummern können je Netz etwas anderes bedeuten (TG 1: BrandMeister lokal, DMR+ weltweit). Bei DMR+
-        liegen die Gruppen an den Repeatern fest auf TS1 oder TS2 – die Repeaterkanäle nutzen TS1. Quellen:
+        liegen die Gruppen an den Repeatern fest auf TS1 oder TS2 (Spalte „TS bei DMR+“). Quellen:
         <a href={NET_SOURCES.bm.href} target="_blank" rel="noopener">{NET_SOURCES.bm.text}</a>,
         <a href={NET_SOURCES.plus.href} target="_blank" rel="noopener">{NET_SOURCES.plus.text}</a>.</p>
     {/if}

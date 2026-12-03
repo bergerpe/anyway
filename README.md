@@ -35,12 +35,12 @@ in der Nähe oder je Region, Simplex, APRS, PMR446 zum Mithören – und schreib
 | Nummer | Inhalt |
 | --- | --- |
 | 0001 | APRS |
-| 0002–0003 | eigener DMR-Hotspot (Simplex 0002 TS2; Duplex 0002 TS1, 0003 TS2) |
-| 0004–0016 | frei (DMR-Simplex) |
+| 0002 | eigener DMR-Hotspot (TS2, Simplex oder Duplex) |
+| 0003–0016 | frei (DMR-Simplex) |
 | 0017–0047 | 2 m Simplex, Nummer = V-Kanal (0040 = V40/S20, 145,500 MHz) |
 | 0050–0079 | 70 cm Simplex, 50 + SU-Kanal (0070 = SU20, 433,500 MHz) |
 | 0081–0096 | PMR446 Kanal 1–16 (80 + Kanal) – Amateurfunk steht vorne |
-| 0100–3999 | Repeater: je Region ein Block zu 100 Plätzen, +00…+59 FM, +60…+99 DMR |
+| 0100–3999 | Repeater: je Region ein Block zu 100 Plätzen, +00…+59 FM, +60…+99 DMR (je Repeater TS1 und TS2 nebeneinander) |
 
 Im eigenen Land liegen die Regionen auf den Blöcken 1–9 (Österreich nach Rufzeichenbezirk: OE1 Wien = 0100,
 OE2 Salzburg = 0200 … OE9 Vorarlberg = 0900), die 30 nächsten Regionen der Nachbarländer ab 1000. Das Register

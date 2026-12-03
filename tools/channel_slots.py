@@ -3,13 +3,14 @@
 Aufbau der 4000 Kanalplätze (am Gerät per Ziffernblock direkt wählbar):
 
     0001       APRS
-    0002–0003  eigener DMR-Hotspot
-    0004–0016  frei für DMR-Simplex
+    0002       eigener DMR-Hotspot
+    0003–0016  frei für DMR-Simplex
     0017–0047  2 m Simplex (Nummer = V-Kanal, z. B. 0040 = V40/S20 145.500)
     0050–0079  70 cm Simplex (0050 + SU-Nummer, z. B. 0070 = SU20 433.500)
     0081–0096  PMR446 Kanal 1–16 (80 + PMR-Kanal) – hinter dem Amateurfunk
     0100–3999  Repeater: je Region ein Block zu 100 Plätzen (Block b = b·100 … b·100+99)
-                 +00…+59 FM, +60…+99 DMR
+                 +00…+59 FM, +60…+99 DMR (je Repeater TS1 und TS2 nebeneinander: +60+2p, +61+2p;
+                 Platz für 20 DMR-Repeater, weitere bekommen in der App freie Plätze)
                Blöcke 1–9 (bzw. 1–n) für die Regionen des eigenen Landes; Österreich nach Rufzeichenbezirk
                (OE1 Wien = 0100, OE2 Salzburg = 0200 … OE9 Vorarlberg = 0900), sonst nach NUTS-Code.
                Ab Block 10 die Regionen der Nachbarländer in fester Reihenfolge.

@@ -392,7 +392,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   // alle in einer Zone; sie wird die aktive. Bisherige Roaming-Kanäle und -Zonen werden ersetzt.
   if (config.roaming?.enabled) {
     const seen = new Set<string>();
-    const reps = channels.filter((c) => c.mode === 'dmr' && c.txMHz != null && c.txMHz !== c.rxMHz)
+    const reps = channels.filter((c) => c.mode === 'dmr' && !c.hotspot && c.txMHz != null && c.txMHz !== c.rxMHz)
       .filter((c) => { const k = `${c.rxMHz}/${c.txMHz}/${c.dmr?.colorCode}`; return !seen.has(k) && !!seen.add(k); });
     if (reps.length > ROAMING_MEMBERS) notes.push(`Roaming: nur die ersten ${ROAMING_MEMBERS} von ${reps.length} DMR-Repeatern.`);
     const list = reps.slice(0, ROAMING_MEMBERS);
@@ -405,7 +405,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
       r.set(bcd(Math.round(c.txMHz! * 1e5)), 4);
       r[0x08] = c.dmr?.colorCode ?? 16;
       r[0x09] = 2; // Zeitschlitz „No Use“: vom aktuellen Kanal
-      putUtf16(r, 0x0a, c.name, 0x20);
+      putUtf16(r, 0x0a, c.name.replace(/ TS[12]\b/, ''), 0x20);
     }
     const chBits = at(ROAMING + 0x4000, 32);
     chBits.fill(0);

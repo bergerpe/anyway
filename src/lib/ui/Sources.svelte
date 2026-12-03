@@ -1,5 +1,6 @@
 <script lang="ts">
   import { data, ensureData } from '../data/store.svelte';
+  import { NET_SOURCES } from '../talkgroups';
 
   $effect(() => { void ensureData(); });
   const sources = $derived(Object.entries(data.index?.sources ?? {}));
@@ -17,6 +18,7 @@
           {#if s.source_license} ({s.source_license}){/if}
         </li>
       {/each}
+      <li>DMR-Sprechgruppen: {#each Object.values(NET_SOURCES) as n, i (n.href)}{i ? ', ' : ''}<a href={n.href}>{n.text}</a>{/each}</li>
     </ul>
   </details>
 {/if}

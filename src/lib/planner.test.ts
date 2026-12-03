@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { distanceKm, latLonToLocator, locatorToLatLon } from './geo';
 import { selectRegional, coverCircles, buildConfig, defaultAnswers, mergeAnswers, pickSimplex, selectRepeaters, uniqueName, type WizardAnswers } from './planner';
 import { guessRegion } from './model/regions';
+import { suggestTalkgroups, tgName } from './talkgroups';
 import type { RepeaterEntry } from './data/repeaters';
 
 describe('Geo', () => {
@@ -178,5 +179,61 @@ describe('Subtöne aus den Daten', () => {
     expect(cfg.channels.map((c) => c.txTone)).toEqual([null, { kind: 'ctcss', hz: 103.5 }, null]);
     expect(cfg.notes.join(' ')).toMatch(/Tonruf.*HB9RW \(1750 Hz\)/);
     expect(cfg.notes.join(' ')).toMatch(/Unbekannter Subton.*HB9BG \(73 Hz\)/);
+  });
+});
+
+describe('Sprechgruppen und Hotspot', () => {
+  it('schlägt für Österreich Lokal, OE, die Bundesländer, DACH, Nachbarn, Europa, Welt und Echo vor', () => {
+    const ids = suggestTalkgroups('AUT', 232, ['bm', 'plus']);
+    expect(ids.slice(0, 2)).toEqual([9, 232]);
+    expect(ids).toEqual(expect.arrayContaining([2321, 2322, 2329, 920, 20, 262, 228, 92, 2, 91, 1, 9990]));
+    expect(ids.indexOf(2322)).toBeLessThan(ids.indexOf(920));
+    expect(ids.at(-1)).toBe(9990);
+    // nur DMR+: keine reinen BrandMeister-Gruppen
+    const plus = suggestTalkgroups('AUT', 232, ['plus']);
+    expect(plus).not.toContain(920);
+    expect(plus).not.toContain(9990);
+    expect(plus).toContain(20);
+  });
+
+  it('benennt Gruppen je Netz, höchstens 16 Zeichen', () => {
+    expect(tgName(232, ['bm', 'plus'])).toBe('Österreich');
+    expect(tgName(1, ['plus'])).toBe('Weltweit');
+    expect(tgName(1, ['bm'])).toBe('Lokal (BM 1)');
+    expect(tgName(2626, ['bm'])).toBe('Hessen');
+    expect(tgName(123456, ['bm'], { 123456: 'Mein Netz' })).toBe('Mein Netz');
+    expect(tgName(2620, ['bm']).length).toBeLessThanOrEqual(16);
+  });
+
+  it('übernimmt Auswahl und Reihenfolge, Kanäle senden auf der Landesgruppe, RX-Gruppenliste ohne private Rufe', () => {
+    const cfg = buildConfig(answers({ talkgroups: [2322, 232, 9990] }), selectRepeaters(answers(), data), common);
+    expect(cfg.talkgroups.map((t) => [t.id, t.kind])).toEqual([[2322, 'group'], [232, 'group'], [9990, 'private']]);
+    expect(cfg.talkgroupsReplace).toBe(true);
+    expect(cfg.rxGroup).toEqual({ name: 'Anyway', talkgroups: [2322, 232] });
+    expect(cfg.channels.filter((c) => c.mode === 'dmr').every((c) => c.dmr!.talkgroup === 232)).toBe(true);
+    // ohne Landesgruppe: erste Gruppe der Liste
+    const other = buildConfig(answers({ talkgroups: [2322] }), selectRepeaters(answers(), data), common);
+    expect(other.channels.find((c) => c.mode === 'dmr')!.dmr!.talkgroup).toBe(2322);
+  });
+
+  it('legt einen Simplex-Hotspot auf 0002 (TS2, Lo) und Duplex auf 0002/0003 an', () => {
+    const s = buildConfig(answers({ hotspot: { kind: 'simplex', rxMHz: 432.6, txMHz: 999, colorCode: 1 } }), [], common);
+    const h = s.channels.filter((c) => s.zones.find((z) => z.key === 'hotspot')!.channelIds.includes(c.id));
+    expect(h.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.power, c.dmr!.timeslot])).toEqual([[2, 'Hotspot', 432.6, 432.6, 'low', 2]]);
+    const d = buildConfig(answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.375, colorCode: 3 } }), [], common);
+    const hd = d.channels.filter((c) => c.name.startsWith('Hotspot'));
+    expect(hd.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.dmr!.timeslot, c.dmr!.colorCode]))
+      .toEqual([[2, 'Hotspot TS1', 432.6, 430.375, 1, 3], [3, 'Hotspot TS2', 432.6, 430.375, 2, 3]]);
+    expect(() => buildConfig(answers({ hotspot: { kind: 'simplex', rxMHz: 145.5, txMHz: 145.5, colorCode: 1 } }), [], common)).toThrow(/70-cm/);
+    expect(() => buildConfig(answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 432.6, colorCode: 1 } }), [], common)).toThrow(/unterscheiden/);
+    // ohne DMR kein Hotspot
+    const fmOnly = buildConfig(answers({ modes: { fm: true, dmr: false, nxdn: false }, hotspot: { kind: 'simplex', rxMHz: 432.6, txMHz: 432.6, colorCode: 1 } }), [], common);
+    expect(fmOnly.channels.some((c) => c.name === 'Hotspot')).toBe(false);
+  });
+
+  it('warnt, wenn der Hotspot auf einem Repeater in der Nähe liegt', () => {
+    const a = answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.7, colorCode: 1 } }); // Eingang OE2XDMR
+    const cfg = buildConfig(a, selectRepeaters(a, data), common);
+    expect(cfg.notes.some((n) => n.includes('OE2XDMR') && n.startsWith('Hotspot'))).toBe(true);
   });
 });

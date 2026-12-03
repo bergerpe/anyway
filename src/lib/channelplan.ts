@@ -1,5 +1,5 @@
 // Feste Kanalplätze (Kurzwahl am Gerät). Aufbau und Register: tools/channel_slots.py.
-//   0001 APRS   0002–0016 DMR-Simplex (frei)   0017–0047 2 m Simplex (Nummer = V-Kanal)
+//   0001 APRS   0002–0003 Hotspot   0004–0016 DMR-Simplex (frei)   0017–0047 2 m Simplex (Nummer = V-Kanal)
 //   0050–0079  70 cm Simplex (50 + SU-Nummer)   0081–0096 PMR446 1–16 (80 + Kanal)
 //   0100–3999  Repeater: je Region ein Block zu 100 (+00…+59 FM, +60…+99 DMR)
 // Amateurfunk zuerst; PMR steht hinter den Simplexkanälen, vor den Repeatern.
@@ -8,6 +8,7 @@ import type { RepeaterEntry } from './data/repeaters';
 export const BLOCK = 100;
 export const FM_SLOTS = 60;
 export const APRS_NUMBER = 1;
+export const HOTSPOT_NUMBER = 2; // Simplex: 0002 (TS2); Duplex: 0002 TS1, 0003 TS2
 export const PMR_BASE = 80; // PMR-Kanal n auf 80 + n
 export const FIRST_REPEATER = 100;
 export const LAST_NUMBER = 3999;

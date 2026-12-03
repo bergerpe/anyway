@@ -25,6 +25,9 @@ const RADIO_ID_SIZE = 0x40;
 const RADIO_ID_ACTIVE = 0x4000; // Kopie von Eintrag 0
 export const ZONE_MEMBERS = 0x200 / 2 - 1; // u16-Liste mit ffff-Ende
 const TG_PER_SLOT = Math.floor(SLOT / TALKGROUP_SIZE);
+const RX_GROUP = 0x1c; // Kanal: RX-Gruppenliste (Index, ff = keine)
+const RX_GROUP_LIST_SIZE = 0x120;
+const RX_GROUP_MAX = 64;
 
 const tableOf = (addr: number) => addr - (addr % 0x80000);
 
@@ -188,6 +191,7 @@ export function tablesFor(config: RadioConfig): number[] {
   const banks = [...channelNumbers(writableChannels(config)).values()].map((n) => tableOf(channelAddr(n)));
   const t = [...banks, tableOf(channelAddr(4001)), tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
   if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroups));
+  if (config.rxGroup) t.push(tableOf(ADDR.rxGroupLists));
   if (config.owner.dmrId) t.push(tableOf(ADDR.radioIds));
   if (config.roaming?.enabled) t.push(tableOf(ROAMING));
   t.push(tableOf(ADDR.scanLists));
@@ -249,6 +253,12 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
       if (!/^\d{8}$/.test(s) || Number(s) === 0) break; // ff, Nullbytes oder Müll
       if (!tgIndex.has(Number(s))) tgIndex.set(Number(s), count);
     }
+    if (config.talkgroupsReplace) {
+      // Liste aus dem Assistenten ersetzt die bisherige, in dieser Reihenfolge (= Reihenfolge am Gerät)
+      at(ADDR.talkgroups, Math.max(count, config.talkgroups.length) * TALKGROUP_SIZE).fill(0xff);
+      tgIndex.clear();
+      count = 0;
+    }
     for (const tg of config.talkgroups) {
       if (tgIndex.has(tg.id)) continue;
       if (count >= TG_PER_SLOT) throw new RangeError('Sprechgruppen-Tabelle voll');
@@ -262,13 +272,29 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   for (const c of channels) {
     const tg = c.dmr ? tgIndex.get(c.dmr.talkgroup) : undefined;
     if (c.mode === 'dmr' && tg == null) throw new Error(`${c.name}: Sprechgruppe ${c.dmr?.talkgroup} fehlt in der Liste`);
-    at(channelAddr(number.get(c.id)!), CHANNEL_SIZE).set(encodeChannel(c, tg ?? 0));
+    const r = at(channelAddr(number.get(c.id)!), CHANNEL_SIZE);
+    r.set(encodeChannel(c, tg ?? 0));
+    if (c.mode === 'dmr' && config.rxGroup) r[RX_GROUP] = 0; // RX-Gruppenliste 1
+  }
+
+  // RX-Gruppenliste 1 (Runde 2): u32-Indizes in die Sprechgruppen-Tabelle, ffffffff = Ende, Name bei +0x100
+  if (config.rxGroup) {
+    const g = at(ADDR.rxGroupLists, RX_GROUP_LIST_SIZE);
+    g.fill(0xff, 0, 0x100);
+    const dv = new DataView(g.buffer, g.byteOffset, g.byteLength);
+    config.rxGroup.talkgroups.map((id) => tgIndex.get(id)).filter((i): i is number => i != null).slice(0, RX_GROUP_MAX)
+      .forEach((i, k) => dv.setUint32(k * 4, i, true));
+    putUtf16(g, 0x100, config.rxGroup.name, 0x20);
   }
   const usedNumbers = new Set(number.values());
   // VFO A/B (4001/4002): nur die Leistung auf Hi, sonst bleibt alles
   for (const n of [4001, 4002]) {
     const r = at(channelAddr(n) + 0x08, 1);
     if (r[0] !== 0xff) r[0] = (r[0] & ~0x0c) | (POWER.high << 2);
+    // Nach dem Ersetzen der Sprechgruppen darf der VFO nicht hinter das Listenende zeigen
+    const v = at(channelAddr(n), CHANNEL_SIZE);
+    const dv = new DataView(v.buffer, v.byteOffset + 0x14, 4);
+    if (config.talkgroupsReplace && v[0] !== 0xff && dv.getUint32(0, true) >= tgIndex.size) dv.setUint32(0, 0, true);
   }
   const bitmap = at(ADDR.channelBitmap, 500);
   for (let n = 1; n <= 4000; n++) {

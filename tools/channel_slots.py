@@ -3,7 +3,8 @@
 Aufbau der 4000 Kanalplätze (am Gerät per Ziffernblock direkt wählbar):
 
     0001       APRS
-    0002–0016  frei für DMR-Simplex
+    0002–0003  eigener DMR-Hotspot
+    0004–0016  frei für DMR-Simplex
     0017–0047  2 m Simplex (Nummer = V-Kanal, z. B. 0040 = V40/S20 145.500)
     0050–0079  70 cm Simplex (0050 + SU-Nummer, z. B. 0070 = SU20 433.500)
     0081–0096  PMR446 Kanal 1–16 (80 + PMR-Kanal) – hinter dem Amateurfunk

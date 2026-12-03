@@ -79,7 +79,12 @@ export interface RadioConfig {
   region: string; // Länderkennung ISO 3166-1 alpha-3, z. B. "AUT"
   channels: Channel[];
   zones: Zone[];
+  /** Sprechgruppen in der Reihenfolge, in der sie im Funkgerät stehen sollen. */
   talkgroups: TalkGroup[];
+  /** Mit `replace` ersetzt die Liste die Sprechgruppen im Gerät; sonst werden fehlende ergänzt (ältere Konfigurationen). */
+  talkgroupsReplace?: boolean;
+  /** RX-Gruppenliste (Gruppen, die man auf DMR-Kanälen hört); alle DMR-Kanäle verweisen darauf. */
+  rxGroup?: { name: string; talkgroups: number[] };
   aprs?: AprsSettings;
   /** DMR-Roaming: Roaming-Kanäle aus den DMR-Repeatern, automatisch wechseln, wenn der Repeater weg ist */
   roaming?: { enabled: boolean; auto?: boolean };

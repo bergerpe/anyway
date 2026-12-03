@@ -89,6 +89,19 @@ describe('Konfiguration einsetzen', () => {
     expect(cp.channels[0].talkgroupIndex).toBe(0);
   });
 
+  it('ersetzt die Sprechgruppen in der gewählten Reihenfolge und legt die RX-Gruppenliste an', () => {
+    const cfg: RadioConfig = { ...config([fm, dmr]), talkgroupsReplace: true,
+      talkgroups: [{ id: 232, name: 'Österreich', kind: 'group' }, { id: 2322, name: 'Salzburg', kind: 'group' }, { id: 9990, name: 'Echo-Test', kind: 'private' }],
+      rxGroup: { name: 'Anyway', talkgroups: [232, 2322] } };
+    const old = empty(cfg);
+    const tg = old.get(0x03a00000)!;
+    tg.set(hex('01 00 00 00 00 09'), 0); tg.set(hex('01 00 00 00 00 91'), 200); tg.set(hex('01 00 00 00 02 62'), 400); tg.set(hex('01 00 00 00 00 08'), 600);
+    const cp = decodeCodeplug(image(applyConfig(old, cfg).tables));
+    expect(cp.talkgroups.map((t) => [t.index, t.id, t.name])).toEqual([[0, 232, 'Österreich'], [1, 2322, 'Salzburg'], [2, 9990, 'Echo-Test']]);
+    expect(cp.rxGroupLists).toEqual([{ index: 0, name: 'Anyway', talkgroups: [0, 1] }]);
+    expect(cp.channels.map((c) => [c.name, c.rxGroupList, c.talkgroupIndex])).toEqual([['OE2XZR 2m', null, 0], ['OE2XZR DMR1', 0, 0]]);
+  });
+
   it('löscht überzählige alte Kanäle und Zonen aus der Belegung, VFO bleibt', () => {
     const cfg = config([fm]);
     const old = empty(cfg);

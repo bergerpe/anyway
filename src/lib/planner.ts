@@ -4,9 +4,10 @@
 import { APRS_TEXT_MAX, type AprsFix, type AprsPath, type AprsSettings, type Channel, type RadioConfig, type Squelch, type TalkGroup, type Zone } from './model/config';
 import { distanceKm, locatorToLatLon, type LatLon } from './geo';
 import { GPS_ROAMING_MAX, planGpsRoaming, type RoamingTarget } from './gpsroaming';
-import { APRS_NUMBER, assignNumbers, repeaterNumber, standardNumber } from './channelplan';
+import { APRS_NUMBER, HOTSPOT_NUMBER, assignNumbers, repeaterNumber, standardNumber } from './channelplan';
 import { inBands, regionById } from './model/regions';
 import { CTCSS } from './d890/codeplug';
+import { HOTSPOT_BAND, RX_GROUP_MAX, suggestTalkgroups, talkgroupList, type Net } from './talkgroups';
 import type { NutsRegion, RepeaterEntry } from './data/repeaters';
 
 /** Vorläufige Gerätegrenzen des AT-D890UV – nach dem Reverse Engineering bestätigen. */
@@ -34,7 +35,17 @@ export interface WizardAnswers {
   /** Diese Zonen weglassen (samt ihren Kanälen); APRS bleibt immer */
   zonesOff?: string[];
   aprs: { ssid: number; path: AprsPath; intervalMin: number; beacon: 'gps' | number; fixes: AprsFix[]; text?: string };
+  /** DMR-Netze, aus denen Sprechgruppen vorgeschlagen werden */
+  nets?: Net[];
+  /** Sprechgruppen in Gerätereihenfolge; ohne Angabe der Vorschlag für das Land */
+  talkgroups?: number[];
+  /** Eigene Namen für Sprechgruppen (z. B. von Hand eingegebene Nummern) */
+  talkgroupNames?: Record<number, string>;
+  /** Eigener DMR-Hotspot (70 cm): Frequenzen aus Sicht des Funkgeräts (rx = Sendefrequenz des Hotspots) */
+  hotspot?: Hotspot;
 }
+
+export interface Hotspot { kind: 'none' | 'simplex' | 'duplex'; rxMHz: number; txMHz: number; colorCode: number }
 
 export const APRS_MAX_FIXES = 8;
 
@@ -47,7 +58,7 @@ export function mergeAnswers(raw: unknown): WizardAnswers {
   const fixes = Array.isArray(aprs.fixes) ? aprs.fixes as AprsFix[] : [];
   const beacon = typeof aprs.beacon === 'number' && aprs.beacon < fixes.length ? aprs.beacon : 'gps';
   const out = { ...d, ...s, modes: { ...d.modes, ...obj(s.modes) }, features: { ...d.features, ...obj(s.features) },
-    aprs: { ...d.aprs, ...aprs, fixes, beacon } } as WizardAnswers;
+    aprs: { ...d.aprs, ...aprs, fixes, beacon }, hotspot: { ...d.hotspot!, ...obj(s.hotspot) } } as WizardAnswers;
   if (!regionById(out.region)) out.region = d.region;
   return out;
 }
@@ -61,7 +72,16 @@ export const defaultAnswers = (): WizardAnswers => ({
   maxRepeaters: 60,
   naming: 'call+name',
   aprs: { ssid: 7, path: 'WIDE1-1', intervalMin: 5, beacon: 'gps', fixes: [], text: '' },
+  nets: ['bm', 'plus'],
+  hotspot: { kind: 'none', rxMHz: 432.6, txMHz: 432.6, colorCode: 1 },
 });
+
+/** Sprechgruppen der Auswahl (oder der Vorschlag für das Land). */
+export function chosenTalkgroups(a: WizardAnswers): number[] {
+  const region = regionById(a.region);
+  const nets = a.nets?.length ? a.nets : ['bm', 'plus'] as Net[];
+  return a.talkgroups ?? (region ? suggestTalkgroups(region.id, region.dmrNationalTg, nets) : []);
+}
 
 export interface Candidate { entry: RepeaterEntry; distanceKm: number }
 
@@ -177,13 +197,14 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   let n = 0;
   const id = () => `ch${++n}`;
 
-  const talkgroups: TalkGroup[] = a.modes.dmr
-    ? [
-        { id: 9, name: 'Lokal', kind: 'group' },
-        { id: region.dmrNationalTg, name: region.name, kind: 'group' },
-        { id: 91, name: 'Weltweit', kind: 'group' },
-      ]
-    : [];
+  // Sprechgruppen in der gewählten Reihenfolge; die Kanäle senden auf der Landesgruppe (oder der ersten Gruppe der Liste)
+  const hotspot = a.modes.dmr && a.hotspot && a.hotspot.kind !== 'none' ? a.hotspot : undefined;
+  const nets = a.nets?.length ? a.nets : ['bm', 'plus'] as Net[];
+  const talkgroups: TalkGroup[] = a.modes.dmr ? talkgroupList(chosenTalkgroups(a), nets, a.talkgroupNames) : [];
+  const groups = talkgroups.filter((t) => t.kind === 'group');
+  const txTg = groups.some((t) => t.id === region.dmrNationalTg) ? region.dmrNationalTg : groups[0]?.id ?? region.dmrNationalTg;
+  if (a.modes.dmr && !talkgroups.some((t) => t.id === txTg)) talkgroups.unshift(...talkgroupList([txTg], nets, a.talkgroupNames));
+  if (groups.length > RX_GROUP_MAX) notes.push(`RX-Gruppenliste: nur die ersten ${RX_GROUP_MAX} Sprechgruppen (mehr fasst das Gerät nicht).`);
 
   const zone = (name: string, list: Channel[], key: string) => {
     if (!list.length) return;
@@ -222,7 +243,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       dmr.push({
         id: id(), number: repeaterNumber(blockOf(e), e, 'dmr'), name: uniqueName(label, used, `${bandTag(e)} D`), mode: 'dmr', rxMHz: e.rx, txMHz: e.tx,
         bandwidthKHz: 12.5, power: 'high',
-        dmr: { colorCode: e.cc ?? 1, timeslot: 1, talkgroup: region.dmrNationalTg },
+        dmr: { colorCode: e.cc ?? 1, timeslot: 1, talkgroup: txTg },
         source, scan: true,
       });
       entryOf.set(dmr.at(-1)!.id, e);
@@ -264,6 +285,26 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   } else {
     zone('FM Repeater', fm, 'fm');
     zone('DMR Repeater', dmr, 'dmr');
+  }
+
+  if (hotspot) {
+    // Eigener Hotspot: Simplex auf TS2 (MMDVM-Simplex arbeitet nur dort), Duplex mit je einem Kanal für TS1 und TS2
+    const { rxMHz: rx, txMHz: tx0 } = hotspot;
+    const tx = hotspot.kind === 'simplex' ? rx : tx0;
+    const ok = (f: number) => Number.isFinite(f) && f >= HOTSPOT_BAND.fromMHz && f <= HOTSPOT_BAND.toMHz && inBands(f, region.txBands);
+    if (!ok(rx) || !ok(tx)) throw new RangeError('Hotspot: Frequenzen bitte im 70-cm-Band (430–440 MHz) angeben.');
+    if (hotspot.kind === 'duplex' && rx === tx) throw new RangeError('Hotspot Duplex: Sende- und Empfangsfrequenz müssen sich unterscheiden.');
+    const cc = Number.isInteger(hotspot.colorCode) && hotspot.colorCode >= 0 && hotspot.colorCode <= 15 ? hotspot.colorCode : 1;
+    const slots: (1 | 2)[] = hotspot.kind === 'duplex' ? [1, 2] : [2];
+    zone('Hotspot', slots.map((ts, i) => ({
+      id: id(), number: HOTSPOT_NUMBER + i, name: uniqueName(slots.length > 1 ? `Hotspot TS${ts}` : 'Hotspot', used),
+      mode: 'dmr' as const, rxMHz: rx, txMHz: tx, bandwidthKHz: 12.5 as const, power: 'low' as const,
+      dmr: { colorCode: cc, timeslot: ts, talkgroup: txTg }, scan: false,
+    })), 'hotspot');
+    // Sendet der Hotspot-Kanal auf dem Eingang eines Repeaters in der Nähe (oder hört auf seinem Ausgang)?
+    const near = (f: number, g: number) => Math.abs(f - g) < 0.00625;
+    const clash = repeaters.filter(({ entry: e }) => near(e.tx, tx) || near(e.rx, rx)).map(({ entry: e }) => e.call ?? e.name ?? '?');
+    if (clash.length) notes.push(`Hotspot: ${[...new Set(clash)].join(', ')} nutzt dieselbe Frequenz – Hotspot besser auf eine andere legen.`);
   }
 
   if (a.features.simplex) {
@@ -353,6 +394,8 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     channels,
     zones,
     talkgroups,
+    talkgroupsReplace: a.modes.dmr || undefined,
+    rxGroup: a.modes.dmr && groups.length ? { name: 'Anyway', talkgroups: groups.slice(0, RX_GROUP_MAX).map((t) => t.id) } : undefined,
     aprs: a.features.aprs ? aprsSettings(a, region.aprsMHz) : undefined,
     gpsRoaming: gpsRoaming.length ? { entries: gpsRoaming, on: !!a.features.gpsRoamingOn } : undefined,
     roaming: { enabled: a.modes.dmr && a.features.roaming !== false && channels.some((c) => c.mode === 'dmr'), auto: !!a.features.autoRoaming },

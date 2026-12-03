@@ -132,7 +132,7 @@ und unveränderte Tabellen werden nicht geschrieben. Am Gerät bestätigt: ID si
 | `0x03482C00` | Belegungs-Bitmaps: Zonen (+0), **Radio-IDs (+0x40), Scanlisten (+0x60)** – bis Runde 11 vertauscht notiert | ✓ Runde 12 |
 | `0x03500400` | A-Kanal je Zone: u16 Position in der Mitgliederliste (+0x200: B-Kanal) | ✓ |
 | `0x03600000` | Zonennamen, je 0x40 Bytes | 3 Zonen ✓ |
-| `0x03780000` | RX-Gruppenlisten: u32 Sprechgruppen-Indizes (`ffffffff` = Ende), Name bei +0x100; Abstand weiterer Listen offen | 1 Liste ✓ |
+| `0x03780000` | RX-Gruppenlisten: u32 Sprechgruppen-Indizes (`ffffffff` = Ende), Name bei +0x100 (0x20 Bytes UTF-16); Liste 1 gibt es immer (Werkszustand „Group List 1“), Abstand weiterer Listen offen. Anyway schreibt nur Liste 1 (bis 64 Gruppen) und trägt sie bei allen DMR-Kanälen ein – **am Gerät noch ungeprüft** | 1 Liste ✓ |
 | `0x07000000` | Digitale Kontakte, Kopf: u32 Anzahl, u32 Endadresse der Datensätze | ✓ |
 | `0x07080000` | Kontakt-Index, nach ID sortiert, je 8 Bytes: u32 (BCD-ID « 1), u32 Offset ab `0x07900000` | ✓ |
 | `0x07900000` | Kontakt-Datensätze, variable Länge (siehe unten) | 2 Kontakte ✓ |

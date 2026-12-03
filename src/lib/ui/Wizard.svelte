@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { APRS_MAX_FIXES, GPS_ROAMING_MAX, buildConfig, defaultExtraRegions, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
+  import { APRS_MAX_FIXES, GPS_ROAMING_MAX, buildConfig, chosenTalkgroups, defaultAnswers, defaultExtraRegions, resolvePosition, selectRegional, selectRepeaters, LIMITS, type WizardAnswers } from '../planner';
+  import { CATALOG, NETS, NET_SOURCES, RX_GROUP_MAX, catalogGroup, hotspotPresets, inNets, isPrivate, tgName, type Net } from '../talkgroups';
   import { APRS_PATHS, APRS_TEXT_MAX, type AprsFix } from '../model/config';
   import { GEOCODE_ATTRIBUTION, geocode, type Place } from '../geocode';
   import { REGIONS, guessRegion, regionById } from '../model/regions';
@@ -16,8 +17,9 @@
   let a = $state<WizardAnswers>(loadAnswers());
   $effect(() => saveAnswers($state.snapshot(a) as WizardAnswers));
 
-  const steps = ['Willkommen', 'Über dich', 'Standort', 'Betriebsarten', 'Zusatzfunktionen', 'Repeater', 'Zonen', 'Ergebnis'] as const;
-  const ZONES = 6;
+  const steps = ['Willkommen', 'Über dich', 'Standort', 'Betriebsarten', 'Zusatzfunktionen', 'Repeater', 'Sprechgruppen', 'Zonen', 'Ergebnis'] as const;
+  const TALKGROUPS = 6;
+  const ZONES = 7;
   let step = $state(0);
 
   $effect(() => { void ensureData(); });
@@ -142,6 +144,51 @@
     return true;
   });
 
+  // Hotspot
+  a.hotspot ??= defaultAnswers().hotspot;
+  const hs = $derived(a.hotspot!);
+  const presets = $derived(hotspotPresets(a.region));
+  let hsCustom = $state(!hotspotPresets(a.region).some((p) => p.mhz === a.hotspot?.rxMHz));
+  function setHotspot(kind: 'none' | 'simplex' | 'duplex') {
+    hs.kind = kind;
+    if (kind === 'simplex' && !hsCustom) hs.txMHz = hs.rxMHz;
+  }
+  function pickPreset(v: string) {
+    hsCustom = v === 'custom';
+    if (!hsCustom) { hs.rxMHz = Number(v); hs.txMHz = Number(v); }
+  }
+
+  // Sprechgruppen
+  const nets = $derived<Net[]>(a.nets?.length ? a.nets : ['bm', 'plus']);
+  const tgIds = $derived(chosenTalkgroups(a));
+  const national = $derived(regionById(a.region)?.dmrNationalTg ?? 0);
+  function toggleNet(n: Net) {
+    const next = nets.includes(n) ? nets.filter((x) => x !== n) : [...nets, n];
+    if (next.length) a.nets = next;
+  }
+  const editTg = (f: (ids: number[]) => void) => { const ids = [...tgIds]; f(ids); a.talkgroups = ids; };
+  const moveTg = (i: number, d: -1 | 1) => editTg((ids) => { [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; });
+  const removeTg = (i: number) => editTg((ids) => ids.splice(i, 1));
+  const addTg = (id: number) => editTg((ids) => { if (!ids.includes(id)) ids.push(id); });
+  function renameTg(id: number, name: string) {
+    const names = { ...(a.talkgroupNames ?? {}) };
+    if (name.trim()) names[id] = name.trim().slice(0, 16); else delete names[id];
+    a.talkgroupNames = names;
+  }
+  let tgQuery = $state('');
+  const tgResults = $derived.by(() => {
+    const q = tgQuery.trim().toLowerCase();
+    if (!q) return [];
+    return CATALOG.filter((g) => inNets(g, nets) && !tgIds.includes(g.id)
+      && (String(g.id).startsWith(q) || [g.bm, g.plus].some((n) => n?.toLowerCase().includes(q)))).slice(0, 12);
+  });
+  const tgManual = $derived.by(() => {
+    const n = Number(tgQuery.trim());
+    return /^\d{1,8}$/.test(tgQuery.trim()) && n > 0 && n <= 16777215 && !tgIds.includes(n) && !catalogGroup(n) ? n : null;
+  });
+  const netsOf = (id: number) => { const g = catalogGroup(id); return g ? (['bm', 'plus'] as Net[]).filter((n) => g[n] != null).map((n) => NETS[n]).join(' · ') : 'eigene'; };
+  const groupCount = $derived(tgIds.filter((id) => !isPrivate(id)).length);
+
   let writeNotes = $state<string[]>([]);
   async function writeToRadio() {
     if (!config) return;
@@ -149,7 +196,7 @@
     const n = cfg.channels.length;
     if (!confirm(`${n} Kanäle in ${cfg.zones.length} Zonen ins Funkgerät schreiben?\n\n` +
       'Alle bisherigen Kanäle, Zonen und Scanlisten im Gerät werden ersetzt (je Zone eine Scanliste). ' +
-      'Sprechgruppen werden ergänzt' +
+      (cfg.talkgroupsReplace ? `Die Sprechgruppen werden durch ${cfg.talkgroups.length} in der gewählten Reihenfolge ersetzt` : 'Sprechgruppen werden ergänzt') +
       (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake ${cfg.aprs.beacon === 'gps' ? 'aus GPS' : `„${cfg.aprs.fixes[cfg.aprs.beacon].name}“`}, alle ${cfg.aprs.beaconIntervalS / 60} Minuten, Seite B auf Kanal APRS)` : '') +
       (cfg.roaming?.enabled ? '; Roaming-Kanäle aus den DMR-Repeatern ersetzen die bisherigen' : '') +
       (cfg.gpsRoaming ? `; GPS-Roaming mit ${cfg.gpsRoaming.entries.length} Bereichen ersetzt das bisherige (${cfg.gpsRoaming.on ? 'eingeschaltet' : 'ausgeschaltet'})` : '') +
@@ -195,7 +242,7 @@
       auf Wunsch APRS und PMR zum Mithören – sortiert in übersichtliche Zonen.</p>
     <p>Du kannst ohne Funkgerät planen. Bevor später etwas ins Gerät geschrieben wird, sichert Anyway immer zuerst
       den kompletten Inhalt.</p>
-    <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: APRS auf 0001,
+    <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: APRS auf 0001, Hotspot auf 0002,
       Simplex auf 0017–0079, PMR446 1–16 auf 0081–0096 und je Region ein Block zu 100 Plätzen (z. B. OE2 Salzburg 0200–0299).</p>
     <p class="note">Alpha-Version zum Testen: Vor jedem Schreiben speichert Anyway den bisherigen Stand als
       Rückgängig-Datei. Bitte Fehler und Auffälligkeiten melden.</p>
@@ -328,6 +375,44 @@
           <span><strong>Automatisch wechseln</strong>Repeater regelmäßig prüfen (alle 30 s) und selbst wechseln, wenn er nicht mehr
             erreichbar ist. Aus: Roaming von Hand im Menü (Roaming) oder per Taste.</span></label>
       {/if}
+      <label class="choice"><input type="checkbox" checked={hs.kind !== 'none'} onchange={(e) => setHotspot(e.currentTarget.checked ? 'simplex' : 'none')} />
+        <span><strong>Eigener DMR-Hotspot</strong>Kanal für deinen Hotspot (z. B. MMDVM mit Pi-Star) auf 70 cm, Platz 0002,
+          Leistung Lo, Zone „Hotspot“.</span></label>
+      {#if hs.kind !== 'none'}
+        <div class="sub">
+          <div class="row wrap">
+            <label class="choice inline"><input type="radio" checked={hs.kind === 'simplex'} onchange={() => setHotspot('simplex')} name="hskind" />
+              <span><strong>Simplex</strong>Eine Frequenz, nur Zeitschlitz 2.</span></label>
+            <label class="choice inline"><input type="radio" checked={hs.kind === 'duplex'} onchange={() => setHotspot('duplex')} name="hskind" />
+              <span><strong>Duplex</strong>Getrennte Sende- und Empfangsfrequenz, beide Zeitschlitze (Kanäle 0002 TS1 und 0003 TS2).</span></label>
+          </div>
+          {#if hs.kind === 'simplex'}
+            <div class="row wrap">
+              <label class="field"><span>Frequenz</span>
+                <select value={hsCustom ? 'custom' : String(hs.rxMHz)} onchange={(e) => pickPreset(e.currentTarget.value)}>
+                  {#each presets as p (p.mhz)}<option value={String(p.mhz)}>{p.mhz.toFixed(4)} MHz – {p.label}</option>{/each}
+                  <option value="custom">Eigene Frequenz …</option>
+                </select></label>
+              {#if hsCustom}
+                <label class="field"><span>MHz</span>
+                  <input type="number" step="0.0125" min="430" max="440" bind:value={hs.rxMHz} oninput={() => (hs.txMHz = hs.rxMHz)} style="width: 9em" /></label>
+              {/if}
+            </div>
+          {:else}
+            <div class="row wrap">
+              <label class="field"><span>Hotspot sendet (RX des Funkgeräts)</span>
+                <input type="number" step="0.0125" min="430" max="440" bind:value={hs.rxMHz} style="width: 9em" /></label>
+              <label class="field"><span>Hotspot empfängt (TX des Funkgeräts)</span>
+                <input type="number" step="0.0125" min="430" max="440" bind:value={hs.txMHz} style="width: 9em" /></label>
+            </div>
+            <p class="hint">In Pi-Star heißen sie „TXFrequency“ (Hotspot sendet) und „RXFrequency“ (Hotspot empfängt). Für Duplex-Hotspots
+              sieht der Bandplan kein festes Paar vor; die Frequenzen nicht auf Ein- oder Ausgänge von Repeatern in der Nähe legen –
+              Anyway warnt, wenn ein Repeater aus der Liste dieselbe nutzt.</p>
+          {/if}
+          <label class="field"><span>Color Code</span>
+            <input type="number" min="0" max="15" bind:value={hs.colorCode} style="width: 5em" /></label>
+        </div>
+      {/if}
     {/if}
     <label class="choice"><input type="checkbox" bind:checked={a.features.pmr} />
       <span><strong>PMR446</strong>Die 16 Jedermannfunk-Kanäle, Leistung immer Lo. Standardmäßig nur Empfang.</span></label>
@@ -413,6 +498,64 @@
       </div>
     {/if}
 
+  {:else if step === TALKGROUPS}
+    <h2>Sprechgruppen</h2>
+    {#if !a.modes.dmr}
+      <p>Sprechgruppen gibt es nur bei DMR – im Schritt „Betriebsarten“ DMR wählen, sonst einfach weiter.</p>
+    {:else}
+      <p class="hint">In dieser Reihenfolge stehen die Gruppen im Funkgerät – am Gerät wählst du eine andere Gruppe über die
+        Kontakte, die wichtigsten gehören deshalb nach oben. Die Repeater- und Hotspot-Kanäle senden auf
+        {tgName(tgIds.includes(national) ? national : (tgIds.find((id) => !isPrivate(id)) ?? national), nets, a.talkgroupNames)}.
+        Alle Gruppen der Liste (bis {RX_GROUP_MAX}) kommen in die RX-Gruppenliste, damit du sie auf jedem DMR-Kanal hörst.</p>
+      <div class="row wrap" style="margin-bottom: 0.6rem">
+        {#each Object.entries(NETS) as [n, label] (n)}
+          <label class="choice inline"><input type="checkbox" checked={nets.includes(n as Net)} onchange={() => toggleNet(n as Net)} />
+            <span><strong>{label}</strong></span></label>
+        {/each}
+      </div>
+      <table class="zones tgs">
+        <thead><tr><th class="num">TG</th><th>Name im Gerät</th><th>Netz</th><th>TS bei DMR+</th><th></th></tr></thead>
+        <tbody>
+          {#each tgIds as id, i (id)}
+            {@const g = catalogGroup(id)}
+            <tr>
+              <td class="num mono">{id}</td>
+              <td><input type="text" value={tgName(id, nets, a.talkgroupNames)} maxlength="16" style="width: 11em"
+                         onchange={(e) => renameTg(id, e.currentTarget.value)} aria-label="Name von TG {id}" />
+                {#if isPrivate(id)}<span class="hint">privater Ruf</span>{/if}</td>
+              <td class="hint">{netsOf(id)}</td>
+              <td class="hint">{g?.ts?.map((t) => `TS${t}`).join(' / ') ?? ''}</td>
+              <td class="move">
+                <button onclick={() => moveTg(i, -1)} disabled={i === 0} aria-label="TG {id} nach oben">↑</button>
+                <button onclick={() => moveTg(i, 1)} disabled={i === tgIds.length - 1} aria-label="TG {id} nach unten">↓</button>
+                <button onclick={() => removeTg(i)} aria-label="TG {id} entfernen">✕</button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      <p class="hint">{tgIds.length} Gruppen{groupCount > RX_GROUP_MAX ? ` – nur die ersten ${RX_GROUP_MAX} kommen in die RX-Gruppenliste` : ''}.
+        {#if a.talkgroups || a.talkgroupNames}<button class="link" onclick={() => { a.talkgroups = undefined; a.talkgroupNames = undefined; }}>Vorschlag für {regionById(a.region)?.name} wiederherstellen</button>{/if}</p>
+      <div class="row" style="margin-top: 0.6rem">
+        <input type="text" bind:value={tgQuery} placeholder="Gruppe suchen: Nummer oder Name, z. B. 2628 oder Bayern" style="max-width: 24em" />
+      </div>
+      {#if tgResults.length || tgManual}
+        <ul class="places">
+          {#each tgResults as g (g.id)}
+            <li><button class="link" onclick={() => { addTg(g.id); tgQuery = ''; }}>+ {g.id} {tgName(g.id, nets)}</button>
+              <span class="hint">{netsOf(g.id)}</span></li>
+          {/each}
+          {#if tgManual}
+            <li><button class="link" onclick={() => { addTg(tgManual!); tgQuery = ''; }}>+ TG {tgManual} von Hand hinzufügen</button></li>
+          {/if}
+        </ul>
+      {/if}
+      <p class="hint">Gleiche Nummern können je Netz etwas anderes bedeuten (TG 1: BrandMeister lokal, DMR+ weltweit). Bei DMR+
+        liegen die Gruppen an den Repeatern fest auf TS1 oder TS2 – die Repeaterkanäle nutzen TS1. Quellen:
+        <a href={NET_SOURCES.bm.href} target="_blank" rel="noopener">{NET_SOURCES.bm.text}</a>,
+        <a href={NET_SOURCES.plus.href} target="_blank" rel="noopener">{NET_SOURCES.plus.text}</a>.</p>
+    {/if}
+
   {:else if step === ZONES}
     <h2>Zonen</h2>
     <p class="hint">Welche Zonen ins Gerät kommen und in welcher Reihenfolge – am Gerät blätterst du in dieser Folge durch.
@@ -458,6 +601,7 @@
     <p>{[
       `${config.channels.length} Kanäle in ${config.zones.length} Zonen`,
       config.talkgroups.length && `${config.talkgroups.length} DMR-Sprechgruppen`,
+      config.rxGroup && `RX-Gruppenliste mit ${config.rxGroup.talkgroups.length} Gruppen`,
       config.aprs && `APRS als ${config.aprs.callsign}-${config.aprs.ssid}`,
     ].filter(Boolean).join(', ')}.</p>
     {#each config.notes as n (n)}<p class="note">{n}</p>{/each}

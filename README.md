@@ -35,7 +35,8 @@ in der Nähe oder je Region, Simplex, APRS, PMR446 zum Mithören – und schreib
 | Nummer | Inhalt |
 | --- | --- |
 | 0001 | APRS |
-| 0002–0016 | frei (DMR-Simplex) |
+| 0002–0003 | eigener DMR-Hotspot (Simplex 0002 TS2; Duplex 0002 TS1, 0003 TS2) |
+| 0004–0016 | frei (DMR-Simplex) |
 | 0017–0047 | 2 m Simplex, Nummer = V-Kanal (0040 = V40/S20, 145,500 MHz) |
 | 0050–0079 | 70 cm Simplex, 50 + SU-Kanal (0070 = SU20, 433,500 MHz) |
 | 0081–0096 | PMR446 Kanal 1–16 (80 + Kanal) – Amateurfunk steht vorne |
@@ -90,7 +91,8 @@ Werkzeuge für die Kommandozeile (`tools/`):
 | --- | --- |
 | `src/App.svelte` | Rahmen: Menü, Verbindung, Seiten |
 | `src/lib/ui/` | Seiten und Bausteine der Oberfläche (Svelte) |
-| `src/lib/planner.ts` | Assistent → Konfiguration: Repeaterauswahl, Kanäle, Zonen, APRS, GPS-Roaming |
+| `src/lib/planner.ts` | Assistent → Konfiguration: Repeaterauswahl, Kanäle, Zonen, APRS, GPS-Roaming, Hotspot |
+| `src/lib/talkgroups.ts` | DMR-Sprechgruppen: Katalog (BrandMeister, DMR+ des ÖVSV; `tools/talkgroups.py`), Vorschlag je Land, Hotspot-Frequenzen |
 | `src/lib/channelplan.ts` | feste Kanalplätze |
 | `src/lib/gpsroaming.ts` | Planung der GPS-Roaming-Liste |
 | `src/lib/model/` | geräteunabhängige Konfiguration, Länder und Bandpläne |

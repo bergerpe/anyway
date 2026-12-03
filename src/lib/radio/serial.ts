@@ -1,4 +1,4 @@
-// Verbindung zum Funkgerät über Web Serial (Chrome/Edge/Chromium).
+// Connection to the radio via Web Serial (Firefox, Chrome, Edge, Chromium; not Safari).
 // Schreiben nur über src/lib/d890/write.ts (ganze Bereiche, Regeln aus Runde 7).
 
 import {
@@ -80,7 +80,7 @@ export class AnytoneLink {
 
   /** Fragt den Browser nach dem Gerät (Dialog). Muss aus einem Klick heraus aufgerufen werden. */
   static async request(): Promise<AnytoneLink> {
-    if (!webSerialSupported()) throw new Error(tr('Dieser Browser kann nicht auf serielle Geräte zugreifen. Bitte Chrome, Edge oder Chromium verwenden.', 'This browser cannot access serial devices. Please use Chrome, Edge or Chromium.'));
+    if (!webSerialSupported()) throw new Error(tr('Dieser Browser kann nicht auf serielle Geräte zugreifen. Bitte Firefox, Chrome, Edge oder Chromium verwenden.', 'This browser cannot access serial devices. Please use Firefox, Chrome, Edge or Chromium.'));
     const port = await navigator.serial.requestPort({ filters: [D890UV_USB] });
     return new AnytoneLink(port);
   }

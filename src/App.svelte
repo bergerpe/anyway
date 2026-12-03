@@ -77,7 +77,7 @@
         <button onclick={disconnect}>{tr('Trennen', 'Disconnect')}</button>
       {:else}
         <button class="primary" onclick={connect} disabled={!serialSupported || radio.state !== 'disconnected'}
-                title={serialSupported ? '' : tr('Web Serial gibt es nur in Chrome, Edge und Chromium', 'Web Serial is only available in Chrome, Edge and Chromium')}>
+                title={serialSupported ? '' : tr('Dieser Browser kann kein Web Serial – bitte Firefox, Chrome, Edge oder Chromium verwenden', 'This browser has no Web Serial – please use Firefox, Chrome, Edge or Chromium')}>
           {tr('Mit Kabel verbinden', 'Connect with cable')}
         </button>
       {/if}

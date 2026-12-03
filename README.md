@@ -57,7 +57,8 @@ removed ones leave a gap.
 
 ## Usage
 
-Chrome, Edge or Chromium (Web Serial). Connect the radio with the USB cable, switch it on, click "Connect with
+A browser with Web Serial: Firefox, Chrome, Edge or Chromium (tested with Firefox and Chromium on Linux; Safari
+does not support Web Serial). Connect the radio with the USB cable, switch it on, click "Connect with
 cable" at the top right and select *STM32 Virtual ComPort* in the dialog. After writing,
 the radio restarts; connect again and Anyway checks that everything arrived.
 
@@ -72,7 +73,7 @@ Requirements: Node.js 22+, Python 3.11+ and, for the data run, the
 ```sh
 npm install
 npm run data      # fetch repeater lists, assign regions, allocate channel numbers → public/data
-npm run dev       # http://localhost:5173 – open in Chrome, Edge or Chromium
+npm run dev       # http://localhost:5173 – open in Firefox, Chrome, Edge or Chromium
 npm test          # unit tests (Vitest)
 npm run check     # type check
 npm run build     # finished app in dist/
@@ -125,5 +126,17 @@ Code comments and the documents in `docs/` are mostly in German.
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md): free for any noncommercial use.
-© 2026 Peter Berger, OE2PDR.
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free for any noncommercial use – personal use, amateur radio clubs,
+schools, non-profit organisations. © 2026 Peter Berger, OE2PDR.
+
+- **Forks and modified versions** are welcome for noncommercial purposes. Whoever passes on the software or parts of
+  it must include the licence and the `Required Notice:` lines from [LICENSE.md](LICENSE.md), which name the
+  original project and its source.
+- **Commercial use** (e.g. by radio manufacturers or dealers, in products or paid services) needs a separate
+  licence. Please get in touch: peter@oe2pdr.org.
+
+## Contributing
+
+Bug reports and suggestions are very welcome. By submitting a pull request, you agree that your contribution is
+licensed under the terms of this project and that the copyright holder may also license it under other terms,
+including commercial licences.

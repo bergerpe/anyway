@@ -57,7 +57,7 @@
         <strong>{tr('Kabel', 'Cable')}</strong>
         <span>{serialSupported
           ? tr('USB-Programmierkabel: lesen und schreiben.', 'USB programming cable: read and write.')
-          : tr('Dieser Browser kann nicht auf serielle Geräte zugreifen: Chrome, Edge oder Chromium verwenden.', 'This browser cannot access serial devices: use Chrome, Edge or Chromium.')}</span>
+          : tr('Dieser Browser kann nicht auf serielle Geräte zugreifen: Firefox, Chrome, Edge oder Chromium verwenden.', 'This browser cannot access serial devices: use Firefox, Chrome, Edge or Chromium.')}</span>
       </button>
       {#if radio.state === 'restarting'}<p class="hint">{tr('Das Funkgerät startet nach dem Trennen neu – ca. 15 Sekunden.', 'The radio restarts after disconnecting – about 15 seconds.')}</p>{/if}
       <p class="hint">{tr('Linux: Zugriff auf', 'Linux: access to')} <code>/dev/ttyACM*</code> {tr('über die Gruppe', 'via the group')} <code>uucp</code> {tr('bzw.', 'or')} <code>dialout</code>.

@@ -1,6 +1,6 @@
 # Anyway – concept
 
-Browser app for programming the AnyTone AT-D890UV. Runs on any system with Chrome/Edge/Chromium, with no
+Browser app for programming the AnyTone AT-D890UV. Runs on any system with Firefox, Chrome, Edge or Chromium, with no
 installation and no drivers. Goal: beginners reach a sensible basic configuration with a few questions; advanced
 users can change everything in detail.
 

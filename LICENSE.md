@@ -1,7 +1,11 @@
 Required Notice: Copyright 2026 Peter Berger, OE2PDR
+Required Notice: Based on Anyway by OE2PDR – original source: https://github.com/bergerpe/anyway
 
-Anyway is licensed under the PolyForm Noncommercial License 1.0.0, below. Commercial use needs a separate
-licence from the copyright holder.
+Anyway is licensed under the PolyForm Noncommercial License 1.0.0, below. Under its Notices section, anyone who
+passes on the software or any part of it – including modified versions and forks – must pass on the two
+`Required Notice:` lines above unchanged, so the original source stays named.
+
+Commercial use needs a separate licence from the copyright holder: peter@oe2pdr.org.
 
 ---
 

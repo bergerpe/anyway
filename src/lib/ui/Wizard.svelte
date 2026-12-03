@@ -433,7 +433,14 @@
           {/if}
           <label class="field"><span>Color Code</span>
             <input type="number" min="0" max="15" bind:value={hs.colorCode} style="width: 5em" /></label>
-          <p class="hint">Kanal 0002 „Hotspot TS2“, Zeitschlitz 2, Leistung Lo.</p>
+          <div class="row wrap">
+            <label class="choice inline"><input type="radio" checked={(hs.timeslot ?? 1) === 1} onchange={() => (hs.timeslot = 1)} name="hsts" />
+              <span><strong>TS1</strong></span></label>
+            <label class="choice inline"><input type="radio" checked={hs.timeslot === 2} onchange={() => (hs.timeslot = 2)} name="hsts" />
+              <span><strong>TS2</strong></span></label>
+          </div>
+          <p class="hint">Kanal 0002 „Hotspot TS{hs.timeslot ?? 1}“, Leistung Lo. Am Hotspot denselben Zeitschlitz einschalten
+            (Pi-Star/MMDVM: „Slot{hs.timeslot ?? 1}=1“), bei BrandMeister die statischen Gruppen auf diesen Zeitschlitz legen.</p>
         </div>
       {/if}
     {/if}
@@ -529,7 +536,7 @@
       <p class="hint">In dieser Reihenfolge stehen die Gruppen im Funkgerät – am Gerät wählst du eine andere Gruppe über die
         Kontakte, die wichtigsten gehören deshalb nach oben, „Trennen“ (4000) ganz oben. Je DMR-Repeater gibt es zwei Kanäle:
         TS1 sendet auf {tgName(tgIds.includes(national) ? national : (tgIds.find((id) => !isControl(id)) ?? national), nets, a.talkgroupNames)},
-        TS2 auf die Gruppe seines Bundeslands (sonst 9 Lokal); der Hotspot auf TS2 ebenfalls auf die Landesgruppe.
+        TS2 auf die Gruppe seines Bundeslands (sonst 9 Lokal); der Hotspot sendet ebenfalls auf die Landesgruppe.
         Alle hörbaren Gruppen der Liste (bis {RX_GROUP_MAX}, ohne Trennen und Echo-Test) kommen in die RX-Gruppenliste.</p>
       <div class="row wrap" style="margin-bottom: 0.6rem">
         {#each Object.entries(NETS) as [n, label] (n)}

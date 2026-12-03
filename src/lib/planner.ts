@@ -45,7 +45,7 @@ export interface WizardAnswers {
   hotspot?: Hotspot;
 }
 
-export interface Hotspot { kind: 'none' | 'simplex' | 'duplex'; rxMHz: number; txMHz: number; colorCode: number }
+export interface Hotspot { kind: 'none' | 'simplex' | 'duplex'; rxMHz: number; txMHz: number; colorCode: number; timeslot?: 1 | 2 }
 
 export const APRS_MAX_FIXES = 8;
 
@@ -73,7 +73,7 @@ export const defaultAnswers = (): WizardAnswers => ({
   naming: 'call+name',
   aprs: { ssid: 7, path: 'WIDE1-1', intervalMin: 5, beacon: 'gps', fixes: [], text: '' },
   nets: ['bm', 'plus'],
-  hotspot: { kind: 'none', rxMHz: 432.6, txMHz: 432.6, colorCode: 1 },
+  hotspot: { kind: 'none', rxMHz: 432.6, txMHz: 432.6, colorCode: 1, timeslot: 1 },
 });
 
 /** RX-Gruppenliste: alle hörbaren Gruppen der Liste (ohne Trennen und private Rufe), höchstens 64. */
@@ -304,18 +304,19 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   }
 
   if (hotspot) {
-    // Eigener Hotspot: ein Kanal auf TS2 – Simplex auf einer Frequenz, Duplex mit Ablage wie ein Repeater (dann hört der
+    // Eigener Hotspot: ein Kanal auf dem gewählten Zeitschlitz (Vorgabe TS1) – Simplex auf einer Frequenz, Duplex mit Ablage wie ein Repeater (dann hört der
     // Hotspot auch während er sendet, z. B. ein „Trennen“)
     const { rxMHz: rx, txMHz: tx0 } = hotspot;
     const tx = hotspot.kind === 'simplex' ? rx : tx0;
     const ok = (f: number) => Number.isFinite(f) && f >= HOTSPOT_BAND.fromMHz && f <= HOTSPOT_BAND.toMHz && inBands(f, region.txBands);
     if (!ok(rx) || !ok(tx)) throw new RangeError('Hotspot: Frequenzen bitte im 70-cm-Band (430–440 MHz) angeben.');
     if (hotspot.kind === 'duplex' && rx === tx) throw new RangeError('Hotspot Duplex: Sende- und Empfangsfrequenz müssen sich unterscheiden.');
+    const ts = hotspot.timeslot === 2 ? 2 : 1;
     const cc = Number.isInteger(hotspot.colorCode) && hotspot.colorCode >= 0 && hotspot.colorCode <= 15 ? hotspot.colorCode : 1;
     zone('Hotspot', [{
-      id: id(), number: HOTSPOT_NUMBER, name: uniqueName('Hotspot TS2', used),
+      id: id(), number: HOTSPOT_NUMBER, name: uniqueName(`Hotspot TS${ts}`, used),
       mode: 'dmr', rxMHz: rx, txMHz: tx, bandwidthKHz: 12.5, power: 'low',
-      dmr: { colorCode: cc, timeslot: 2, talkgroup: txTg }, scan: false, hotspot: true,
+      dmr: { colorCode: cc, timeslot: ts, talkgroup: txTg }, scan: false, hotspot: true,
     }], 'hotspot');
     // Sendet der Hotspot-Kanal auf dem Eingang eines Repeaters in der Nähe (oder hört auf seinem Ausgang)?
     const near = (f: number, g: number) => Math.abs(f - g) < 0.00625;

@@ -224,11 +224,11 @@ describe('Sprechgruppen und Hotspot', () => {
     expect(other.channels.find((c) => c.mode === 'dmr')!.dmr!.talkgroup).toBe(2322);
   });
 
-  it('legt den Hotspot auf 0002 an: TS2, Lo, Duplex mit Ablage in einem Kanal', () => {
+  it('legt den Hotspot auf 0002 an: TS1 (wählbar TS2), Lo, Duplex mit Ablage in einem Kanal', () => {
     const s = buildConfig(answers({ hotspot: { kind: 'simplex', rxMHz: 432.6, txMHz: 999, colorCode: 1 } }), [], common);
     const h = s.channels.filter((c) => s.zones.find((z) => z.key === 'hotspot')!.channelIds.includes(c.id));
-    expect(h.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.power, c.dmr!.timeslot, c.hotspot])).toEqual([[2, 'Hotspot TS2', 432.6, 432.6, 'low', 2, true]]);
-    const d = buildConfig(answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.375, colorCode: 3 } }), [], common);
+    expect(h.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.power, c.dmr!.timeslot, c.hotspot])).toEqual([[2, 'Hotspot TS1', 432.6, 432.6, 'low', 1, true]]);
+    const d = buildConfig(answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.375, colorCode: 3, timeslot: 2 } }), [], common);
     const hd = d.channels.filter((c) => c.name.startsWith('Hotspot'));
     expect(hd.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.dmr!.timeslot, c.dmr!.colorCode]))
       .toEqual([[2, 'Hotspot TS2', 432.6, 430.375, 2, 3]]);

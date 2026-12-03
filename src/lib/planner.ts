@@ -309,6 +309,13 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   const inZone = new Set(zones.flatMap((z) => z.channelIds));
   channels.splice(0, channels.length, ...channels.filter((c) => inZone.has(c.id)));
 
+  // Das Gerät sendet die Bake nur, wenn der Kanal der Hauptseite „Upload Type“ Sel A APRS hat (Runde 33) –
+  // daher auf allen Amateurfunkkanälen mit Senden; PMR446 bleibt ohne.
+  if (a.features.aprs) {
+    const pmr = new Set(zones.filter((z) => base(z) === 'pmr').flatMap((z) => z.channelIds));
+    for (const c of channels) if (!c.aprs && c.txMHz != null && !pmr.has(c.id)) c.aprsBeacon = true;
+  }
+
   // GPS-Roaming über die verbliebenen Regionszonen
   const keptIds = new Set(zones.map((z) => z.id));
   const liveTargets = targets.filter((t) => keptIds.has(t.zoneId));

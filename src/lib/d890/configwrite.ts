@@ -101,7 +101,7 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   r[0x1c] = 0xff; // keine RX-Gruppenliste
   r[0x20] = digital ? (ch.dmr?.colorCode ?? 1) : 1;
   r[0x21] = (digital && ch.dmr?.timeslot === 2 ? 1 : 0) | (ch.aprs ? 0x20 : 0); // Bit 5: APRS RX
-  r[APRS_REPORT] = ch.aprs ? 1 : 0; // APRS Report Type Analog, Frequenz 1
+  r[APRS_REPORT] = ch.aprs || ch.aprsBeacon ? 1 : 0; // APRS Report Type Analog (Menü „Upload Type“), Frequenz 1
   if (ch.aprs) r[0x3b] |= 0x08; // APRS RX „On (mute)“: empfangene Pakete stumm (Runde 1, Kanal 14)
   // Bit 1: DMR direkt statt über Repeater; Bit 2: nicht roamen (DMR ohne Repeater)
   r[0x34] = digital && tx === rx ? 0x02 | 0x04 : 0;

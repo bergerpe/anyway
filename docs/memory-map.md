@@ -341,6 +341,9 @@ Runde 5; Anyway höchstens 40 Zeichen ASCII), Sendeleistung Hi, und nur im Kanal
 Runde 31 (29.11.2026, am Gerät umgestellt und gelesen): Menü „Upload Type“ ist das Kanalbyte `0x35` (None → 0, Sel A APRS → 1);
 in den Einstellungen `0x03500000–0x03502FFF` ändert sich dabei nichts. Offen: Trotz Sel A APRS auf der Hauptseite (B, Kanal APRS)
 und GPS-Fix ging keine Bake hinaus.
+Runde 33 (03.12.2026, Kanäle 1–128 gelesen): „Upload Type“ gilt je Kanal; nur Kanal 0001 „APRS“ hatte Sel A APRS, das Menü
+zeigte am Kanal der Hauptseite (A, Repeater) None. Anyway setzt `0x35` = 1 seither auf allen Amateurfunkkanälen mit Senden
+(ohne APRS RX, ohne PMR), damit die Bake unabhängig vom eingestellten Kanal hinausgeht. Am Gerät noch zu bestätigen.
 Runde 15 (am Gerät umgestellt, ausgelesen, verglichen): Einstellungen `0x1F`/`0x20` = Zone von Seite A/B (Index,
 = Work_Zone1/2 der CSV) ✓, `0x2C` MainState = Hauptseite (0 = A, 1 = B) ✓, `0x16` änderte sich beim Bedienen von 1 auf 0
 (unbekannt). Anyway legt bei APRS Seite B auf die Zone „APRS“, A wird Hauptseite, Dec Path B.

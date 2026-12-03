@@ -26,6 +26,8 @@ export interface Channel {
   scan: boolean;
   /** APRS-Kanal: hier senden (Report Type Analog) und empfangen (APRS RX). Alle anderen Kanäle ohne APRS. */
   aprs?: boolean;
+  /** Bake auch senden, wenn dieser Kanal auf der Hauptseite steht (Report Type Analog, Menü „Upload Type“), ohne APRS RX. */
+  aprsBeacon?: boolean;
 }
 
 export interface Zone {

@@ -280,6 +280,11 @@ describe('APRS', () => {
     expect([r[0x08], r[0x09], r[0x21], r[0x35], r[0x3b]]).toEqual([0x18, 0, 0x20, 1, 0x08]);
   });
 
+  it('Bake von anderen Kanälen: nur Upload Type (Runde 33), kein APRS RX', () => {
+    const r = encodeChannel({ ...aprsCh, aprs: undefined, aprsBeacon: true, rxMHz: 145.6, txMHz: 145, name: 'OE2XXX' });
+    expect([r[0x21] & 0x20, r[0x35], r[0x3b] & 0x08]).toEqual([0, 1, 0]);
+  });
+
   it('legt Seite B auf den APRS-Kanal und macht A zur Hauptseite', () => {
     const cfg = { ...aprsCfg(), zones: [
       { id: 'z1', name: 'Repeater', channelIds: ['a', 'b'] },

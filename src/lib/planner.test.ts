@@ -68,6 +68,12 @@ describe('Planer', () => {
     expect(byName['OE2XNEAR Gaisber']).toMatchObject({ mode: 'fm', txTone: { kind: 'ctcss', hz: 88.5 } });
     expect(byName['OE2XMIX Sonnbl D']).toMatchObject({ mode: 'dmr', dmr: { colorCode: 1, timeslot: 1, talkgroup: 232 } });
     expect(byName['PMR 1']).toMatchObject({ txMHz: null, power: 'low' }); // PMR nur Empfang
+    // Bake von jedem Amateurfunkkanal aus (Upload Type), nicht von PMR und nicht doppelt im APRS-Kanal
+    expect(byName['OE2XNEAR Gaisber'].aprsBeacon).toBe(true);
+    expect(byName['OE2XMIX Sonnbl D'].aprsBeacon).toBe(true);
+    expect(byName['PMR 1'].aprsBeacon).toBeUndefined();
+    expect(byName['APRS']).toMatchObject({ aprs: true });
+    expect(byName['APRS'].aprsBeacon).toBeUndefined();
     const tx = buildConfig(answers({ features: { aprs: false, simplex: false, pmr: true, pmrTx: true } }), [], common);
     expect(tx.zones.map((z) => z.name)).toEqual(['PMR446']);
     expect(tx.channels[0]).toMatchObject({ txMHz: 446.00625, power: 'low' });

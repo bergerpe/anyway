@@ -144,6 +144,7 @@ und unveränderte Tabellen werden nicht geschrieben. Am Gerät bestätigt: ID si
 | `0x03880000` | AM-Flugfunk, 256 × 0x40: 4 Bytes BCD in 10 Hz, Name UTF-16; Belegung `0x03884200` | ✓ |
 | `0x03888000` | AM-Zonen (Runde 21): Name UTF-16 0x20 Bytes, u16 A-Kanal bei +0x20, Mitglieder u16 (0-basiert) ab +0x22 mit `ffff`-Ende, +0x62–0x7F 00 (unbekannt); die Original-Software legte 10 Mitglieder ab | ✓ |
 | `0x03A00000` | DMR-Sprechgruppen, je 200 Bytes | 13/13 ✓ |
+| `0x03900000` | Reihenfolge der Sprechgruppen: u32-Index je Eintrag (LE), `ffffffff` = Ende; die Original-Software schreibt immer 0, 1, … n−1 mit 0x9C40 Bytes (Runde 7, 12). Runde 34: Anyway hatte sie beim Ersetzen nicht geschrieben – Gerät zeigte nicht alle Gruppen, TS2-Kanal mit 2322 als „Vorarlberg“ (alte Liste mit 14 Einträgen). Anyway schreibt sie jetzt mit – **am Gerät noch ungeprüft** | ✓ |
 | `0x03F80000` | Startbild, 160 × 128 Pixel, RGB565 Big Endian, **spaltenweise** (x außen, y innen), 0xA000 Bytes ohne Kopf; Kopie `0x03FC0000` | 20 480/20 480 Pixel ✓ |
 
 Oberhalb von `0x04000000` liegen weitere Daten bis etwa `0x07A00000` (Kontakte, Texte mit dem Rufzeichen,

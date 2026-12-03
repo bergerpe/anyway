@@ -20,6 +20,8 @@ export const ADDR = {
   contactIndex: 0x07080000, // je 8 Bytes: u32 (BCD-ID << 1), u32 Offset des Datensatzes
   contactData: 0x07900000, // Datensätze variabler Länge
   talkgroups: 0x03a00000,
+  // Reihenfolge der Sprechgruppen: u32-Index je Eintrag, ffffffff = Ende (Original-Software: 0, 1, 2 …; 0x9C40 Bytes)
+  talkgroupOrder: 0x03900000,
   radioIds: 0x03680000,
 } as const;
 

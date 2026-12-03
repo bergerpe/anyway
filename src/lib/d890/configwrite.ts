@@ -13,7 +13,7 @@ import { APRS_PATHS, APRS_TEXT_MAX, type AprsFix, type Channel, type RadioConfig
 import type { Region } from './backup';
 import { APRS } from './aprs';
 import { SETTINGS } from './settings';
-import { ADDR, CHANNEL_BANK, CHANNEL_SIZE, CTCSS, TALKGROUP_SIZE, channelAddr } from './codeplug';
+import { ADDR, CHANNEL_BANK, CHANNEL_SIZE, CTCSS, TALKGROUP_SIZE, TALKGROUP_SLOTS, channelAddr } from './codeplug';
 
 export const SLOT = 0x40000; // Größe eines Tabellenplatzes (Tabelle X, Kopie X ± 0x40000)
 export const MAX_ZONES = 250;
@@ -190,7 +190,7 @@ export function encodeTalkGroup(id: number, name: string, group = true): Uint8Ar
 export function tablesFor(config: RadioConfig): number[] {
   const banks = [...channelNumbers(writableChannels(config)).values()].map((n) => tableOf(channelAddr(n)));
   const t = [...banks, tableOf(channelAddr(4001)), tableOf(ADDR.zoneMembers), tableOf(ADDR.zoneNames), tableOf(ADDR.channelBitmap), tableOf(ADDR.zoneChannelA)];
-  if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroups));
+  if (config.talkgroups.length) t.push(tableOf(ADDR.talkgroupOrder), tableOf(ADDR.talkgroups));
   if (config.rxGroup) t.push(tableOf(ADDR.rxGroupLists));
   if (config.owner.dmrId) t.push(tableOf(ADDR.radioIds));
   if (config.roaming?.enabled) t.push(tableOf(ROAMING));
@@ -265,6 +265,12 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
       at(ADDR.talkgroups + count * TALKGROUP_SIZE, TALKGROUP_SIZE).set(encodeTalkGroup(tg.id, tg.name, tg.kind === 'group'));
       tgIndex.set(tg.id, count++);
     }
+    // Reihenfolge-Liste (Runde 7/12: die Original-Software schreibt sie immer mit, 0 … n−1). Fehlt sie oder ist sie
+    // kürzer, zeigt das Gerät nur einen Teil der Sprechgruppen bzw. falsche Namen (Runde 34).
+    const order = at(ADDR.talkgroupOrder, TALKGROUP_SLOTS * 4);
+    order.fill(0xff);
+    const dv = new DataView(order.buffer, order.byteOffset, order.byteLength);
+    for (let i = 0; i < count; i++) dv.setUint32(i * 4, i, true);
   }
 
   // Kanäle auf ihre Plätze; Bitmap nur für 1–4000 neu, VFO A/B (4001/4002) bleiben

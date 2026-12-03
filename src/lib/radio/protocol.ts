@@ -1,5 +1,6 @@
 // AnyTone-Kabelprotokoll – reine Funktionen ohne Ein-/Ausgabe, damit testbar.
 // Am AT-D890UV bestätigt: PROGRAM, Kennung (0x02), Lesen (R), END. Siehe docs/protocol.md.
+import { tr } from '../i18n.svelte';
 
 export const BLOCK = 16;
 /** Größte Leselänge pro Befehl, am D890UV getestet (0x80 geht, 0xFF nicht). */
@@ -46,7 +47,7 @@ export function checksum(bytes: ArrayLike<number>): number {
  * Aus dem USB-Mitschnitt der Original-Software (docs/memory-map.md, „Schreiben“).
  */
 export function encodeWrite(addr: number, data: Uint8Array): Uint8Array {
-  if (data.length !== BLOCK) throw new RangeError(`Schreiben nur in ${BLOCK}-Byte-Blöcken`);
+  if (data.length !== BLOCK) throw new RangeError(tr(`Schreiben nur in ${BLOCK}-Byte-Blöcken`, `Writing only in ${BLOCK}-byte blocks`));
   if (addr % BLOCK) throw new RangeError(`Adresse 0x${addr.toString(16)} nicht auf ${BLOCK} Bytes ausgerichtet`);
   const body = new Uint8Array([...addrBytes(addr), BLOCK, ...data]);
   return new Uint8Array([0x57, ...body, checksum(body), ACK]);
@@ -65,7 +66,7 @@ export function decodeReadReply(reply: Uint8Array, addr: number, len = BLOCK): U
   const data = reply.subarray(6, 6 + len);
   const expected = checksum(reply.subarray(1, 6 + len));
   if (reply[6 + len] !== expected) {
-    throw new ProtocolError(`${where}: Prüfsumme 0x${reply[6 + len].toString(16)} statt 0x${expected.toString(16)}`);
+    throw new ProtocolError(tr(`${where}: Prüfsumme 0x${reply[6 + len].toString(16)} statt 0x${expected.toString(16)}`, `${where}: checksum 0x${reply[6 + len].toString(16)} instead of 0x${expected.toString(16)}`));
   }
   return data.slice();
 }
@@ -83,8 +84,8 @@ export const SUPPORTED_MODEL = 'D890UV';
 
 /** Fehlertext, wenn das verbundene Gerät nicht beschrieben werden darf, sonst null. */
 export function unsupportedReason(id: Identity | null): string | null {
-  if (!id) return 'Kein Funkgerät verbunden.';
-  if (id.model !== SUPPORTED_MODEL) return `Verbunden ist ein AnyTone „${id.model || '?'}“. Anyway schreibt nur ins AT-D890UV – Schreiben abgebrochen, am Gerät wurde nichts geändert.`;
+  if (!id) return tr('Kein Funkgerät verbunden.', 'No radio connected.');
+  if (id.model !== SUPPORTED_MODEL) return tr(`Verbunden ist ein AnyTone „${id.model || '?'}“. Anyway schreibt nur ins AT-D890UV – Schreiben abgebrochen, am Gerät wurde nichts geändert.`, `The connected radio is an AnyTone "${id.model || '?'}". Anyway writes only to the AT-D890UV – writing cancelled, nothing was changed on the radio.`);
   return null;
 }
 

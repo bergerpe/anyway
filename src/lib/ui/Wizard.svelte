@@ -13,11 +13,14 @@
   import RegionMap from './RegionMap.svelte';
   import { loadAnswers, saveAnswers } from './storage';
   import { loadRegionMap, type RegionMapData } from '../data/repeaters';
+  import { i18n, num, opt, tr } from '../i18n.svelte';
 
   let a = $state<WizardAnswers>(loadAnswers());
   $effect(() => saveAnswers($state.snapshot(a) as WizardAnswers));
 
-  const steps = ['Willkommen', 'Über dich', 'Standort', 'Betriebsarten', 'Zusatzfunktionen', 'Repeater', 'Sprechgruppen', 'Zonen', 'Ergebnis'] as const;
+  const steps = $derived(i18n.lang === 'en'
+    ? ['Welcome', 'About you', 'Location', 'Modes', 'Extras', 'Repeaters', 'Talk groups', 'Zones', 'Result']
+    : ['Willkommen', 'Über dich', 'Standort', 'Betriebsarten', 'Zusatzfunktionen', 'Repeater', 'Sprechgruppen', 'Zonen', 'Ergebnis']);
   const TALKGROUPS = 6;
   const ZONES = 7;
   let step = $state(0);
@@ -46,7 +49,7 @@
         a.locator = latLonToLocator(a.position);
         locatorInput = a.locator;
       },
-      (e) => (geoError = `Standort nicht verfügbar: ${e.message}`),
+      (e) => (geoError = tr(`Standort nicht verfügbar: ${e.message}`, `Location not available: ${e.message}`)),
       { enableHighAccuracy: false, timeout: 15000 },
     );
   }
@@ -60,7 +63,7 @@
     placeError = null; searching = true;
     try {
       places = await geocode(placeQuery);
-      if (!places.length) placeError = 'Nichts gefunden.';
+      if (!places.length) placeError = tr('Nichts gefunden.', 'Nothing found.');
     } catch (e) { placeError = (e as Error).message; places = []; }
     searching = false;
   }
@@ -77,12 +80,12 @@
   function fixHere() {
     placeError = null;
     navigator.geolocation.getCurrentPosition(
-      (p) => addFix('Standort', p.coords.latitude, p.coords.longitude),
-      (e) => (placeError = `Standort nicht verfügbar: ${e.message}`),
+      (p) => addFix(tr('Standort', 'Location'), p.coords.latitude, p.coords.longitude),
+      (e) => (placeError = tr(`Standort nicht verfügbar: ${e.message}`, `Location not available: ${e.message}`)),
       { enableHighAccuracy: true, timeout: 15000 },
     );
   }
-  const AMBIGUITY: [AprsFix['ambiguity'], string][] = [[0, 'genau (≈ 20 m)'], [1, '≈ 200 m'], [2, '≈ 2 km'], [3, '≈ 20 km']];
+  const AMBIGUITY: [AprsFix['ambiguity'], string][] = $derived([[0, tr('genau (≈ 20 m)', 'exact (≈ 20 m)')], [1, '≈ 200 m'], [2, '≈ 2 km'], [3, '≈ 20 km']]);
   const coord = (v: number, pos: string, neg: string) => `${Math.abs(v).toFixed(4)}° ${v < 0 ? neg : pos}`;
 
   const hasRegions = $derived(Object.values(data.regions).some((r) => r.country === a.region));
@@ -148,7 +151,7 @@
   a.hotspot ??= defaultAnswers().hotspot;
   const hs = $derived(a.hotspot!);
   const presets = $derived(hotspotPresets(a.region));
-  const pairs = hotspotPairs();
+  const pairs = $derived(hotspotPairs());
   const pairKey = (p: { rxMHz: number; txMHz: number }) => `${p.rxMHz}/${p.txMHz}`;
   let hsCustom = $state(a.hotspot?.kind === 'duplex'
     ? !hotspotPairs().some((p) => pairKey(p) === pairKey(a.hotspot!))
@@ -168,7 +171,7 @@
     const p = pairs.find((x) => pairKey(x) === v);
     if (p) { hs.rxMHz = p.rxMHz; hs.txMHz = p.txMHz; }
   }
-  const mhz = (f: number) => f.toFixed(4).replace('.', ',');
+  const mhz = (f: number) => num(f, 4);
 
   // Sprechgruppen
   const nets = $derived<Net[]>(a.nets?.length ? a.nets : ['bm', 'plus']);
@@ -198,7 +201,7 @@
     const n = Number(tgQuery.trim());
     return /^\d{1,8}$/.test(tgQuery.trim()) && n > 0 && n <= 16777215 && !tgIds.includes(n) && !catalogGroup(n) ? n : null;
   });
-  const netsOf = (id: number) => { const g = catalogGroup(id); return g ? (['bm', 'plus'] as Net[]).filter((n) => g[n] != null).map((n) => NETS[n]).join(' · ') : 'eigene'; };
+  const netsOf = (id: number) => { const g = catalogGroup(id); return g ? (['bm', 'plus'] as Net[]).filter((n) => g[n] != null).map((n) => NETS[n]).join(' · ') : tr('eigene', 'own'); };
   const groupCount = $derived(tgIds.filter((id) => !isControl(id)).length);
 
   let writeNotes = $state<string[]>([]);
@@ -206,14 +209,24 @@
     if (!config) return;
     const cfg = $state.snapshot(config);
     const n = cfg.channels.length;
-    if (!confirm(`${n} Kanäle in ${cfg.zones.length} Zonen ins Funkgerät schreiben?\n\n` +
-      'Alle bisherigen Kanäle, Zonen und Scanlisten im Gerät werden ersetzt (je Zone eine Scanliste). ' +
-      (cfg.talkgroupsReplace ? `Die Sprechgruppen werden durch ${cfg.talkgroups.length} in der gewählten Reihenfolge ersetzt` : 'Sprechgruppen werden ergänzt') +
-      (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake ${cfg.aprs.beacon === 'gps' ? 'aus GPS' : `„${cfg.aprs.fixes[cfg.aprs.beacon].name}“`}, alle ${cfg.aprs.beaconIntervalS / 60} Minuten, Seite B auf Kanal APRS)` : '') +
-      (cfg.roaming?.enabled ? '; Roaming-Kanäle aus den DMR-Repeatern ersetzen die bisherigen' : '') +
-      (cfg.gpsRoaming ? `; GPS-Roaming mit ${cfg.gpsRoaming.entries.length} Bereichen ersetzt das bisherige (${cfg.gpsRoaming.on ? 'eingeschaltet' : 'ausgeschaltet'})` : '') +
-      '; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
-      'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
+    const text = i18n.lang === 'en'
+      ? `Write ${n} channels in ${cfg.zones.length} zones to the radio?\n\n` +
+        'All channels, zones and scan lists in the radio are replaced (one scan list per zone). ' +
+        (cfg.talkgroupsReplace ? `The talk groups are replaced by ${cfg.talkgroups.length} in the chosen order` : 'Talk groups are added') +
+        (cfg.aprs ? `; APRS is set to ${cfg.aprs.callsign}-${cfg.aprs.ssid} (beacon ${cfg.aprs.beacon === 'gps' ? 'from GPS' : `"${cfg.aprs.fixes[cfg.aprs.beacon].name}"`}, every ${cfg.aprs.beaconIntervalS / 60} minutes, side B on channel APRS)` : '') +
+        (cfg.roaming?.enabled ? '; roaming channels from the DMR repeaters replace the previous ones' : '') +
+        (cfg.gpsRoaming ? `; GPS roaming with ${cfg.gpsRoaming.entries.length} areas replaces the previous one (${cfg.gpsRoaming.on ? 'switched on' : 'switched off'})` : '') +
+        '; settings, contacts and everything else stay.\n\n' +
+        'The previous state is saved as an undo file first. The radio restarts afterwards.'
+      : `${n} Kanäle in ${cfg.zones.length} Zonen ins Funkgerät schreiben?\n\n` +
+        'Alle bisherigen Kanäle, Zonen und Scanlisten im Gerät werden ersetzt (je Zone eine Scanliste). ' +
+        (cfg.talkgroupsReplace ? `Die Sprechgruppen werden durch ${cfg.talkgroups.length} in der gewählten Reihenfolge ersetzt` : 'Sprechgruppen werden ergänzt') +
+        (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake ${cfg.aprs.beacon === 'gps' ? 'aus GPS' : `„${cfg.aprs.fixes[cfg.aprs.beacon].name}“`}, alle ${cfg.aprs.beaconIntervalS / 60} Minuten, Seite B auf Kanal APRS)` : '') +
+        (cfg.roaming?.enabled ? '; Roaming-Kanäle aus den DMR-Repeatern ersetzen die bisherigen' : '') +
+        (cfg.gpsRoaming ? `; GPS-Roaming mit ${cfg.gpsRoaming.entries.length} Bereichen ersetzt das bisherige (${cfg.gpsRoaming.on ? 'eingeschaltet' : 'ausgeschaltet'})` : '') +
+        '; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
+        'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.';
+    if (!confirm(text)) return;
     await startTableWrite('config', tablesFor(cfg), SLOT,
       (old) => { const plan = applyConfig(old, cfg); writeNotes = plan.notes; return planRegions(plan.tables, old); },
       (old) => [...old].flatMap(([a, d]) => usedRegions(a, d)),
@@ -231,8 +244,8 @@
   const modeLabel = (e: { fm?: boolean; dmr?: boolean }) => [e.fm && 'FM', e.dmr && 'DMR'].filter(Boolean).join(' + ');
 </script>
 
-<ol class="progress" aria-label="Schritte">
-  {#each steps as s, i (s)}
+<ol class="progress" aria-label={tr('Schritte', 'Steps')}>
+  {#each steps as s, i (i)}
     <li class:done={i < step} class:current={i === step}>
       <button disabled={i > step} onclick={() => (step = i)} aria-current={i === step ? 'step' : undefined}><b>{String(i + 1).padStart(2, '0')}</b> {s}</button>
     </li>
@@ -240,128 +253,137 @@
 </ol>
 
 <div class="nav">
-  <button onclick={() => step--} disabled={step === 0}>Zurück</button>
+  <button onclick={() => step--} disabled={step === 0}>{tr('Zurück', 'Back')}</button>
   {#if step < steps.length - 1}
-    <button class="primary" onclick={() => step++} disabled={!canNext}>Weiter</button>
+    <button class="primary" onclick={() => step++} disabled={!canNext}>{tr('Weiter', 'Next')}</button>
   {/if}
 </div>
 
 <section class="card">
-  {#if planError}<p class="note error">Die Konfiguration lässt sich so nicht erstellen: {planError}</p>{/if}
+  {#if planError}<p class="note error">{tr('Die Konfiguration lässt sich so nicht erstellen', 'The configuration cannot be created like this')}: {planError}</p>{/if}
   {#if step === 0}
-    <h2>Willkommen</h2>
-    <p>In wenigen Schritten entsteht eine Grundkonfiguration für dein AT-D890UV: Repeater in deiner Nähe, Simplexkanäle,
-      auf Wunsch APRS und PMR zum Mithören – sortiert in übersichtliche Zonen.</p>
-    <p>Du kannst ohne Funkgerät planen. Bevor später etwas ins Gerät geschrieben wird, sichert Anyway immer zuerst
-      den kompletten Inhalt.</p>
-    <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: APRS auf 0001, Hotspot auf 0002/0003,
-      Simplex auf 0017–0079, PMR446 1–16 auf 0081–0096 und je Region ein Block zu 100 Plätzen (z. B. OE2 Salzburg 0200–0299).</p>
-    <p class="note">Alpha-Version zum Testen: Vor jedem Schreiben speichert Anyway den bisherigen Stand als
-      Rückgängig-Datei. Bitte Fehler und Auffälligkeiten melden.</p>
+    <h2>{tr('Willkommen', 'Welcome')}</h2>
+    {#if i18n.lang === 'en'}
+      <p>In a few steps you get a basic configuration for your AT-D890UV: repeaters near you, simplex channels and,
+        if you like, APRS and PMR for listening – sorted into clear zones.</p>
+      <p>You can plan without the radio. Before anything is written to the radio later, Anyway always backs up the
+        complete content first.</p>
+      <p>Every channel has a fixed number that can be selected directly on the keypad: APRS on 0001, hotspot on
+        0002/0003, simplex on 0017–0079, PMR446 1–16 on 0081–0096 and one block of 100 numbers per region (e.g. OE2
+        Salzburg 0200–0299).</p>
+      <p class="note">Alpha version for testing: before every write, Anyway saves the previous state as an undo file.
+        Please report bugs and anything unusual.</p>
+    {:else}
+      <p>In wenigen Schritten entsteht eine Grundkonfiguration für dein AT-D890UV: Repeater in deiner Nähe, Simplexkanäle,
+        auf Wunsch APRS und PMR zum Mithören – sortiert in übersichtliche Zonen.</p>
+      <p>Du kannst ohne Funkgerät planen. Bevor später etwas ins Gerät geschrieben wird, sichert Anyway immer zuerst
+        den kompletten Inhalt.</p>
+      <p>Jeder Kanal hat einen festen Platz – am Gerät über den Ziffernblock direkt wählbar: APRS auf 0001, Hotspot auf 0002/0003,
+        Simplex auf 0017–0079, PMR446 1–16 auf 0081–0096 und je Region ein Block zu 100 Plätzen (z. B. OE2 Salzburg 0200–0299).</p>
+      <p class="note">Alpha-Version zum Testen: Vor jedem Schreiben speichert Anyway den bisherigen Stand als
+        Rückgängig-Datei. Bitte Fehler und Auffälligkeiten melden.</p>
+    {/if}
 
   {:else if step === 1}
-    <h2>Über dich</h2>
+    <h2>{tr('Über dich', 'About you')}</h2>
     <label class="field">
-      <span>Rufzeichen</span>
-      <input type="text" bind:value={a.callsign} oninput={onCallsign} placeholder="z. B. OE2ABC" autocomplete="off"
+      <span>{tr('Rufzeichen', 'Call sign')}</span>
+      <input type="text" bind:value={a.callsign} oninput={onCallsign} placeholder={tr('z. B. OE2ABC', 'e.g. OE2ABC')} autocomplete="off"
              style="text-transform: uppercase; max-width: 14em" />
-      <span class="hint">Erscheint im Display und wird für APRS verwendet.</span>
+      <span class="hint">{tr('Erscheint im Display und wird für APRS verwendet.', 'Shown on the display and used for APRS.')}</span>
     </label>
     <label class="field">
-      <span>DMR-ID <span class="hint">(optional)</span></span>
-      <input type="number" bind:value={a.dmrId} placeholder="z. B. 2321234" style="max-width: 14em" />
-      <span class="hint">Nur für DMR nötig. Noch keine? Kostenlos beantragen bei
+      <span>{tr('DMR-ID', 'DMR ID')} <span class="hint">(optional)</span></span>
+      <input type="number" bind:value={a.dmrId} placeholder={tr('z. B. 2321234', 'e.g. 2321234')} style="max-width: 14em" />
+      <span class="hint">{tr('Nur für DMR nötig. Noch keine? Kostenlos beantragen bei', 'Only needed for DMR. None yet? Apply for free at')}
         <a href="https://radioid.net" target="_blank" rel="noopener">radioid.net</a>.</span>
     </label>
 
   {:else if step === 2}
-    <h2>Wo nutzt du das Funkgerät?</h2>
+    <h2>{tr('Wo nutzt du das Funkgerät?', 'Where do you use the radio?')}</h2>
     <label class="field">
-      <span>Land</span>
+      <span>{tr('Land', 'Country')}</span>
       <select bind:value={a.region} onchange={() => (regionTouched = true)} style="max-width: 20em">
-        {#each REGIONS as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+        {#each REGIONS as r (r.id)}<option value={r.id}>{opt(r.name)}</option>{/each}
       </select>
-      <span class="hint">Bestimmt Bandplan, Repeaterlisten und die nationale DMR-Sprechgruppe.</span>
+      <span class="hint">{tr('Bestimmt Bandplan, Repeaterlisten und die nationale DMR-Sprechgruppe.', 'Determines band plan, repeater lists and the national DMR talk group.')}</span>
     </label>
     <label class="field">
-      <span>Standort als Locator</span>
+      <span>{tr('Standort als Locator', 'Location as locator')}</span>
       <div class="row">
-        <input type="text" bind:value={locatorInput} onchange={applyLocator} placeholder="z. B. JN67NT" style="max-width: 10em" />
-        <button onclick={useGps}>Standort ermitteln</button>
+        <input type="text" bind:value={locatorInput} onchange={applyLocator} placeholder={tr('z. B. JN67NT', 'e.g. JN67NT')} style="max-width: 10em" />
+        <button onclick={useGps}>{tr('Standort ermitteln', 'Find my location')}</button>
       </div>
-      {#if !locatorValid}<span class="note">Kein gültiger Locator (z. B. JN67 oder JN67NT).</span>{/if}
+      {#if !locatorValid}<span class="note">{tr('Kein gültiger Locator (z. B. JN67 oder JN67NT).', 'Not a valid locator (e.g. JN67 or JN67NT).')}</span>{/if}
       {#if geoError}<span class="note">{geoError}</span>{/if}
       <span class="hint">
-        {#if a.locator}Repeater werden um {a.locator.toUpperCase()} gesucht.
-        {:else}Ohne Angabe wird die Mitte von {regionById(a.region)?.name} verwendet.{/if}
+        {#if a.locator}{tr(`Repeater werden um ${a.locator.toUpperCase()} gesucht.`, `Repeaters are searched around ${a.locator.toUpperCase()}.`)}
+        {:else}{tr(`Ohne Angabe wird die Mitte von ${regionById(a.region)?.name} verwendet.`, `Without a location, the centre of ${opt(regionById(a.region)?.name ?? '')} is used.`)}{/if}
       </span>
     </label>
 
   {:else if step === 3}
-    <h2>Welche Betriebsarten möchtest du nutzen?</h2>
+    <h2>{tr('Welche Betriebsarten möchtest du nutzen?', 'Which modes do you want to use?')}</h2>
     <label class="choice"><input type="checkbox" bind:checked={a.modes.fm} />
-      <span><strong>Analog FM</strong>Der Klassiker: einfach, überall verbreitet. Ideal für den Einstieg.</span></label>
+      <span><strong>Analog FM</strong>{tr('Der Klassiker: einfach, überall verbreitet. Ideal für den Einstieg.', 'The classic: simple and widespread. Ideal for getting started.')}</span></label>
     <label class="choice"><input type="checkbox" bind:checked={a.modes.dmr} />
-      <span><strong>DMR</strong>Digital, mit Sprechgruppen bis weltweit. Braucht eine DMR-ID.</span></label>
+      <span><strong>DMR</strong>{tr('Digital, mit Sprechgruppen bis weltweit. Braucht eine DMR-ID.', 'Digital, with talk groups up to worldwide. Requires a DMR ID.')}</span></label>
     <label class="choice"><input type="checkbox" bind:checked={a.modes.nxdn} />
-      <span><strong>NXDN</strong>Digital, in Europa noch wenig verbreitet. Kanäle werden noch nicht automatisch angelegt.</span></label>
+      <span><strong>NXDN</strong>{tr('Digital, in Europa noch wenig verbreitet. Kanäle werden noch nicht automatisch angelegt.', 'Digital, not yet widespread in Europe. Channels are not created automatically yet.')}</span></label>
 
   {:else if step === 4}
-    <h2>Zusatzfunktionen</h2>
+    <h2>{tr('Zusatzfunktionen', 'Extras')}</h2>
     <label class="choice"><input type="checkbox" bind:checked={a.features.simplex} />
-      <span><strong>Simplexkanäle</strong>Direktverbindung ohne Repeater, inkl. Anruffrequenzen 145,500 und 433,500 MHz.</span></label>
+      <span><strong>{tr('Simplexkanäle', 'Simplex channels')}</strong>{tr('Direktverbindung ohne Repeater, inkl. Anruffrequenzen 145,500 und 433,500 MHz.', 'Direct contact without a repeater, incl. the calling frequencies 145.500 and 433.500 MHz.')}</span></label>
     <label class="choice"><input type="checkbox" bind:checked={a.features.aprs} />
-      <span><strong>APRS</strong>Eigene Position auf 144,800 MHz aussenden (z. B. auf aprs.fi sichtbar). Seite B bleibt
-        dafür auf dem Kanal „APRS“ und empfängt durchgehend, gesprochen wird auf Seite A.</span></label>
+      <span><strong>APRS</strong>{tr('Eigene Position auf 144,800 MHz aussenden (z. B. auf aprs.fi sichtbar). Seite B bleibt dafür auf dem Kanal „APRS“ und empfängt durchgehend, gesprochen wird auf Seite A.', 'Send your own position on 144.800 MHz (visible e.g. on aprs.fi). Side B stays on the channel "APRS" and receives continuously; you talk on side A.')}</span></label>
     {#if a.features.aprs}
       <div class="sub">
         <div class="row wrap">
           <label class="field"><span>SSID</span>
             <select bind:value={a.aprs.ssid}>
               {#each Array.from({ length: 16 }, (_, i) => i) as i (i)}
-                <option value={i}>{a.callsign.trim().toUpperCase() || 'RUF'}-{i}{i === 7 ? ' (Handfunk)' : i === 9 ? ' (Mobil)' : ''}</option>
+                <option value={i}>{a.callsign.trim().toUpperCase() || tr('RUF', 'CALL')}-{i}{i === 7 ? tr(' (Handfunk)', ' (handheld)') : i === 9 ? tr(' (Mobil)', ' (mobile)') : ''}</option>
               {/each}
             </select></label>
-          <label class="field"><span>Pfad</span>
+          <label class="field"><span>{tr('Pfad', 'Path')}</span>
             <select bind:value={a.aprs.path}>
               {#each APRS_PATHS as p (p)}
-                <option value={p}>{p || 'kein Pfad (nur direkt)'}{p === 'WIDE1-1' ? ' – empfohlen' : ''}</option>
+                <option value={p}>{p || tr('kein Pfad (nur direkt)', 'no path (direct only)')}{p === 'WIDE1-1' ? tr(' – empfohlen', ' – recommended') : ''}</option>
               {/each}
             </select></label>
-          <label class="field"><span>Bake alle</span>
+          <label class="field"><span>{tr('Bake alle', 'Beacon every')}</span>
             <select bind:value={a.aprs.intervalMin}>
-              {#each [5, 10, 15, 20, 30, 60] as m (m)}<option value={m}>{m} Minuten</option>{/each}
+              {#each [5, 10, 15, 20, 30, 60] as m (m)}<option value={m}>{m} {tr('Minuten', 'minutes')}</option>{/each}
             </select></label>
         </div>
-        <p class="hint">WIDE1-1 reicht in Europa: Der nächste Digipeater oder IGate gibt die Bake weiter. Weitere Sprünge
-          belasten das Netz und sind deshalb nicht wählbar.</p>
-        <label class="field"><span>Bakentext (Upload Text)</span>
-          <input type="text" bind:value={a.aprs.text} maxlength={APRS_TEXT_MAX} placeholder="z. B. QRV 145,500 · Anyway"
+        <p class="hint">{tr('WIDE1-1 reicht in Europa: Der nächste Digipeater oder IGate gibt die Bake weiter. Weitere Sprünge belasten das Netz und sind deshalb nicht wählbar.', 'WIDE1-1 is enough in Europe: the nearest digipeater or IGate passes the beacon on. More hops load the network and are therefore not offered.')}</p>
+        <label class="field"><span>{tr('Bakentext (Upload Text)', 'Beacon text (upload text)')}</span>
+          <input type="text" bind:value={a.aprs.text} maxlength={APRS_TEXT_MAX} placeholder={tr('z. B. QRV 145,500 · Anyway', 'e.g. QRV 145.500 · Anyway')}
                  style="max-width: 24em" /></label>
-        <p class="hint">Erscheint als Kommentar zur Position, z. B. auf aprs.fi. Bis {APRS_TEXT_MAX} Zeichen, ohne Umlaute;
-          leer lassen für keinen Text.</p>
+        <p class="hint">{tr(`Erscheint als Kommentar zur Position, z. B. auf aprs.fi. Bis ${APRS_TEXT_MAX} Zeichen, ohne Umlaute; leer lassen für keinen Text.`, `Shown as a comment on the position, e.g. on aprs.fi. Up to ${APRS_TEXT_MAX} characters, no accented letters; leave empty for no text.`)}</p>
 
         <fieldset>
-          <legend>Gesendete Position</legend>
+          <legend>{tr('Gesendete Position', 'Position sent')}</legend>
           <label class="choice inline"><input type="radio" bind:group={a.aprs.beacon} value="gps" />
-            <span><strong>GPS</strong>Aktuelle Position, sobald das GPS sie kennt (im Freien).</span></label>
+            <span><strong>GPS</strong>{tr('Aktuelle Position, sobald das GPS sie kennt (im Freien).', 'Current position as soon as GPS knows it (outdoors).')}</span></label>
           {#each a.aprs.fixes as f, i (i)}
             <div class="fix">
               <label class="choice inline"><input type="radio" bind:group={a.aprs.beacon} value={i} />
                 <span><input type="text" bind:value={f.name} maxlength="20" aria-label="Name" style="width: 10em" />
                   <span class="hint mono">FIX {i + 1} · {coord(f.lat, 'N', 'S')} {coord(f.lon, 'E', 'W')}</span></span></label>
-              <select bind:value={f.ambiguity} aria-label="Genauigkeit">
+              <select bind:value={f.ambiguity} aria-label={tr('Genauigkeit', 'Accuracy')}>
                 {#each AMBIGUITY as [v, label] (v)}<option value={v}>{label}</option>{/each}
               </select>
-              <button onclick={() => removeFix(i)} aria-label="Entfernen">✕</button>
+              <button onclick={() => removeFix(i)} aria-label={tr('Entfernen', 'Remove')}>✕</button>
             </div>
           {/each}
           {#if a.aprs.fixes.length < APRS_MAX_FIXES}
             <div class="row" style="margin-top: 0.5rem">
-              <input type="text" bind:value={placeQuery} placeholder="Ort oder Adresse, z. B. Gaisberg"
+              <input type="text" bind:value={placeQuery} placeholder={tr('Ort oder Adresse, z. B. Gaisberg', 'Place or address, e.g. Gaisberg')}
                      onkeydown={(e) => e.key === 'Enter' && searchPlace()} style="max-width: 18em" />
-              <button onclick={searchPlace} disabled={searching || !placeQuery.trim()}>Suchen</button>
-              <button onclick={fixHere}>Aktueller Standort</button>
+              <button onclick={searchPlace} disabled={searching || !placeQuery.trim()}>{tr('Suchen', 'Search')}</button>
+              <button onclick={fixHere}>{tr('Aktueller Standort', 'Current location')}</button>
             </div>
             {#if places.length}
               <ul class="places">
@@ -371,8 +393,7 @@
               </ul>
             {/if}
             {#if placeError}<p class="note">{placeError}</p>{/if}
-            <p class="hint">Bis zu {APRS_MAX_FIXES} feste Positionen, am Gerät wählbar als FIX 1–{APRS_MAX_FIXES}. Mit geringerer Genauigkeit
-              wird nur die ungefähre Lage gesendet – etwa für den Wohnort. Ortssuche:
+            <p class="hint">{tr(`Bis zu ${APRS_MAX_FIXES} feste Positionen, am Gerät wählbar als FIX 1–${APRS_MAX_FIXES}. Mit geringerer Genauigkeit wird nur die ungefähre Lage gesendet – etwa für den Wohnort. Ortssuche:`, `Up to ${APRS_MAX_FIXES} fixed positions, selectable on the radio as FIX 1–${APRS_MAX_FIXES}. With lower accuracy only the approximate location is sent – e.g. for your home. Place search:`)}
               <a href={GEOCODE_ATTRIBUTION.href} target="_blank" rel="noopener">{GEOCODE_ATTRIBUTION.text}</a>.</p>
           {/if}
         </fieldset>
@@ -380,31 +401,27 @@
     {/if}
     {#if a.modes.dmr}
       <label class="choice"><input type="checkbox" checked={a.features.roaming !== false} onchange={(e) => (a.features.roaming = e.currentTarget.checked)} />
-        <span><strong>DMR-Roaming</strong>Die DMR-Repeater in der Nähe als Roaming-Liste: Das Gerät sucht darin den stärksten
-          Repeater – Sprechgruppe und Kanal bleiben.</span></label>
+        <span><strong>{tr('DMR-Roaming', 'DMR roaming')}</strong>{tr('Die DMR-Repeater in der Nähe als Roaming-Liste: Das Gerät sucht darin den stärksten Repeater – Sprechgruppe und Kanal bleiben.', 'The nearby DMR repeaters as a roaming list: the radio looks for the strongest repeater in it – talk group and channel stay.')}</span></label>
       {#if a.features.roaming !== false}
         <label class="choice sub"><input type="checkbox" bind:checked={a.features.autoRoaming} />
-          <span><strong>Automatisch wechseln</strong>Repeater regelmäßig prüfen (alle 30 s) und selbst wechseln, wenn er nicht mehr
-            erreichbar ist. Aus: Roaming von Hand im Menü (Roaming) oder per Taste.</span></label>
+          <span><strong>{tr('Automatisch wechseln', 'Switch automatically')}</strong>{tr('Repeater regelmäßig prüfen (alle 30 s) und selbst wechseln, wenn er nicht mehr erreichbar ist. Aus: Roaming von Hand im Menü (Roaming) oder per Taste.', 'Check the repeater regularly (every 30 s) and switch by itself when it is no longer reachable. Off: roam by hand in the menu (Roaming) or with a key.')}</span></label>
       {/if}
       <label class="choice"><input type="checkbox" checked={hs.kind !== 'none'} onchange={(e) => setHotspot(e.currentTarget.checked ? 'simplex' : 'none')} />
-        <span><strong>Eigener DMR-Hotspot</strong>Kanal für deinen Hotspot (z. B. MMDVM mit Pi-Star) auf 70 cm, Platz 0002,
-          Zone „Hotspot“.</span></label>
+        <span><strong>{tr('Eigener DMR-Hotspot', 'Own DMR hotspot')}</strong>{tr('Kanal für deinen Hotspot (z. B. MMDVM mit Pi-Star) auf 70 cm, Platz 0002, Zone „Hotspot“.', 'Channel for your hotspot (e.g. MMDVM with Pi-Star) on 70 cm, number 0002, zone "Hotspot".')}</span></label>
       {#if hs.kind !== 'none'}
         <div class="sub">
           <div class="row wrap">
             <label class="choice inline"><input type="radio" checked={hs.kind === 'simplex'} onchange={() => setHotspot('simplex')} name="hskind" />
-              <span><strong>Simplex</strong>Eine Frequenz.</span></label>
+              <span><strong>Simplex</strong>{tr('Eine Frequenz.', 'One frequency.')}</span></label>
             <label class="choice inline"><input type="radio" checked={hs.kind === 'duplex'} onchange={() => setHotspot('duplex')} name="hskind" />
-              <span><strong>Duplex</strong>Getrennte Sende- und Empfangsfrequenz wie bei einem Repeater – der Hotspot hört
-                dich auch, während er sendet (z. B. „Trennen“ bei belegtem Kanal).</span></label>
+              <span><strong>Duplex</strong>{tr('Getrennte Sende- und Empfangsfrequenz wie bei einem Repeater – der Hotspot hört dich auch, während er sendet (z. B. „Trennen“ bei belegtem Kanal).', 'Separate transmit and receive frequency like a repeater – the hotspot hears you even while it transmits (e.g. "disconnect" on a busy channel).')}</span></label>
           </div>
           {#if hs.kind === 'simplex'}
             <div class="row wrap">
-              <label class="field"><span>Frequenz</span>
+              <label class="field"><span>{tr('Frequenz', 'Frequency')}</span>
                 <select value={hsCustom ? 'custom' : String(hs.rxMHz)} onchange={(e) => pickPreset(e.currentTarget.value)}>
-                  {#each presets as p (p.mhz)}<option value={String(p.mhz)}>{p.mhz.toFixed(4)} MHz – {p.label}</option>{/each}
-                  <option value="custom">Eigene Frequenz …</option>
+                  {#each presets as p (p.mhz)}<option value={String(p.mhz)}>{mhz(p.mhz)} MHz – {p.label}</option>{/each}
+                  <option value="custom">{tr('Eigene Frequenz …', 'Own frequency …')}</option>
                 </select></label>
               {#if hsCustom}
                 <label class="field"><span>MHz</span>
@@ -413,23 +430,21 @@
             </div>
           {:else}
             <div class="row wrap">
-              <label class="field"><span>Frequenzpaar</span>
+              <label class="field"><span>{tr('Frequenzpaar', 'Frequency pair')}</span>
                 <select value={hsCustom ? 'custom' : pairKey(hs)} onchange={(e) => pickPair(e.currentTarget.value)}>
-                  {#each pairs as p (pairKey(p))}<option value={pairKey(p)}>{p.label}: Hotspot sendet {mhz(p.rxMHz)}, empfängt {mhz(p.txMHz)} MHz</option>{/each}
-                  <option value="custom">Eigene Frequenzen …</option>
+                  {#each pairs as p (pairKey(p))}<option value={pairKey(p)}>{p.label}: {tr(`Hotspot sendet ${mhz(p.rxMHz)}, empfängt ${mhz(p.txMHz)} MHz`, `hotspot transmits ${mhz(p.rxMHz)}, receives ${mhz(p.txMHz)} MHz`)}</option>{/each}
+                  <option value="custom">{tr('Eigene Frequenzen …', 'Own frequencies …')}</option>
                 </select></label>
             </div>
             {#if hsCustom}
             <div class="row wrap">
-              <label class="field"><span>Hotspot sendet (RX des Funkgeräts)</span>
+              <label class="field"><span>{tr('Hotspot sendet (RX des Funkgeräts)', 'Hotspot transmits (radio RX)')}</span>
                 <input type="number" step="0.0125" min="430" max="440" bind:value={hs.rxMHz} style="width: 9em" /></label>
-              <label class="field"><span>Hotspot empfängt (TX des Funkgeräts)</span>
+              <label class="field"><span>{tr('Hotspot empfängt (TX des Funkgeräts)', 'Hotspot receives (radio TX)')}</span>
                 <input type="number" step="0.0125" min="430" max="440" bind:value={hs.txMHz} style="width: 9em" /></label>
             </div>
             {/if}
-            <p class="hint">In Pi-Star: „TXFrequency“ = Hotspot sendet, „RXFrequency“ = Hotspot empfängt. Die Paare bilden sich aus den
-              acht IARU-Gateway-Frequenzen (1+5, 2+6, 3+7, 4+8), so liegen sie sauber getrennt. Eigene Frequenzen nicht auf Ein- oder
-              Ausgänge von Repeatern legen – Anyway warnt, wenn ein Repeater aus der Liste dieselbe nutzt.</p>
+            <p class="hint">{tr('In Pi-Star: „TXFrequency“ = Hotspot sendet, „RXFrequency“ = Hotspot empfängt. Die Paare bilden sich aus den acht IARU-Gateway-Frequenzen (1+5, 2+6, 3+7, 4+8), so liegen sie sauber getrennt. Eigene Frequenzen nicht auf Ein- oder Ausgänge von Repeatern legen – Anyway warnt, wenn ein Repeater aus der Liste dieselbe nutzt.', 'In Pi-Star: "TXFrequency" = hotspot transmits, "RXFrequency" = hotspot receives. The pairs are formed from the eight IARU gateway frequencies (1+5, 2+6, 3+7, 4+8), so they are cleanly separated. Do not put your own frequencies on repeater inputs or outputs – Anyway warns if a repeater from the list uses the same one.')}</p>
           {/if}
           <label class="field"><span>Color Code</span>
             <input type="number" min="0" max="15" bind:value={hs.colorCode} style="width: 5em" /></label>
@@ -440,25 +455,36 @@
             <label class="choice inline"><input type="radio" checked={hs.timeslot === 2} onchange={() => (hs.timeslot = 2)} name="hsts" />
               <span><strong>TS2</strong></span></label>
           </div>
-          <p class="hint">Kanal 0002 „Hotspot TS{hs.timeslot ?? 1}“, Leistung Lo. Am Hotspot denselben Zeitschlitz einschalten
-            (Pi-Star/MMDVM: „Slot{hs.timeslot ?? 1}=1“), bei BrandMeister die statischen Gruppen auf diesen Zeitschlitz legen.</p>
+          <p class="hint">{tr(`Kanal 0002 „Hotspot TS${hs.timeslot ?? 1}“, Leistung Lo. Am Hotspot denselben Zeitschlitz einschalten (Pi-Star/MMDVM: „Slot${hs.timeslot ?? 1}=1“), bei BrandMeister die statischen Gruppen auf diesen Zeitschlitz legen.`,
+            `Channel 0002 "Hotspot TS${hs.timeslot ?? 1}", power Lo. Enable the same time slot on the hotspot (Pi-Star/MMDVM: "Slot${hs.timeslot ?? 1}=1"), and put your static groups on this time slot on BrandMeister.`)}</p>
           {:else}
-          <p class="hint">Zwei Kanäle wie bei einem Repeater, Leistung Lo: 0002 „Hotspot TS1“ sendet auf die Landesgruppe
-            (Weltweit, Europa, DACH und Land hörst du über die RX-Liste), 0003 „Hotspot TS2“ lokal auf die Gruppe deines
-            Bundeslands (aus dem Rufzeichen bzw. dem nächsten Repeater). Am Hotspot beide Zeitschlitze einschalten
-            (Pi-Star/MMDVM: „Slot1=1“, „Slot2=1“) und bei BrandMeister die statischen Gruppen auf den passenden Zeitschlitz legen.</p>
+          <p class="hint">{tr('Zwei Kanäle wie bei einem Repeater, Leistung Lo: 0002 „Hotspot TS1“ sendet auf die Landesgruppe (Weltweit, Europa, DACH und Land hörst du über die RX-Liste), 0003 „Hotspot TS2“ lokal auf die Gruppe deines Bundeslands (aus dem Rufzeichen bzw. dem nächsten Repeater). Am Hotspot beide Zeitschlitze einschalten (Pi-Star/MMDVM: „Slot1=1“, „Slot2=1“) und bei BrandMeister die statischen Gruppen auf den passenden Zeitschlitz legen.', 'Two channels like a repeater, power Lo: 0002 "Hotspot TS1" transmits on the national group (you hear worldwide, Europe, DACH and country via the RX list), 0003 "Hotspot TS2" locally on the group of your state (from the call sign or the nearest repeater). Enable both time slots on the hotspot (Pi-Star/MMDVM: "Slot1=1", "Slot2=1") and put your static groups on the matching time slot on BrandMeister.')}</p>
           {/if}
         </div>
       {/if}
     {/if}
     <label class="choice"><input type="checkbox" bind:checked={a.features.pmr} />
-      <span><strong>PMR446</strong>Die 16 Jedermannfunk-Kanäle, Leistung immer Lo. Standardmäßig nur Empfang.</span></label>
+      <span><strong>PMR446</strong>{tr('Die 16 Jedermannfunk-Kanäle, Leistung immer Lo. Standardmäßig nur Empfang.', 'The 16 licence-free channels, power always Lo. Receive only by default.')}</span></label>
     {#if a.features.pmr}
       <label class="choice sub"><input type="checkbox" bind:checked={a.features.pmrTx} />
-        <span><strong>Auf PMR446 auch senden</strong>Das D890UV ist kein zugelassenes PMR-Gerät (abnehmbare Antenne,
-          mehr als 0,5 W möglich) – Senden auf eigene Verantwortung.</span></label>
+        <span><strong>{tr('Auf PMR446 auch senden', 'Also transmit on PMR446')}</strong>{tr('Das D890UV ist kein zugelassenes PMR-Gerät (abnehmbare Antenne, mehr als 0,5 W möglich) – Senden auf eigene Verantwortung.', 'The D890UV is not an approved PMR radio (detachable antenna, more than 0.5 W possible) – transmitting is at your own risk.')}</span></label>
       {#if a.features.pmrTx}
         <div class="sub note">
+          {#if i18n.lang === 'en'}
+          <strong>Caution, drawbacks for amateur radio:</strong> transmitting on PMR446 only works in device mode "00000"
+          (extended frequencies). In this mode there is <strong>no VFO and no "Chan Set" menu</strong> – frequencies and
+          channels can no longer be set on the radio. Every mode change also resets all settings, APRS and GPS roaming to
+          factory state; write the settings and the wizard again afterwards. Back to amateur radio mode: as below, but
+          select "00003". We recommend receiving PMR446 only.
+          <br /><strong>If you still want to transmit</strong>, unlock the extended frequencies on the radio first:
+          <ol>
+            <li>Switch the radio off.</li>
+            <li>Hold PTT and the number key "1".</li>
+            <li>Switch the radio on and keep both keys pressed until "TEST MODE" appears on the display.</li>
+            <li>Set the mode to "00000" with the knob.</li>
+            <li>Switch the radio off.</li>
+          </ol>
+          {:else}
           <strong>Achtung, Nachteile für den Amateurfunk:</strong> Senden auf PMR446 geht nur im Gerätemodus „00000“
           (erweiterte Frequenzen). In diesem Modus gibt es <strong>keinen VFO und kein Menü „Chan Set“</strong> – Frequenzen und
           Kanäle lassen sich am Gerät nicht mehr einstellen. Jeder Moduswechsel setzt außerdem alle Einstellungen,
@@ -472,52 +498,52 @@
             <li>Mit dem Drehknopf den Modus auf „00000“ stellen.</li>
             <li>Gerät ausschalten.</li>
           </ol>
+          {/if}
         </div>
       {/if}
     {/if}
-    <p class="hint">GPS, Bluetooth (TNC für APRS-Apps), Tasten und Anzeige stellst du auf der Seite „Einstellungen“ ein.</p>
+    <p class="hint">{tr('GPS, Bluetooth (TNC für APRS-Apps), Tasten und Anzeige stellst du auf der Seite „Einstellungen“ ein.', 'GPS, Bluetooth (TNC for APRS apps), keys and display are set on the page "Settings".')}</p>
 
   {:else if step === 5}
     <h2>Repeater</h2>
-    {#if data.loading}<p>Repeaterlisten werden geladen …</p>{/if}
-    {#if data.error}<p class="note">Repeaterlisten konnten nicht geladen werden: {data.error}</p>{/if}
+    {#if data.loading}<p>{tr('Repeaterlisten werden geladen …', 'Loading repeater lists …')}</p>{/if}
+    {#if data.error}<p class="note">{tr('Repeaterlisten konnten nicht geladen werden', 'Repeater lists could not be loaded')}: {data.error}</p>{/if}
     {#if hasRegions}
       <div class="row wrap" style="margin-bottom: 0.8rem">
         <label class="choice inline"><input type="radio" bind:group={a.zoning} value="radius" checked={a.zoning !== 'regions'} />
-          <span><strong>Nach Umkreis</strong>Repeater rund um deinen Standort, Zonen „FM Repeater“ und „DMR Repeater“.</span></label>
+          <span><strong>{tr('Nach Umkreis', 'By radius')}</strong>{tr('Repeater rund um deinen Standort, Zonen „FM Repeater“ und „DMR Repeater“.', 'Repeaters around your location, zones "FM Repeater" and "DMR Repeater".')}</span></label>
         <label class="choice inline"><input type="radio" bind:group={a.zoning} value="regions" />
-          <span><strong>Nach Regionen</strong>Je Bundesland bzw. Region eine Zone – dein Land und die angrenzenden Regionen der
-            Nachbarländer. Mit GPS-Roaming wechselt das Gerät unterwegs selbst zur passenden Zone.</span></label>
+          <span><strong>{tr('Nach Regionen', 'By region')}</strong>{tr('Je Bundesland bzw. Region eine Zone – dein Land und die angrenzenden Regionen der Nachbarländer. Mit GPS-Roaming wechselt das Gerät unterwegs selbst zur passenden Zone.', 'One zone per state or region – your country and the adjacent regions of neighbouring countries. With GPS roaming the radio switches to the matching zone by itself on the move.')}</span></label>
       </div>
     {/if}
     {#if !regional}
     <div class="row wrap">
-      <label class="field"><span>Umkreis: {a.radiusKm} km</span>
+      <label class="field"><span>{tr('Umkreis', 'Radius')}: {a.radiusKm} km</span>
         <input type="range" min="10" max="300" step="10" bind:value={a.radiusKm} /></label>
-      <label class="field"><span>Höchstens</span>
+      <label class="field"><span>{tr('Höchstens', 'At most')}</span>
         <input type="number" min="1" max={LIMITS.channels} bind:value={a.maxRepeaters} style="width: 6em" /></label>
-      <label class="field"><span>Kanalname</span>
+      <label class="field"><span>{tr('Kanalname', 'Channel name')}</span>
         <select bind:value={a.naming}>
-          <option value="call+name">Rufzeichen Technik Standort (OE2XZR 2A Gaisberg)</option>
-          <option value="call">Rufzeichen Technik (OE2XZR TS1)</option>
-          <option value="name">Standort Technik (Gaisberg 7A)</option>
+          <option value="call+name">{tr('Rufzeichen Technik Standort', 'Call sign mode location')} (OE2XZR 2A Gaisberg)</option>
+          <option value="call">{tr('Rufzeichen Technik', 'Call sign mode')} (OE2XZR TS1)</option>
+          <option value="name">{tr('Standort Technik', 'Location mode')} (Gaisberg 7A)</option>
         </select></label>
     </div>
     {:else}
     <div class="row wrap">
-      <label class="field"><span>Kanalname</span>
+      <label class="field"><span>{tr('Kanalname', 'Channel name')}</span>
         <select bind:value={a.naming}>
-          <option value="call+name">Rufzeichen Technik Standort (OE2XZR 2A Gaisberg)</option>
-          <option value="call">Rufzeichen Technik (OE2XZR TS1)</option>
-          <option value="name">Standort Technik (Gaisberg 7A)</option>
+          <option value="call+name">{tr('Rufzeichen Technik Standort', 'Call sign mode location')} (OE2XZR 2A Gaisberg)</option>
+          <option value="call">{tr('Rufzeichen Technik', 'Call sign mode')} (OE2XZR TS1)</option>
+          <option value="name">{tr('Standort Technik', 'Location mode')} (Gaisberg 7A)</option>
         </select></label>
     </div>
     {/if}
-    <p class="hint">{candidates.length} Repeater gefunden{position ? ` um ${latLonToLocator(position).toUpperCase()}` : ''}.</p>
+    <p class="hint">{candidates.length} {tr('Repeater gefunden', 'repeaters found')}{position ? ` ${tr('um', 'around')} ${latLonToLocator(position).toUpperCase()}` : ''}.</p>
     {#if candidates.length}
       <div class="scroll">
         <table>
-          <thead><tr><th>Rufzeichen</th><th>Standort</th><th>Art</th><th class="num">RX MHz</th><th class="num">Ablage</th><th>Ton / CC</th><th class="num">km</th></tr></thead>
+          <thead><tr><th>{tr('Rufzeichen', 'Call sign')}</th><th>{tr('Standort', 'Location')}</th><th>{tr('Art', 'Mode')}</th><th class="num">RX MHz</th><th class="num">{tr('Ablage', 'Offset')}</th><th>{tr('Ton / CC', 'Tone / CC')}</th><th class="num">km</th></tr></thead>
           <tbody>
             {#each candidates as { entry: e, distanceKm } (e.call + String(e.rx))}
               <tr>
@@ -536,15 +562,13 @@
     {/if}
 
   {:else if step === TALKGROUPS}
-    <h2>Sprechgruppen</h2>
+    <h2>{tr('Sprechgruppen', 'Talk groups')}</h2>
     {#if !a.modes.dmr}
-      <p>Sprechgruppen gibt es nur bei DMR – im Schritt „Betriebsarten“ DMR wählen, sonst einfach weiter.</p>
+      <p>{tr('Sprechgruppen gibt es nur bei DMR – im Schritt „Betriebsarten“ DMR wählen, sonst einfach weiter.', 'Talk groups only exist with DMR – select DMR in the step "Modes", otherwise just continue.')}</p>
     {:else}
-      <p class="hint">In dieser Reihenfolge stehen die Gruppen im Funkgerät – am Gerät wählst du eine andere Gruppe über die
-        Kontakte, die wichtigsten gehören deshalb nach oben, „Trennen“ (4000) ganz oben. Je DMR-Repeater gibt es zwei Kanäle:
-        TS1 sendet auf {tgName(tgIds.includes(national) ? national : (tgIds.find((id) => !isControl(id)) ?? national), nets, a.talkgroupNames)},
-        TS2 auf die Gruppe seines Bundeslands (sonst 9 Lokal); der Hotspot sendet ebenfalls auf die Landesgruppe.
-        Alle hörbaren Gruppen der Liste (bis {RX_GROUP_MAX}, ohne Trennen und Echo-Test) kommen in die RX-Gruppenliste.</p>
+      {@const txName = tgName(tgIds.includes(national) ? national : (tgIds.find((id) => !isControl(id)) ?? national), nets, a.talkgroupNames)}
+      <p class="hint">{tr(`In dieser Reihenfolge stehen die Gruppen im Funkgerät – am Gerät wählst du eine andere Gruppe über die Kontakte, die wichtigsten gehören deshalb nach oben, „Trennen“ (4000) ganz oben. Je DMR-Repeater gibt es zwei Kanäle: TS1 sendet auf ${txName}, TS2 auf die Gruppe seines Bundeslands (sonst 9 Lokal); der Hotspot sendet ebenfalls auf die Landesgruppe. Alle hörbaren Gruppen der Liste (bis ${RX_GROUP_MAX}, ohne Trennen und Echo-Test) kommen in die RX-Gruppenliste.`,
+        `The groups appear in the radio in this order – on the radio you pick another group via the contacts, so the most important ones belong at the top, "disconnect" (4000) at the very top. Each DMR repeater gets two channels: TS1 transmits on ${txName}, TS2 on the group of its state (otherwise 9 local); the hotspot also transmits on the national group. All listenable groups of the list (up to ${RX_GROUP_MAX}, without disconnect and echo test) go into the RX group list.`)}</p>
       <div class="row wrap" style="margin-bottom: 0.6rem">
         {#each Object.entries(NETS) as [n, label] (n)}
           <label class="choice inline"><input type="checkbox" checked={nets.includes(n as Net)} onchange={() => toggleNet(n as Net)} />
@@ -552,30 +576,30 @@
         {/each}
       </div>
       <table class="zones tgs">
-        <thead><tr><th class="num">TG</th><th>Name im Gerät</th><th>Netz</th><th>TS bei DMR+</th><th></th></tr></thead>
+        <thead><tr><th class="num">TG</th><th>{tr('Name im Gerät', 'Name in the radio')}</th><th>{tr('Netz', 'Network')}</th><th>{tr('TS bei DMR+', 'TS on DMR+')}</th><th></th></tr></thead>
         <tbody>
           {#each tgIds as id, i (id)}
             {@const g = catalogGroup(id)}
             <tr>
               <td class="num mono">{id}</td>
               <td><input type="text" value={tgName(id, nets, a.talkgroupNames)} maxlength="16" style="width: 11em"
-                         onchange={(e) => renameTg(id, e.currentTarget.value)} aria-label="Name von TG {id}" />
-                {#if isPrivate(id)}<span class="hint">privater Ruf</span>{:else if isControl(id)}<span class="hint">nur senden</span>{/if}</td>
+                         onchange={(e) => renameTg(id, e.currentTarget.value)} aria-label={tr(`Name von TG ${id}`, `Name of TG ${id}`)} />
+                {#if isPrivate(id)}<span class="hint">{tr('privater Ruf', 'private call')}</span>{:else if isControl(id)}<span class="hint">{tr('nur senden', 'transmit only')}</span>{/if}</td>
               <td class="hint">{netsOf(id)}</td>
               <td class="hint">{g?.ts?.map((t) => `TS${t}`).join(' / ') ?? ''}</td>
               <td class="move">
-                <button onclick={() => moveTg(i, -1)} disabled={i === 0} aria-label="TG {id} nach oben">↑</button>
-                <button onclick={() => moveTg(i, 1)} disabled={i === tgIds.length - 1} aria-label="TG {id} nach unten">↓</button>
-                <button onclick={() => removeTg(i)} aria-label="TG {id} entfernen">✕</button>
+                <button onclick={() => moveTg(i, -1)} disabled={i === 0} aria-label={tr(`TG ${id} nach oben`, `TG ${id} up`)}>↑</button>
+                <button onclick={() => moveTg(i, 1)} disabled={i === tgIds.length - 1} aria-label={tr(`TG ${id} nach unten`, `TG ${id} down`)}>↓</button>
+                <button onclick={() => removeTg(i)} aria-label={tr(`TG ${id} entfernen`, `Remove TG ${id}`)}>✕</button>
               </td>
             </tr>
           {/each}
         </tbody>
       </table>
-      <p class="hint">{tgIds.length} Gruppen{groupCount > RX_GROUP_MAX ? ` – nur die ersten ${RX_GROUP_MAX} kommen in die RX-Gruppenliste` : ''}.
-        {#if a.talkgroups || a.talkgroupNames}<button class="link" onclick={() => { a.talkgroups = undefined; a.talkgroupNames = undefined; }}>Vorschlag für {regionById(a.region)?.name} wiederherstellen</button>{/if}</p>
+      <p class="hint">{tgIds.length} {tr('Gruppen', 'groups')}{groupCount > RX_GROUP_MAX ? tr(` – nur die ersten ${RX_GROUP_MAX} kommen in die RX-Gruppenliste`, ` – only the first ${RX_GROUP_MAX} go into the RX group list`) : ''}.
+        {#if a.talkgroups || a.talkgroupNames}<button class="link" onclick={() => { a.talkgroups = undefined; a.talkgroupNames = undefined; }}>{tr(`Vorschlag für ${regionById(a.region)?.name} wiederherstellen`, `Restore suggestion for ${opt(regionById(a.region)?.name ?? '')}`)}</button>{/if}</p>
       <div class="row" style="margin-top: 0.6rem">
-        <input type="text" bind:value={tgQuery} placeholder="Gruppe suchen: Nummer oder Name, z. B. 2628 oder Bayern" style="max-width: 24em" />
+        <input type="text" bind:value={tgQuery} placeholder={tr('Gruppe suchen: Nummer oder Name, z. B. 2628 oder Bayern', 'Search group: number or name, e.g. 2628 or Bayern')} style="max-width: 24em" />
       </div>
       {#if tgResults.length || tgManual}
         <ul class="places">
@@ -584,68 +608,65 @@
               <span class="hint">{netsOf(g.id)}</span></li>
           {/each}
           {#if tgManual}
-            <li><button class="link" onclick={() => { addTg(tgManual!); tgQuery = ''; }}>+ TG {tgManual} von Hand hinzufügen</button></li>
+            <li><button class="link" onclick={() => { addTg(tgManual!); tgQuery = ''; }}>+ {tr(`TG ${tgManual} von Hand hinzufügen`, `Add TG ${tgManual} manually`)}</button></li>
           {/if}
         </ul>
       {/if}
-      <p class="hint">Gleiche Nummern können je Netz etwas anderes bedeuten (TG 1: BrandMeister lokal, DMR+ weltweit). Bei DMR+
-        liegen die Gruppen an den Repeatern fest auf TS1 oder TS2 (Spalte „TS bei DMR+“). Quellen:
+      <p class="hint">{tr('Gleiche Nummern können je Netz etwas anderes bedeuten (TG 1: BrandMeister lokal, DMR+ weltweit). Bei DMR+ liegen die Gruppen an den Repeatern fest auf TS1 oder TS2 (Spalte „TS bei DMR+“). Quellen:',
+        'The same number can mean different things per network (TG 1: BrandMeister local, DMR+ worldwide). On DMR+ the groups are fixed to TS1 or TS2 at the repeaters (column "TS on DMR+"). Sources:')}
         <a href={NET_SOURCES.bm.href} target="_blank" rel="noopener">{NET_SOURCES.bm.text}</a>,
         <a href={NET_SOURCES.plus.href} target="_blank" rel="noopener">{NET_SOURCES.plus.text}</a>.</p>
     {/if}
 
   {:else if step === ZONES}
-    <h2>Zonen</h2>
-    <p class="hint">Welche Zonen ins Gerät kommen und in welcher Reihenfolge – am Gerät blätterst du in dieser Folge durch.
-      Die Kanalnummern bleiben dabei gleich.</p>
+    <h2>{tr('Zonen', 'Zones')}</h2>
+    <p class="hint">{tr('Welche Zonen ins Gerät kommen und in welcher Reihenfolge – am Gerät blätterst du in dieser Folge durch. Die Kanalnummern bleiben dabei gleich.', 'Which zones go into the radio and in which order – on the radio you page through them in this order. The channel numbers stay the same.')}</p>
     {#if regional}
-      <h3>Regionen</h3>
+      <h3>{tr('Regionen', 'Regions')}</h3>
       {#if regionMap}
         <RegionMap map={regionMap} regions={data.regions} home={a.region} selected={extra} ontoggle={toggleRegion} />
       {/if}
-      <p class="hint">{regionCount} Regionen, je eine Zone. Für GPS-Roaming kennt das Gerät höchstens {GPS_ROAMING_MAX} Bereiche –
-        Anyway verteilt sie so, dass vor allem im eigenen Land die richtige Zone gilt.
-        <button class="link" onclick={() => (a.extraRegions = undefined)}>Angrenzende Regionen wählen</button>
-        · Regionsgrenzen: © EuroGeographics (Eurostat GISCO).</p>
+      <p class="hint">{tr(`${regionCount} Regionen, je eine Zone. Für GPS-Roaming kennt das Gerät höchstens ${GPS_ROAMING_MAX} Bereiche – Anyway verteilt sie so, dass vor allem im eigenen Land die richtige Zone gilt.`,
+        `${regionCount} regions, one zone each. For GPS roaming the radio supports at most ${GPS_ROAMING_MAX} areas – Anyway distributes them so that the right zone applies above all in your own country.`)}
+        <button class="link" onclick={() => (a.extraRegions = undefined)}>{tr('Angrenzende Regionen wählen', 'Select adjacent regions')}</button>
+        · {tr('Regionsgrenzen', 'Region boundaries')}: © EuroGeographics (Eurostat GISCO).</p>
       <label class="choice"><input type="checkbox" bind:checked={a.features.gpsRoamingOn} />
-        <span><strong>GPS-Roaming gleich einschalten</strong>Das Gerät wechselt dann selbst zur Zone der Region, in der du bist –
-          solange es an ist, lässt es keinen Wechsel der Zone bzw. Hauptseite von Hand zu („GPS Roaming working“).
-          Aus: einschalten bei Bedarf im Menü oder per Taste „GPS-Roaming ein/aus“ (Seite Einstellungen).</span></label>
+        <span><strong>{tr('GPS-Roaming gleich einschalten', 'Switch GPS roaming on right away')}</strong>{tr('Das Gerät wechselt dann selbst zur Zone der Region, in der du bist – solange es an ist, lässt es keinen Wechsel der Zone bzw. Hauptseite von Hand zu („GPS Roaming working“). Aus: einschalten bei Bedarf im Menü oder per Taste „GPS-Roaming ein/aus“ (Seite Einstellungen).', 'The radio then switches to the zone of the region you are in by itself – while it is on, it does not allow changing the zone or main side by hand ("GPS Roaming working"). Off: switch it on when needed in the menu or with the key "GPS roaming on/off" (page Settings).')}</span></label>
     {/if}
     <table class="zones">
-      <thead><tr><th></th><th>Zone</th><th class="num">Kanäle</th><th class="num">Plätze</th><th></th></tr></thead>
+      <thead><tr><th></th><th>Zone</th><th class="num">{tr('Kanäle', 'Channels')}</th><th class="num">{tr('Plätze', 'Numbers')}</th><th></th></tr></thead>
       <tbody>
         {#each zoneRows as r, i (r.key)}
           <tr class:off={zoneOff.has(r.key) && r.key !== 'aprs'}>
             <td><input type="checkbox" checked={r.key === 'aprs' || !zoneOff.has(r.key)} disabled={r.key === 'aprs'}
-                       onchange={() => toggleZone(r.key)} aria-label="{r.name} ins Gerät" /></td>
-            <td>{r.name}{#if r.key === 'aprs'} <span class="hint">(bleibt, Seite B)</span>{/if}</td>
+                       onchange={() => toggleZone(r.key)} aria-label={tr(`${r.name} ins Gerät`, `${r.name} into the radio`)} /></td>
+            <td>{r.name}{#if r.key === 'aprs'} <span class="hint">{tr('(bleibt, Seite B)', '(stays, side B)')}</span>{/if}</td>
             <td class="num">{r.count}</td>
             <td class="num mono">{r.from === r.to ? pad(r.from) : `${pad(r.from)}–${pad(r.to)}`}</td>
             <td class="move">
-              <button onclick={() => moveZone(i, -1)} disabled={i === 0} aria-label="{r.name} nach oben">↑</button>
-              <button onclick={() => moveZone(i, 1)} disabled={i === zoneRows.length - 1} aria-label="{r.name} nach unten">↓</button>
+              <button onclick={() => moveZone(i, -1)} disabled={i === 0} aria-label={tr(`${r.name} nach oben`, `${r.name} up`)}>↑</button>
+              <button onclick={() => moveZone(i, 1)} disabled={i === zoneRows.length - 1} aria-label={tr(`${r.name} nach unten`, `${r.name} down`)}>↓</button>
             </td>
           </tr>
         {/each}
       </tbody>
     </table>
     {#if a.zoneOrder || a.zonesOff?.length}
-      <button class="link" onclick={() => { a.zoneOrder = undefined; a.zonesOff = undefined; }}>Alle Zonen in der vorgeschlagenen Reihenfolge</button>
+      <button class="link" onclick={() => { a.zoneOrder = undefined; a.zonesOff = undefined; }}>{tr('Alle Zonen in der vorgeschlagenen Reihenfolge', 'All zones in the suggested order')}</button>
     {/if}
 
   {:else if config}
-    <h2>Deine Konfiguration</h2>
+    <h2>{tr('Deine Konfiguration', 'Your configuration')}</h2>
     <p>{[
-      `${config.channels.length} Kanäle in ${config.zones.length} Zonen`,
-      config.talkgroups.length && `${config.talkgroups.length} DMR-Sprechgruppen`,
-      config.rxGroup && `RX-Gruppenliste mit ${config.rxGroup.talkgroups.length} Gruppen`,
-      config.aprs && `APRS als ${config.aprs.callsign}-${config.aprs.ssid}`,
+      tr(`${config.channels.length} Kanäle in ${config.zones.length} Zonen`, `${config.channels.length} channels in ${config.zones.length} zones`),
+      config.talkgroups.length && tr(`${config.talkgroups.length} DMR-Sprechgruppen`, `${config.talkgroups.length} DMR talk groups`),
+      config.rxGroup && tr(`RX-Gruppenliste mit ${config.rxGroup.talkgroups.length} Gruppen`, `RX group list with ${config.rxGroup.talkgroups.length} groups`),
+      config.aprs && tr(`APRS als ${config.aprs.callsign}-${config.aprs.ssid}`, `APRS as ${config.aprs.callsign}-${config.aprs.ssid}`),
     ].filter(Boolean).join(', ')}.</p>
     {#each config.notes as n (n)}<p class="note">{n}</p>{/each}
     {#each config.zones as z (z.id)}
       <details>
-        <summary><strong>{z.name}</strong> <span class="hint">({z.channelIds.length} Kanäle)</span></summary>
+        <summary><strong>{z.name}</strong> <span class="hint">({z.channelIds.length} {tr('Kanäle', 'channels')})</span></summary>
         <ul class="channels">
           {#each z.channelIds as cid (cid)}
             {@const c = config.channels.find((x) => x.id === cid)!}
@@ -656,15 +677,15 @@
       </details>
     {/each}
     <div class="row" style="margin-top: 1rem">
-      <button onclick={download}>Konfiguration speichern (.json)</button>
+      <button onclick={download}>{tr('Konfiguration speichern (.json)', 'Save configuration (.json)')}</button>
       <button class="primary" disabled={radio.state !== 'connected' || writeBusy()} onclick={writeToRadio}>
-        Ins Funkgerät schreiben
+        {tr('Ins Funkgerät schreiben', 'Write to radio')}
       </button>
-      {#if radio.state !== 'connected'}<span class="hint">Zuerst oben rechts mit dem Funkgerät verbinden.</span>
-      {:else if writeBusy()}<span class="hint">Ein Schreib- oder Prüfvorgang läuft noch.</span>{/if}
+      {#if radio.state !== 'connected'}<span class="hint">{tr('Zuerst oben rechts mit dem Funkgerät verbinden.', 'First connect to the radio at the top right.')}</span>
+      {:else if writeBusy()}<span class="hint">{tr('Ein Schreib- oder Prüfvorgang läuft noch.', 'A write or verification is still running.')}</span>{/if}
     </div>
     {#each writeNotes as n (n)}<p class="note">{n}</p>{/each}
-    <WriteStatus kind="config" what="Kanäle und Zonen" done="Kanäle und Zonen stehen vollständig im Funkgerät." />
+    <WriteStatus kind="config" what={tr('Kanäle und Zonen', 'channels and zones')} done={tr('Kanäle und Zonen stehen vollständig im Funkgerät.', 'Channels and zones are completely in the radio.')} />
   {/if}
 </section>
 

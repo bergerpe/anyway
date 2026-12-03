@@ -1,12 +1,13 @@
 // DMR-Sprechgruppen: Katalog (tools/talkgroups.py), Vorschlag je Land, Namen fürs Funkgerät; Hotspot-Frequenzen.
 import catalog from './data/talkgroups.json';
 import type { TalkGroup } from './model/config';
+import { i18n, tr } from './i18n.svelte';
 
 export type Net = 'bm' | 'plus';
 export const NETS: Record<Net, string> = { bm: 'BrandMeister', plus: 'DMR+' };
 export const NET_SOURCES: Record<Net, { text: string; href: string }> = {
   bm: { text: 'BrandMeister', href: 'https://brandmeister.network' },
-  plus: { text: 'DMR+ IPSC2 des ÖVSV', href: 'https://ipsc2.oevsv.at' },
+  plus: { get text() { return tr('DMR+ IPSC2 des ÖVSV', 'DMR+ IPSC2 of the ÖVSV'); }, href: 'https://ipsc2.oevsv.at' },
 };
 
 /** Eintrag im Katalog: Name je Netz (dieselbe Nummer kann je Netz etwas anderes sein), Zeitschlitz im DMR+-Netz. */
@@ -31,6 +32,14 @@ const NAMES: Record<number, string | Partial<Record<Net, string>>> = {
   262: 'Deutschland', 293: 'Slowenien', 295: 'Liechtenstein', 2320: 'OE TAC', 2323: 'Niederösterreich',
   2325: 'Oberösterreich',
 };
+/** English short names for the radio when the app runs in English. */
+const NAMES_EN: Record<number, string | Partial<Record<Net, string>>> = {
+  1: { bm: 'Local (BM 1)', plus: 'Worldwide' }, 2: { bm: 'Cluster', plus: 'Europe' },
+  8: 'Regional', 9: 'Local', 10: 'Worldwide German', 13: 'Worldwide English', 20: 'DL OE HB9', 91: 'Worldwide', 92: 'Europe',
+  110: 'TAC German', 920: 'DL OE HB9', 9990: 'Echo test', 4000: 'Disconnect',
+  216: 'Hungary', 219: 'Croatia', 222: 'Italy', 228: 'Switzerland', 230: 'Czechia', 231: 'Slovakia', 232: 'Austria',
+  262: 'Germany', 293: 'Slovenia', 295: 'Liechtenstein', 2320: 'OE TAC', 2323: 'Lower Austria', 2325: 'Upper Austria',
+};
 
 export const isPrivate = (id: number) => id === ECHO_TG;
 
@@ -38,7 +47,7 @@ export const isPrivate = (id: number) => id === ECHO_TG;
 export function tgName(id: number, nets: Net[], custom?: Record<number, string>): string {
   const own = custom?.[id];
   if (own) return own.slice(0, 16);
-  const n = NAMES[id];
+  const n = (i18n.lang === 'en' ? NAMES_EN : NAMES)[id];
   const g = byId.get(id);
   const net: Net = nets.includes('bm') && (g?.bm != null || !g) ? 'bm' : 'plus';
   const fixed = typeof n === 'string' ? n : n?.[net];
@@ -115,8 +124,8 @@ export interface HotspotPreset { mhz: number; label: string }
 const IARU_GATEWAYS = [433.95, 433.9625, 433.975, 433.9875, 434.0125, 434.025, 434.0375, 434.05];
 
 export function hotspotPresets(region: string): HotspotPreset[] {
-  const own: HotspotPreset[] = region === 'AUT' ? [{ mhz: 432.6, label: 'ÖVSV-Bandplan: Digital Voice Hotspots' }] : [];
-  const iaru = IARU_GATEWAYS.map((mhz) => ({ mhz, label: 'IARU R1: Simplex-Internet-Gateways' }));
+  const own: HotspotPreset[] = region === 'AUT' ? [{ mhz: 432.6, label: tr('ÖVSV-Bandplan: Digital Voice Hotspots', 'ÖVSV band plan: digital voice hotspots') }] : [];
+  const iaru = IARU_GATEWAYS.map((mhz) => ({ mhz, label: tr('IARU R1: Simplex-Internet-Gateways', 'IARU R1: simplex internet gateways') }));
   return [...own, ...iaru];
 }
 
@@ -128,7 +137,7 @@ export interface HotspotPair { rxMHz: number; txMHz: number; label: string }
  * nicht ineinander). Der Hotspot sendet auf der unteren und empfängt auf der oberen Frequenz.
  */
 export function hotspotPairs(): HotspotPair[] {
-  return [0, 1, 2, 3].map((k) => ({ rxMHz: IARU_GATEWAYS[k], txMHz: IARU_GATEWAYS[k + 4], label: `IARU-Paar ${k + 1}` }));
+  return [0, 1, 2, 3].map((k) => ({ rxMHz: IARU_GATEWAYS[k], txMHz: IARU_GATEWAYS[k + 4], label: tr(`IARU-Paar ${k + 1}`, `IARU pair ${k + 1}`) }));
 }
 
 export const HOTSPOT_BAND = { fromMHz: 430, toMHz: 440 };

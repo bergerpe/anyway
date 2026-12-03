@@ -1,4 +1,5 @@
 // Laden der Daten aus dem Datenlauf (tools/build_data.py → public/data).
+import { tr } from '../i18n.svelte';
 
 export interface RepeaterEntry {
   call?: string;
@@ -62,7 +63,7 @@ const base = `${import.meta.env.BASE_URL}data/`;
 
 async function getJson<T>(file: string): Promise<T> {
   const r = await fetch(base + file);
-  if (!r.ok) throw new Error(`Daten nicht gefunden: ${file} (${r.status})`);
+  if (!r.ok) throw new Error(tr(`Daten nicht gefunden: ${file} (${r.status})`, `Data not found: ${file} (${r.status})`));
   return r.json() as Promise<T>;
 }
 

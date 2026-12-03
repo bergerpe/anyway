@@ -4,13 +4,14 @@
   import { downloadBackup, loaded, openBackupFile, setBackup } from '../d890/state.svelte';
   import HexReader from './HexReader.svelte';
   import CodeplugView from './CodeplugView.svelte';
+  import { i18n, tr } from '../i18n.svelte';
 
   let busy = $state(false);
   let error = $state<string | null>(null);
   let progress = $state<{ phase: Phase; done: number; total: number; started: number } | null>(null);
   let abort = $state<AbortController | null>(null);
 
-  const phaseLabel = { scan: 'Speicher abtasten', read: 'Belegte Bereiche lesen' };
+  const phaseLabel = $derived({ scan: tr('Speicher abtasten', 'Scanning memory'), read: tr('Belegte Bereiche lesen', 'Reading used areas') });
   const percent = $derived(progress ? Math.round((progress.done / Math.max(progress.total, 1)) * 100) : 0);
 
   async function readBackup() {
@@ -24,7 +25,7 @@
       const b = await createBackup(link, id, (phase, done, total) => (progress = { phase, done, total, started }), abort.signal);
       setBackup(b, 'radio');
     } catch (e) {
-      error = e instanceof DOMException && e.name === 'AbortError' ? 'Abgebrochen.' : e instanceof Error ? e.message : String(e);
+      error = e instanceof DOMException && e.name === 'AbortError' ? tr('Abgebrochen.', 'Cancelled.') : e instanceof Error ? e.message : String(e);
     } finally {
       busy = false; abort = null; progress = null;
     }
@@ -39,54 +40,55 @@
     input.value = ''; // dieselbe Datei kann erneut gewählt werden
   }
 
-  const kb = (n: number) => `${Math.round(n / 1024).toLocaleString('de-AT')} KB`;
+  const locale = $derived(i18n.lang === 'en' ? 'en-GB' : 'de-AT');
+  const kb = (n: number) => `${Math.round(n / 1024).toLocaleString(locale)} KB`;
 </script>
 
-<h2>Sicherung</h2>
-<p class="hint">Den ganzen Speicher des Funkgeräts lesen und als Datei aufheben – oder eine gespeicherte Sicherung ansehen.</p>
+<h2>{tr('Sicherung', 'Backup')}</h2>
+<p class="hint">{tr('Den ganzen Speicher des Funkgeräts lesen und als Datei aufheben – oder eine gespeicherte Sicherung ansehen.', 'Read the entire memory of the radio and keep it as a file – or view a saved backup.')}</p>
 
 <div class="grid">
   {#if radio.state !== 'connected'}
     <section class="card">
-      <span class="label">Funkgerät verbinden</span>
-      <p class="hint">Gerät mit dem USB-Kabel anstecken, einschalten, dann verbinden und im Dialog
-        <em>STM32 Virtual ComPort</em> wählen.</p>
+      <span class="label">{tr('Funkgerät verbinden', 'Connect the radio')}</span>
+      <p class="hint">{tr('Gerät mit dem USB-Kabel anstecken, einschalten, dann verbinden und im Dialog', 'Connect the radio with the USB cable, switch it on, then connect and select')}
+        <em>STM32 Virtual ComPort</em> {tr('wählen.', 'in the dialog.')}</p>
       <button class="option" onclick={connect} disabled={!serialSupported || radio.state !== 'disconnected'}>
-        <strong>Kabel</strong>
+        <strong>{tr('Kabel', 'Cable')}</strong>
         <span>{serialSupported
-          ? 'USB-Programmierkabel: lesen und schreiben.'
-          : 'Dieser Browser kann nicht auf serielle Geräte zugreifen: Chrome, Edge oder Chromium verwenden.'}</span>
+          ? tr('USB-Programmierkabel: lesen und schreiben.', 'USB programming cable: read and write.')
+          : tr('Dieser Browser kann nicht auf serielle Geräte zugreifen: Chrome, Edge oder Chromium verwenden.', 'This browser cannot access serial devices: use Chrome, Edge or Chromium.')}</span>
       </button>
-      {#if radio.state === 'restarting'}<p class="hint">Das Funkgerät startet nach dem Trennen neu – ca. 15 Sekunden.</p>{/if}
-      <p class="hint">Linux: Zugriff auf <code>/dev/ttyACM*</code> über die Gruppe <code>uucp</code> bzw. <code>dialout</code>.
-        Eine VM mit der Original-Software muss das Gerät freigeben.</p>
+      {#if radio.state === 'restarting'}<p class="hint">{tr('Das Funkgerät startet nach dem Trennen neu – ca. 15 Sekunden.', 'The radio restarts after disconnecting – about 15 seconds.')}</p>{/if}
+      <p class="hint">{tr('Linux: Zugriff auf', 'Linux: access to')} <code>/dev/ttyACM*</code> {tr('über die Gruppe', 'via the group')} <code>uucp</code> {tr('bzw.', 'or')} <code>dialout</code>.
+        {tr('Eine VM mit der Original-Software muss das Gerät freigeben.', 'A VM running the original software must release the device.')}</p>
     </section>
   {:else}
     <section class="card">
-      <span class="label">Gerät</span>
+      <span class="label">{tr('Gerät', 'Radio')}</span>
       <dl class="ident">
-        <dt>Modell</dt><dd>AT-{radio.identity?.model}</dd>
-        <dt>Hardware</dt><dd>{radio.identity?.hardware} · Variante 0x{radio.identity?.variant.toString(16).padStart(2, '0')}</dd>
+        <dt>{tr('Modell', 'Model')}</dt><dd>AT-{radio.identity?.model}</dd>
+        <dt>Hardware</dt><dd>{radio.identity?.hardware} · {tr('Variante', 'variant')} 0x{radio.identity?.variant.toString(16).padStart(2, '0')}</dd>
       </dl>
-      <p class="hint">Liest den gesamten Speicher, nichts wird verändert. Dauer etwa 3 Minuten.</p>
+      <p class="hint">{tr('Liest den gesamten Speicher, nichts wird verändert. Dauer etwa 3 Minuten.', 'Reads the entire memory, nothing is changed. Takes about 3 minutes.')}</p>
       {#if !busy}
-        <button class="primary" onclick={readBackup}>Komplette Sicherung lesen</button>
+        <button class="primary" onclick={readBackup}>{tr('Komplette Sicherung lesen', 'Read full backup')}</button>
       {:else if progress}
         <div class="progress">
           <div class="row"><span>{phaseLabel[progress.phase]} · {progress.phase === 'scan' ? 1 : 2}/2</span><span>{percent} %</span></div>
           <progress max={progress.total} value={progress.done}></progress>
-          <button onclick={() => abort?.abort()}>Abbrechen</button>
+          <button onclick={() => abort?.abort()}>{tr('Abbrechen', 'Cancel')}</button>
         </div>
       {/if}
     </section>
   {/if}
 
   <section class="card">
-    <span class="label">Sicherungsdatei</span>
-    <p class="hint">Eine gespeicherte Sicherung ansehen – funktioniert auch ohne Funkgerät und offline.</p>
+    <span class="label">{tr('Sicherungsdatei', 'Backup file')}</span>
+    <p class="hint">{tr('Eine gespeicherte Sicherung ansehen – funktioniert auch ohne Funkgerät und offline.', 'View a saved backup – also works without the radio and offline.')}</p>
     <label class="file">
       <input type="file" accept=".json,application/json" onchange={onFile} />
-      <span>Sicherung öffnen …</span>
+      <span>{tr('Sicherung öffnen …', 'Open backup …')}</span>
     </label>
   </section>
 </div>
@@ -98,20 +100,20 @@
   <section class="card result">
     <div class="row head">
       <div>
-        <span class="label">{l.source === 'radio' ? 'Aus dem Funkgerät gelesen' : `Datei ${l.fileName ?? ''}`}</span>
-        <p class="hint">AT-{l.backup.radio.model} {l.backup.radio.hardware} · {new Date(l.backup.createdAt).toLocaleString('de-AT')}
-          · {l.backup.regions.length} Bereiche, {kb(l.image.size)}</p>
+        <span class="label">{l.source === 'radio' ? tr('Aus dem Funkgerät gelesen', 'Read from the radio') : `${tr('Datei', 'File')} ${l.fileName ?? ''}`}</span>
+        <p class="hint">AT-{l.backup.radio.model} {l.backup.radio.hardware} · {new Date(l.backup.createdAt).toLocaleString(locale)}
+          · {l.backup.regions.length} {tr('Bereiche', 'areas')}, {kb(l.image.size)}</p>
       </div>
-      <button class={l.saved ? '' : 'primary'} onclick={downloadBackup}>{l.saved ? 'Erneut speichern' : 'Sicherung speichern'}</button>
+      <button class={l.saved ? '' : 'primary'} onclick={downloadBackup}>{l.saved ? tr('Erneut speichern', 'Save again') : tr('Sicherung speichern', 'Save backup')}</button>
     </div>
-    {#if !l.saved}<p class="note">Bitte die Sicherung als Datei speichern – sie ist die Grundlage, um später zum jetzigen Stand zurückzukehren.</p>{/if}
+    {#if !l.saved}<p class="note">{tr('Bitte die Sicherung als Datei speichern – sie ist die Grundlage, um später zum jetzigen Stand zurückzukehren.', 'Please save the backup as a file – it lets you return to the current state later.')}</p>{/if}
     <CodeplugView codeplug={l.codeplug} />
   </section>
 {/if}
 
 {#if radio.state === 'connected'}
   <details class="card expert">
-    <summary class="label">Für Experten: Speicher als Hex lesen</summary>
+    <summary class="label">{tr('Für Experten: Speicher als Hex lesen', 'For experts: read memory as hex')}</summary>
     <HexReader />
   </details>
 {/if}

@@ -8,31 +8,33 @@
   import Satellites from './lib/ui/Satellites.svelte';
   import { connect, disconnect, radio, serialSupported } from './lib/radio/connection.svelte';
   import { unsupportedReason } from './lib/radio/protocol';
+  import { i18n, setLang, tr } from './lib/i18n.svelte';
 
   type Page = 'wizard' | 'settings' | 'satellites' | 'contacts' | 'bootimage' | 'device';
   let page = $state<Page>('wizard');
 
-  // Gruppiert: was man zuerst braucht, oben
-  const groups: { label: string; pages: { id: Page; label: string; hint: string }[] }[] = [
-    { label: 'Konfigurieren', pages: [
-      { id: 'wizard', label: 'Kanäle & Zonen', hint: 'Assistent: Repeater, Simplex, APRS, Zonen' },
-      { id: 'settings', label: 'Einstellungen', hint: 'Anzeige, Töne, Tasten, GPS, Bluetooth' },
+  // Grouped: what you need first at the top
+  const groups: { label: string; pages: { id: Page; label: string; hint: string }[] }[] = $derived([
+    { label: tr('Konfigurieren', 'Configure'), pages: [
+      { id: 'wizard', label: tr('Kanäle & Zonen', 'Channels & zones'), hint: tr('Assistent: Repeater, Simplex, APRS, Zonen', 'Wizard: repeaters, simplex, APRS, zones') },
+      { id: 'settings', label: tr('Einstellungen', 'Settings'), hint: tr('Anzeige, Töne, Tasten, GPS, Bluetooth', 'Display, tones, keys, GPS, Bluetooth') },
     ] },
-    { label: 'Zusätze', pages: [
-      { id: 'contacts', label: 'Kontakte', hint: 'DMR-Rufzeichen aus radioid.net' },
-      { id: 'satellites', label: 'Satelliten', hint: 'Bahndaten für die Überflugvorhersage' },
-      { id: 'bootimage', label: 'Startbild', hint: 'Eigenes Bild beim Einschalten' },
+    { label: tr('Zusätze', 'Extras'), pages: [
+      { id: 'contacts', label: tr('Kontakte', 'Contacts'), hint: tr('DMR-Rufzeichen aus radioid.net', 'DMR call signs from radioid.net') },
+      { id: 'satellites', label: tr('Satelliten', 'Satellites'), hint: tr('Bahndaten für die Überflugvorhersage', 'Orbital data for pass prediction') },
+      { id: 'bootimage', label: tr('Startbild', 'Boot image'), hint: tr('Eigenes Bild beim Einschalten', 'Your own picture at power-on') },
     ] },
-    { label: 'Gerät', pages: [
-      { id: 'device', label: 'Sicherung', hint: 'Gerät auslesen, Sicherung ansehen' },
+    { label: tr('Gerät', 'Radio'), pages: [
+      { id: 'device', label: tr('Sicherung', 'Backup'), hint: tr('Gerät auslesen, Sicherung ansehen', 'Read the radio, view a backup') },
     ] },
-  ];
+  ]);
+  $effect(() => { document.documentElement.lang = i18n.lang; });
 
   const status = $derived(
-    radio.state === 'connected' ? `Verbunden · AT-${radio.identity?.model} ${radio.identity?.hardware}`
-    : radio.state === 'connecting' ? 'Verbinde …'
-    : radio.state === 'restarting' ? 'Funkgerät startet neu …'
-    : 'Nicht verbunden',
+    radio.state === 'connected' ? `${tr('Verbunden', 'Connected')} · AT-${radio.identity?.model} ${radio.identity?.hardware}`
+    : radio.state === 'connecting' ? tr('Verbinde …', 'Connecting …')
+    : radio.state === 'restarting' ? tr('Funkgerät startet neu …', 'Radio is restarting …')
+    : tr('Nicht verbunden', 'Not connected'),
   );
 </script>
 
@@ -51,13 +53,18 @@
     </div>
 
     <nav>
-      {#each groups as g (g.label)}
+      {#each groups as g, gi (gi)}
         <span class="label section">{g.label}</span>
         {#each g.pages as p (p.id)}
           <button class:active={page === p.id} onclick={() => (page = p.id)} title={p.hint}>{p.label}</button>
         {/each}
       {/each}
     </nav>
+
+    <div class="lang" role="group" aria-label="Sprache / Language">
+      <button class:active={i18n.lang === 'de'} lang="de" onclick={() => setLang('de')}>Deutsch</button>
+      <button class:active={i18n.lang === 'en'} lang="en" onclick={() => setLang('en')}>English</button>
+    </div>
   </aside>
 
   <div class="main">
@@ -67,11 +74,11 @@
         <i></i>{status}
       </span>
       {#if radio.state === 'connected'}
-        <button onclick={disconnect}>Trennen</button>
+        <button onclick={disconnect}>{tr('Trennen', 'Disconnect')}</button>
       {:else}
         <button class="primary" onclick={connect} disabled={!serialSupported || radio.state !== 'disconnected'}
-                title={serialSupported ? '' : 'Web Serial gibt es nur in Chrome, Edge und Chromium'}>
-          Mit Kabel verbinden
+                title={serialSupported ? '' : tr('Web Serial gibt es nur in Chrome, Edge und Chromium', 'Web Serial is only available in Chrome, Edge and Chromium')}>
+          {tr('Mit Kabel verbinden', 'Connect with cable')}
         </button>
       {/if}
       </div>
@@ -79,8 +86,8 @@
 
     {#if radio.error}<p class="note error">{radio.error}</p>{/if}
     {#if radio.state === 'connected' && unsupportedReason(radio.identity)}
-      <p class="note error">Dieses Funkgerät meldet sich als „{radio.identity?.model}“. Anyway ist nur für das AT-D890UV gebaut:
-        Lesen geht, Schreiben ist gesperrt.</p>
+      <p class="note error">{tr(`Dieses Funkgerät meldet sich als „${radio.identity?.model}“. Anyway ist nur für das AT-D890UV gebaut: Lesen geht, Schreiben ist gesperrt.`,
+        `This radio identifies itself as "${radio.identity?.model}". Anyway is built for the AT-D890UV only: reading works, writing is blocked.`)}</p>
     {/if}
 
     <main>
@@ -135,6 +142,10 @@
   nav .section { padding: 1.1rem 0.9rem 0.35rem; }
   nav .section:first-child { padding-top: 0; }
 
+  .lang { display: flex; gap: 0.3rem; margin: 1.6rem 0.4rem 0; }
+  .lang button { font-size: 0.8rem; padding: 0.25em 0.6em; color: var(--muted); }
+  .lang button.active { color: var(--accent); border-color: var(--accent-line); font-weight: 600; }
+
   .main { display: flex; flex-direction: column; min-width: 0; }
   header {
     padding: 0.7rem 0;
@@ -162,6 +173,7 @@
     .brand { padding-bottom: 0.6rem; }
     nav { flex-direction: row; flex-wrap: wrap; }
     nav .section { display: none; }
+    .lang { margin: 0.6rem 0 0; }
     header { position: static; }
   }
 </style>

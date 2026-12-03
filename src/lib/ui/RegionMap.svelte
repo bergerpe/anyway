@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../i18n.svelte';
   // Schlichte Auswahlkarte der Regionen (SVG, ohne Kacheln oder fremde Dienste). Eigenes Land fest dabei,
   // Regionen der Nachbarländer per Klick an- und abwählen. Umrisse: tools/assign_regions.py (Eurostat GISCO).
   import type { NutsRegion } from '../data/repeaters';
@@ -33,14 +34,14 @@
 </script>
 
 <div class="mapbox">
-  <svg viewBox="0 0 {W} {H.toFixed(0)}" role="group" aria-label="Regionen auswählen">
+  <svg viewBox="0 0 {W} {H.toFixed(0)}" role="group" aria-label={tr('Regionen auswählen', 'Select regions')}>
     {#each Object.entries(map.countries) as [iso, rings] (iso)}
       <path class="land" class:home={iso === home} d={path(rings)} />
     {/each}
     {#each shown as c (c)}
       {#if isHome(c)}
-        <path class="region home" role="img" aria-label="{regions[c].name}, eigenes Land" d={path(map.regions[c])} onpointerenter={() => (hover = c)} onpointerleave={() => (hover = null)}>
-          <title>{regions[c].name} – immer dabei</title>
+        <path class="region home" role="img" aria-label={`${regions[c].name}, ${tr('eigenes Land', 'own country')}`} d={path(map.regions[c])} onpointerenter={() => (hover = c)} onpointerleave={() => (hover = null)}>
+          <title>{regions[c].name} – {tr('immer dabei', 'always included')}</title>
         </path>
       {:else}
         <path class="region pick" class:on={selected.has(c)} d={path(map.regions[c])} role="checkbox" tabindex="0"
@@ -58,9 +59,9 @@
   </svg>
   <div class="info">
     {#if info && hover}
-      <strong>{info.name}</strong> · {info.repeaters} Repeater · {isHome(hover) ? 'eigenes Land, immer dabei' : selected.has(hover) ? 'ausgewählt – Klick entfernt' : 'Klick wählt aus'}
+      <strong>{info.name}</strong> · {info.repeaters} {tr('Repeater', 'repeaters')} · {isHome(hover) ? tr('eigenes Land, immer dabei', 'own country, always included') : selected.has(hover) ? tr('ausgewählt – Klick entfernt', 'selected – click removes') : tr('Klick wählt aus', 'click selects')}
     {:else}
-      <span class="legend"><i class="sw home"></i>eigenes Land <i class="sw on"></i>ausgewählt <i class="sw pick"></i>wählbar <i class="sw land"></i>keine Daten</span>
+      <span class="legend"><i class="sw home"></i>{tr('eigenes Land', 'own country')} <i class="sw on"></i>{tr('ausgewählt', 'selected')} <i class="sw pick"></i>{tr('wählbar', 'selectable')} <i class="sw land"></i>{tr('keine Daten', 'no data')}</span>
     {/if}
   </div>
 </div>

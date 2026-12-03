@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from '../i18n.svelte';
   import { radio } from '../radio/connection.svelte';
 
   let addrHex = $state('01000000');
@@ -11,7 +12,7 @@
     const link = radio.link;
     if (!link) return;
     const addr = parseInt(addrHex, 16), len = parseInt(lengthHex, 16);
-    if (!Number.isFinite(addr) || !Number.isFinite(len) || len <= 0) { error = 'Adresse und Länge als Hex-Zahl angeben.'; return; }
+    if (!Number.isFinite(addr) || !Number.isFinite(len) || len <= 0) { error = tr('Adresse und Länge als Hex-Zahl angeben.', 'Enter address and length as hex numbers.'); return; }
     busy = true; error = null;
     try { result = { addr, bytes: await link.readRange(addr, len) }; }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
@@ -34,20 +35,20 @@
       const asc = Array.from(row, (x) => (x >= 32 && x < 127 ? String.fromCharCode(x) : '.')).join('');
       lines.push(`${(addr + i).toString(16).padStart(8, '0')}  ${hx.padEnd(47)}  |${asc}|`);
     }
-    if (b.length > max) lines.push(`… ${b.length - max} weitere Bytes (Datei speichern für alles)`);
+    if (b.length > max) lines.push(tr(`… ${b.length - max} weitere Bytes (Datei speichern für alles)`, `… ${b.length - max} more bytes (save the file for everything)`));
     return lines.join('\n');
   }
 </script>
 
 <div class="row">
-  <label class="field"><span>Adresse (hex)</span><input type="text" bind:value={addrHex} style="width: 9em" /></label>
-  <label class="field"><span>Länge (hex)</span><input type="text" bind:value={lengthHex} style="width: 7em" /></label>
-  <button onclick={read} disabled={busy}>{busy ? 'Lese …' : 'Lesen'}</button>
+  <label class="field"><span>{tr('Adresse (hex)', 'Address (hex)')}</span><input type="text" bind:value={addrHex} style="width: 9em" /></label>
+  <label class="field"><span>{tr('Länge (hex)', 'Length (hex)')}</span><input type="text" bind:value={lengthHex} style="width: 7em" /></label>
+  <button onclick={read} disabled={busy}>{busy ? tr('Lese …', 'Reading …') : tr('Lesen', 'Read')}</button>
 </div>
 {#if error}<p class="note">{error}</p>{/if}
 {#if result}
   <pre class="dump">{dump(result.addr, result.bytes)}</pre>
-  <button onclick={save}>Als .bin speichern</button>
+  <button onclick={save}>{tr('Als .bin speichern', 'Save as .bin')}</button>
 {/if}
 
 <style>

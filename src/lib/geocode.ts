@@ -2,6 +2,7 @@
 // Nutzungsregeln (operations.osmfoundation.org/policies/nominatim): höchstens eine Anfrage pro Sekunde, keine
 // Autovervollständigung (nur auf Knopfdruck), Quelle „© OpenStreetMap-Mitwirkende“ anzeigen. Gesendet wird nur
 // der eingegebene Suchtext.
+import { tr } from './i18n.svelte';
 
 export interface Place { name: string; lat: number; lon: number }
 
@@ -18,7 +19,7 @@ export async function geocode(query: string, fetcher: typeof fetch = fetch): Pro
   last = Date.now();
   const url = `${ENDPOINT}?${new URLSearchParams({ q, format: 'jsonv2', limit: '5', 'accept-language': 'de' })}`;
   const res = await fetcher(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`Ortssuche fehlgeschlagen (${res.status})`);
+  if (!res.ok) throw new Error(tr(`Ortssuche fehlgeschlagen (${res.status})`, `Place search failed (${res.status})`));
   const list = (await res.json()) as { display_name: string; lat: string; lon: string }[];
   return list.map((p) => ({ name: p.display_name, lat: Number(p.lat), lon: Number(p.lon) }))
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));

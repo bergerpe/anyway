@@ -9,6 +9,7 @@ import { inBands, regionById } from './model/regions';
 import { CTCSS } from './d890/codeplug';
 import { HOTSPOT_BAND, RX_GROUP_MAX, isControl, regionalTalkgroup, suggestTalkgroups, talkgroupList, type Net } from './talkgroups';
 import type { NutsRegion, RepeaterEntry } from './data/repeaters';
+import { tr } from './i18n.svelte';
 
 /** Vorläufige Gerätegrenzen des AT-D890UV – nach dem Reverse Engineering bestätigen. */
 export const LIMITS = { channels: 4000, zones: 250, channelsPerZone: 250, nameLength: 16 };
@@ -201,7 +202,7 @@ export function pickSimplex(common: RepeaterEntry[]): RepeaterEntry[] {
 export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: RepeaterEntry[], now = new Date(),
   regions: Record<string, NutsRegion> = {}, opts: { planRoaming?: boolean } = {}): RadioConfig {
   const region = regionById(a.region);
-  if (!region) throw new Error(`Unbekannte Region ${a.region}`);
+  if (!region) throw new Error(tr(`Unbekannte Region ${a.region}`, `Unknown region ${a.region}`));
   const used = new Set<string>();
   const channels: Channel[] = [];
   const zones: Zone[] = [];
@@ -263,9 +264,9 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       if (e.cc == null) noCc.add(e.call ?? label);
     }
   }
-  if (badTone.burst.size) notes.push(`Tonruf statt Subton in den Daten, ohne Subton angelegt (1750 Hz sendet das Gerät als Tonruf): ${[...badTone.burst].join(', ')}.`);
-  if (badTone.odd.size) notes.push(`Unbekannter Subton in den Daten, weggelassen – bitte prüfen: ${[...badTone.odd].join(', ')}.`);
-  if (noCc.size) notes.push(`Kein Color Code in den Daten, 1 angenommen: ${[...noCc].join(', ')}.`);
+  if (badTone.burst.size) notes.push(tr(`Tonruf statt Subton in den Daten, ohne Subton angelegt (1750 Hz sendet das Gerät als Tonruf): ${[...badTone.burst].join(', ')}.`, `Tone burst instead of subtone in the data, created without subtone (the radio sends 1750 Hz as a tone burst): ${[...badTone.burst].join(', ')}.`));
+  if (badTone.odd.size) notes.push(tr(`Unbekannter Subton in den Daten, weggelassen – bitte prüfen: ${[...badTone.odd].join(', ')}.`, `Unknown subtone in the data, omitted – please check: ${[...badTone.odd].join(', ')}.`));
+  if (noCc.size) notes.push(tr(`Kein Color Code in den Daten, 1 angenommen: ${[...noCc].join(', ')}.`, `No colour code in the data, 1 assumed: ${[...noCc].join(', ')}.`));
   // Gruppen der TS2-Kanäle, die nicht in der Auswahl stehen, hinten anhängen (jeder Kanal braucht seine Gruppe in der Liste)
   const missing = [...ts2Groups].filter((tg) => !talkgroups.some((t) => t.id === tg));
   talkgroups.push(...talkgroupList(missing, nets, a.talkgroupNames));
@@ -310,8 +311,8 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     const { rxMHz: rx, txMHz: tx0 } = hotspot;
     const tx = hotspot.kind === 'simplex' ? rx : tx0;
     const ok = (f: number) => Number.isFinite(f) && f >= HOTSPOT_BAND.fromMHz && f <= HOTSPOT_BAND.toMHz && inBands(f, region.txBands);
-    if (!ok(rx) || !ok(tx)) throw new RangeError('Hotspot: Frequenzen bitte im 70-cm-Band (430–440 MHz) angeben.');
-    if (hotspot.kind === 'duplex' && rx === tx) throw new RangeError('Hotspot Duplex: Sende- und Empfangsfrequenz müssen sich unterscheiden.');
+    if (!ok(rx) || !ok(tx)) throw new RangeError(tr('Hotspot: Frequenzen bitte im 70-cm-Band (430–440 MHz) angeben.', 'Hotspot: please enter frequencies in the 70 cm band (430–440 MHz).'));
+    if (hotspot.kind === 'duplex' && rx === tx) throw new RangeError(tr('Hotspot Duplex: Sende- und Empfangsfrequenz müssen sich unterscheiden.', 'Duplex hotspot: transmit and receive frequency must differ.'));
     const cc = Number.isInteger(hotspot.colorCode) && hotspot.colorCode >= 0 && hotspot.colorCode <= 15 ? hotspot.colorCode : 1;
     // Eigene Region: in OE aus dem Rufzeichenbezirk, sonst aus dem nächsten Repeater
     const call = a.callsign.trim().toUpperCase();
@@ -327,7 +328,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     // Sendet der Hotspot-Kanal auf dem Eingang eines Repeaters in der Nähe (oder hört auf seinem Ausgang)?
     const near = (f: number, g: number) => Math.abs(f - g) < 0.00625;
     const clash = repeaters.filter(({ entry: e }) => near(e.tx, tx) || near(e.rx, rx)).map(({ entry: e }) => e.call ?? e.name ?? '?');
-    if (clash.length) notes.push(`Hotspot: ${[...new Set(clash)].join(', ')} nutzt dieselbe Frequenz – Hotspot besser auf eine andere legen.`);
+    if (clash.length) notes.push(tr(`Hotspot: ${[...new Set(clash)].join(', ')} nutzt dieselbe Frequenz – Hotspot besser auf eine andere legen.`, `Hotspot: ${[...new Set(clash)].join(', ')} uses the same frequency – better move the hotspot to another one.`));
   }
 
   if (a.features.simplex) {
@@ -347,11 +348,16 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
       source: { provider: e.src }, scan: true,
     })), 'pmr');
     notes.push(tx
-      ? 'PMR446 mit Senden angelegt (Leistung Low). Das D890UV ist kein zugelassenes PMR-Gerät – Senden auf eigene Verantwortung. '
+      ? tr('PMR446 mit Senden angelegt (Leistung Low). Das D890UV ist kein zugelassenes PMR-Gerät – Senden auf eigene Verantwortung. '
         + 'Am Gerät vorher die erweiterten Frequenzen freischalten: ausschalten, PTT und „1“ halten, einschalten bis „TEST MODE“, '
         + 'mit dem Drehknopf „00000“ wählen, ausschalten. Achtung: In diesem Modus fehlen VFO und „Chan Set“, und der '
-        + 'Moduswechsel setzt die Einstellungen zurück (danach Einstellungen und Kanäle neu schreiben; zurück mit „00003“).'
-      : 'PMR446-Kanäle sind nur zum Empfang angelegt (PTT gesperrt, am Gerät im Menü aufhebbar).');
+        + 'Moduswechsel setzt die Einstellungen zurück (danach Einstellungen und Kanäle neu schreiben; zurück mit „00003“).',
+        'PMR446 created with transmit (power Low). The D890UV is not an approved PMR radio – transmitting is at your own risk. '
+        + 'Unlock the extended frequencies on the radio first: switch off, hold PTT and "1", switch on until "TEST MODE", '
+        + 'select "00000" with the knob, switch off. Caution: in this mode VFO and "Chan Set" are missing, and changing the '
+        + 'mode resets the settings (then write settings and channels again; back with "00003").')
+      : tr('PMR446-Kanäle sind nur zum Empfang angelegt (PTT gesperrt, am Gerät im Menü aufhebbar).',
+        'PMR446 channels are created for receive only (PTT inhibited, can be lifted in the radio menu).'));
   }
 
   if (a.features.aprs) {
@@ -389,24 +395,24 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     // Das Gerät nimmt den ersten passenden Eintrag – Reihenfolge zählt (src/lib/gpsroaming.ts)
     const plan = planGpsRoaming(liveTargets);
     gpsRoaming.push(...plan.entries);
-    notes.push(`GPS-Roaming: ${plan.entries.length} Bereiche, im eigenen Land wählt das Gerät an etwa ${Math.round(plan.homeShare * 100)} % der Orte die richtige Zone; an den übrigen, meist an Grenzen, bleibt die bisherige.`);
+    notes.push(tr(`GPS-Roaming: ${plan.entries.length} Bereiche, im eigenen Land wählt das Gerät an etwa ${Math.round(plan.homeShare * 100)} % der Orte die richtige Zone; an den übrigen, meist an Grenzen, bleibt die bisherige.`, `GPS roaming: ${plan.entries.length} areas; in your own country the radio picks the right zone at about ${Math.round(plan.homeShare * 100)} % of places; elsewhere, mostly near borders, the previous zone stays.`));
   } else {
     gpsRoaming.push(...legacy.filter((g) => keptIds.has(g.zoneId)));
     if (gpsRoaming.length > GPS_ROAMING_MAX) {
-      notes.push(`GPS-Roaming: ${GPS_ROAMING_MAX} von ${gpsRoaming.length} Bereichen (das Gerät kennt höchstens ${GPS_ROAMING_MAX}); die fernsten fehlen.`);
+      notes.push(tr(`GPS-Roaming: ${GPS_ROAMING_MAX} von ${gpsRoaming.length} Bereichen (das Gerät kennt höchstens ${GPS_ROAMING_MAX}); die fernsten fehlen.`, `GPS roaming: ${GPS_ROAMING_MAX} of ${gpsRoaming.length} areas (the radio supports at most ${GPS_ROAMING_MAX}); the most distant ones are missing.`));
       gpsRoaming.length = GPS_ROAMING_MAX;
     }
   }
 
-  if (a.modes.nxdn) notes.push('NXDN: Die Repeater-Daten enthalten noch keine NXDN-Repeater; Kanäle bitte im Editor ergänzen.');
-  if (a.modes.dmr && !a.dmrId) notes.push('Für DMR wird eine eigene DMR-ID benötigt (kostenlos bei radioid.net).');
+  if (a.modes.nxdn) notes.push(tr('NXDN: Die Repeater-Daten enthalten noch keine NXDN-Repeater; Kanäle bitte im Editor ergänzen.', 'NXDN: the repeater data does not contain NXDN repeaters yet; please add channels in the editor.'));
+  if (a.modes.dmr && !a.dmrId) notes.push(tr('Für DMR wird eine eigene DMR-ID benötigt (kostenlos bei radioid.net).', 'DMR requires your own DMR ID (free at radioid.net).'));
 
   if (channels.length > LIMITS.channels) {
-    notes.push(`Mehr als ${LIMITS.channels} Kanäle – bitte Umkreis verkleinern.`);
+    notes.push(tr(`Mehr als ${LIMITS.channels} Kanäle – bitte Umkreis verkleinern.`, `More than ${LIMITS.channels} channels – please reduce the radius.`));
   } else {
     // Feste Kanalplätze (Kurzwahl), siehe src/lib/channelplan.ts
     const loose = assignNumbers(channels);
-    if (loose) notes.push(`${loose} Kanäle ohne festen Platz (Region ohne eigenen Nummernblock) – sie liegen auf freien Plätzen ab 3999 abwärts und können sich bei Änderungen verschieben.`);
+    if (loose) notes.push(tr(`${loose} Kanäle ohne festen Platz (Region ohne eigenen Nummernblock) – sie liegen auf freien Plätzen ab 3999 abwärts und können sich bei Änderungen verschieben.`, `${loose} channels without a fixed number (region without its own number block) – they use free numbers from 3999 downwards and may move when things change.`));
   }
 
   return {
@@ -431,7 +437,7 @@ function aprsSettings(a: WizardAnswers, frequencyMHz: number): AprsSettings {
   const fixes = o.fixes.slice(0, APRS_MAX_FIXES).map((f) => ({ ...f }));
   const beacon = typeof o.beacon === 'number' && o.beacon < fixes.length ? o.beacon : 'gps';
   const text = String(o.text ?? '').trim();
-  if (text.length > APRS_TEXT_MAX || !/^[\x20-\x7e]*$/.test(text)) throw new RangeError(`APRS-Bakentext: höchstens ${APRS_TEXT_MAX} Zeichen, ohne Umlaute und Sonderzeichen`);
+  if (text.length > APRS_TEXT_MAX || !/^[\x20-\x7e]*$/.test(text)) throw new RangeError(tr(`APRS-Bakentext: höchstens ${APRS_TEXT_MAX} Zeichen, ohne Umlaute und Sonderzeichen`, `APRS beacon text: at most ${APRS_TEXT_MAX} characters, no accented letters or special characters`));
   return {
     enabled: true, callsign: a.callsign.trim().toUpperCase(), ssid: o.ssid, frequencyMHz,
     beaconIntervalS: o.intervalMin * 60, symbol: '/[', path: o.path, beacon, fixes, text,

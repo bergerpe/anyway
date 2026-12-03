@@ -7,7 +7,8 @@ nearby or per region, simplex, APRS, PMR446 for listening – and writes it to t
 > **Status: alpha (0.1.0-alpha.1).** Reading and writing work and have been tested on the radio. Before every write,
 > Anyway saves the previous state as an undo file. Please report bugs.
 
-The user interface is in German; a guide in English and German is available at
+The user interface is available in German and English (following the browser language, switchable in the app;
+browser translation is disabled to keep radio terms accurate). A guide is available at
 [www.oe2pdr.org](https://www.oe2pdr.org/en/projects/anyway/). The app itself runs at
 [anyway.oe2pdr.org](https://anyway.oe2pdr.org).
 
@@ -56,8 +57,8 @@ removed ones leave a gap.
 
 ## Usage
 
-Chrome, Edge or Chromium (Web Serial). Connect the radio with the USB cable, switch it on, click „Mit Kabel
-verbinden“ (connect with cable) at the top right and select *STM32 Virtual ComPort* in the dialog. After writing,
+Chrome, Edge or Chromium (Web Serial). Connect the radio with the USB cable, switch it on, click "Connect with
+cable" at the top right and select *STM32 Virtual ComPort* in the dialog. After writing,
 the radio restarts; connect again and Anyway checks that everything arrived.
 
 Linux: the radio appears as `/dev/ttyACM0` (USB `0483:5740`); your user needs the group `uucp` (Arch) or `dialout`
@@ -99,6 +100,7 @@ Command line tools (`tools/`):
 | --- | --- |
 | `src/App.svelte` | frame: menu, connection, pages |
 | `src/lib/ui/` | pages and UI components (Svelte) |
+| `src/lib/i18n.svelte.ts` | German and English: texts as pairs `tr('Deutsch', 'English')` next to the code |
 | `src/lib/planner.ts` | wizard → configuration: repeater selection, channels, zones, APRS, GPS roaming, hotspot |
 | `src/lib/talkgroups.ts` | DMR talk groups: catalogue, suggestion per country, hotspot frequencies |
 | `src/lib/channelplan.ts` | fixed channel numbers |
@@ -114,7 +116,7 @@ Code comments and the documents in `docs/` are mostly in German.
 ## Data and licenses
 
 - Repeater lists: ÖVSV, DARC, USKA and others, prepared with the Memory Channels Processor by OE3LRT (licenses of
-  the sources in the app under „Datenquellen“).
+  the sources in the app under "Data sources").
 - Talk groups: BrandMeister and DMR+ IPSC2 of the ÖVSV.
 - Region boundaries: © EuroGeographics (Eurostat GISCO, NUTS 2024).
 - Place search: © OpenStreetMap contributors (Nominatim, only on request).

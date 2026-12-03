@@ -4,6 +4,7 @@
 //   0100–3999  Repeater: je Region ein Block zu 100 (+00…+59 FM, +60…+99 DMR: je Repeater TS1 und TS2 nebeneinander)
 // Amateurfunk zuerst; PMR steht hinter den Simplexkanälen, vor den Repeatern.
 import type { RepeaterEntry } from './data/repeaters';
+import { tr } from './i18n.svelte';
 
 export const BLOCK = 100;
 export const FM_SLOTS = 60;
@@ -46,7 +47,7 @@ export function assignNumbers(list: { number?: number }[]): number {
   let next = LAST_NUMBER;
   for (const c of loose) {
     while (next >= FIRST_REPEATER && used.has(next)) next--;
-    if (next < FIRST_REPEATER) throw new RangeError('Keine freien Kanalplätze mehr');
+    if (next < FIRST_REPEATER) throw new RangeError(tr('Keine freien Kanalplätze mehr', 'No free channel numbers left'));
     c.number = next;
     used.add(next);
   }

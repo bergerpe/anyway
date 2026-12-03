@@ -7,6 +7,7 @@
 
 import type { AnytoneLink } from '../radio/serial';
 import { BLOCK, MAX_READ, type Identity } from '../radio/protocol';
+import { tr } from '../i18n.svelte';
 
 export const FORMAT = 'anyway.d890uv.backup';
 export const SCAN_START = 0x00440000; // darunter: Firmware-Ressourcen
@@ -102,10 +103,10 @@ export function serializeBackup(b: Backup): string {
 
 export function parseBackup(text: string): Backup {
   let j: unknown;
-  try { j = JSON.parse(text); } catch { throw new Error('Keine Anyway-Sicherungsdatei (kein gültiges JSON).'); }
+  try { j = JSON.parse(text); } catch { throw new Error(tr('Keine Anyway-Sicherungsdatei (kein gültiges JSON).', 'Not an Anyway backup file (no valid JSON).')); }
   const o = j as { format?: string; version?: number; createdAt?: string; radio?: Backup['radio']; regions?: { addr: string; data: string }[] };
-  if (o.format !== FORMAT) throw new Error('Keine Sicherungsdatei für das AT-D890UV.');
-  if (o.version !== 1) throw new Error(`Sicherungsformat Version ${o.version} wird nicht unterstützt.`);
+  if (o.format !== FORMAT) throw new Error(tr('Keine Sicherungsdatei für das AT-D890UV.', 'Not a backup file for the AT-D890UV.'));
+  if (o.version !== 1) throw new Error(tr(`Sicherungsformat Version ${o.version} wird nicht unterstützt.`, `Backup format version ${o.version} is not supported.`));
   return {
     createdAt: o.createdAt ?? '',
     radio: o.radio ?? { model: 'D890UV', variant: 0, hardware: '' },

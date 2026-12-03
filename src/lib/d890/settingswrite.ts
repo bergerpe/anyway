@@ -3,6 +3,7 @@
 
 import { SETTINGS } from './settings';
 import { AM_TABLE, FM_TABLE, applyAm, applyFm, defaultBroadcast, type BroadcastSettings } from './broadcast';
+import { tr } from '../i18n.svelte';
 
 /** Farben für Kanalnamen, Zonen (und Rufzeichen), Reihenfolge der Original-Software (Runde 3, Werkswerte). */
 export const NAME_COLORS = ['Orange', 'Rot', 'Gelb', 'Grün', 'Türkis', 'Blau', 'Weiß'] as const;
@@ -200,7 +201,7 @@ const O = {
 } as const;
 
 const int = (v: number, lo: number, hi: number, what: string) => {
-  if (!Number.isInteger(v) || v < lo || v > hi) throw new RangeError(`${what}: ${v} liegt nicht zwischen ${lo} und ${hi}`);
+  if (!Number.isInteger(v) || v < lo || v > hi) throw new RangeError(tr(`${what}: ${v} liegt nicht zwischen ${lo} und ${hi}`, `${what}: ${v} is not between ${lo} and ${hi}`));
   return v;
 };
 
@@ -209,78 +210,78 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   const t = table.slice();
   const d = s.display;
   const pkg = COLOR_PACKAGES.find((p) => p.id === d.colors);
-  if (!pkg) throw new RangeError(`Farbpaket „${d.colors}“ gibt es nicht`);
+  if (!pkg) throw new RangeError(tr(`Farbpaket „${d.colors}“ gibt es nicht`, `Colour set "${d.colors}" does not exist`));
   const name = (c: NameColor) => NAME_COLORS.indexOf(c);
   t[O.channelColorA] = name(pkg.channel[0]);
   t[O.channelColorB] = name(pkg.channel[1]);
   t[O.zoneColorA] = name(pkg.zone[0]);
   t[O.zoneColorB] = name(pkg.zone[1]);
   t[O.standbyColor] = CHAR_COLORS.indexOf(pkg.standby);
-  t[O.brightness] = int(d.brightness, 1, 5, 'Helligkeit') - 1;
-  t[O.backlight] = int(d.backlight, 0, BACKLIGHT.length - 1, 'Beleuchtung');
-  t[O.txBacklight] = int(d.txBacklightS, 0, 30, 'Beleuchtung beim Senden');
-  t[O.rxBacklight] = int(d.rxBacklightS, 0, 30, 'Beleuchtung beim Empfang');
+  t[O.brightness] = int(d.brightness, 1, 5, tr('Helligkeit', 'Brightness')) - 1;
+  t[O.backlight] = int(d.backlight, 0, BACKLIGHT.length - 1, tr('Beleuchtung', 'Backlight'));
+  t[O.txBacklight] = int(d.txBacklightS, 0, 30, tr('Beleuchtung beim Senden', 'Backlight when transmitting'));
+  t[O.rxBacklight] = int(d.rxBacklightS, 0, 30, tr('Beleuchtung beim Empfang', 'Backlight when receiving'));
   t[O.nightMode] = d.nightMode ? 1 : 0;
   t[O.subChannel] = d.subChannel ? 1 : 0;
   t[O.showFrequency] = d.showFrequency ? 1 : 0;
   t[O.showTime] = d.showTime ? 1 : 0;
-  t[O.lastCaller] = int(d.lastCaller, 0, LAST_CALLER.length - 1, 'Letzter Anrufer');
-  t[O.callDisplay] = int(d.callDisplay, 0, CALL_DISPLAY.length - 1, 'Anrufer-Anzeige');
+  t[O.lastCaller] = int(d.lastCaller, 0, LAST_CALLER.length - 1, tr('Letzter Anrufer', 'Last caller'));
+  t[O.callDisplay] = int(d.callDisplay, 0, CALL_DISPLAY.length - 1, tr('Anrufer-Anzeige', 'Caller display'));
   t[O.dmrInfo] = (t[O.dmrInfo] & ~0x07) | (d.dmrInfo.type ? 1 : 0) | (d.dmrInfo.slot ? 2 : 0) | (d.dmrInfo.colorCode ? 4 : 0);
 
   const st = s.startup;
-  t[O.startupScreen] = int(st.screen, 0, STARTUP_SCREEN.length - 1, 'Einschaltanzeige');
+  t[O.startupScreen] = int(st.screen, 0, STARTUP_SCREEN.length - 1, tr('Einschaltanzeige', 'Power-on display'));
   st.text.forEach((line, i) => {
-    if (line.length > STARTUP_TEXT_MAX || !/^[\x20-\x7e]*$/.test(line)) throw new RangeError(`Einschalttext Zeile ${i + 1}: höchstens ${STARTUP_TEXT_MAX} Zeichen ohne Umlaute`);
+    if (line.length > STARTUP_TEXT_MAX || !/^[\x20-\x7e]*$/.test(line)) throw new RangeError(tr(`Einschalttext Zeile ${i + 1}: höchstens ${STARTUP_TEXT_MAX} Zeichen ohne Umlaute`, `Power-on text line ${i + 1}: at most ${STARTUP_TEXT_MAX} characters, no accented letters`));
     const o = O.startupText + i * 0x20;
     t.fill(0, o, o + 0x20);
     for (let k = 0; k < line.length; k++) t[o + k * 2] = line.charCodeAt(k);
   });
   t[O.gpsOn] = s.gps.on ? 1 : 0;
-  t[O.gpsSystems] = int(s.gps.systems, 0, GPS_SYSTEMS.length - 1, 'Satellitensysteme');
-  if (!TIME_ZONES.some(([v]) => v === s.gps.timeZone)) throw new RangeError(`Zeitzone ${s.gps.timeZone} ist nicht vorgesehen`);
+  t[O.gpsSystems] = int(s.gps.systems, 0, GPS_SYSTEMS.length - 1, tr('Satellitensysteme', 'Satellite systems'));
+  if (!TIME_ZONES.some(([v]) => v === s.gps.timeZone)) throw new RangeError(tr(`Zeitzone ${s.gps.timeZone} ist nicht vorgesehen`, `Time zone ${s.gps.timeZone} is not supported`));
   t[O.timeZone] = s.gps.timeZone;
-  t[O.autoOff] = int(s.power.autoOff, 0, AUTO_OFF.length - 1, 'Automatisch ausschalten');
-  t[O.powerSave] = int(s.power.powerSave, 0, POWER_SAVE.length - 1, 'Stromsparmodus');
+  t[O.autoOff] = int(s.power.autoOff, 0, AUTO_OFF.length - 1, tr('Automatisch ausschalten', 'Auto power off'));
+  t[O.powerSave] = int(s.power.powerSave, 0, POWER_SAVE.length - 1, tr('Stromsparmodus', 'Power save'));
 
   const op = s.operation;
-  t[O.squelchA] = int(op.squelchA, 0, 5, 'Rauschsperre A');
-  t[O.squelchB] = int(op.squelchB, 0, 5, 'Rauschsperre B');
-  t[O.step] = int(op.step, 0, STEPS_KHZ.length - 1, 'Kanalraster');
-  t[O.tot] = int(op.tot, 0, TOT_MAX_INDEX, 'Sendezeitbegrenzung');
+  t[O.squelchA] = int(op.squelchA, 0, 5, tr('Rauschsperre A', 'Squelch A'));
+  t[O.squelchB] = int(op.squelchB, 0, 5, tr('Rauschsperre B', 'Squelch B'));
+  t[O.step] = int(op.step, 0, STEPS_KHZ.length - 1, tr('Kanalraster', 'Channel step'));
+  t[O.tot] = int(op.tot, 0, TOT_MAX_INDEX, tr('Sendezeitbegrenzung', 'Transmit time limit'));
   t[O.totWarning] = op.totWarning ? 1 : 0;
-  t[O.tbst] = int(op.tbst, 0, TBST_HZ.length - 1, 'Tonruf');
+  t[O.tbst] = int(op.tbst, 0, TBST_HZ.length - 1, tr('Tonruf', 'Tone burst'));
   t[O.txPowerAgc] = op.txPowerAgc ? 1 : 0;
   t[O.digitalMonitor] = int(op.digitalMonitor, 0, DIGI_MONITOR.length - 1, 'Digital Monitor');
-  t[O.steCtcss] = int(op.steCtcss, 0, STE_CTCSS.length - 1, 'STE mit CTCSS');
-  t[O.steNoSignal] = int(op.steNoSignal, 0, STE_NO_SIGNAL.length - 1, 'STE ohne Subton');
-  if (op.steTimeMs % 10) throw new RangeError('STE-Zeit in 10-ms-Schritten');
-  t[O.steTime] = int(op.steTimeMs / 10, 1, 100, 'STE-Zeit');
+  t[O.steCtcss] = int(op.steCtcss, 0, STE_CTCSS.length - 1, tr('STE mit CTCSS', 'STE with CTCSS'));
+  t[O.steNoSignal] = int(op.steNoSignal, 0, STE_NO_SIGNAL.length - 1, tr('STE ohne Subton', 'STE without subtone'));
+  if (op.steTimeMs % 10) throw new RangeError(tr('STE-Zeit in 10-ms-Schritten', 'STE time in steps of 10 ms'));
+  t[O.steTime] = int(op.steTimeMs / 10, 1, 100, tr('STE-Zeit', 'STE time'));
 
   const a = s.audio;
   t[O.keyTone] = a.keyTone ? 1 : 0;
   t[O.startupSound] = a.startupSound ? 1 : 0;
-  t[O.talkPermit] = int(a.talkPermit, 0, TALK_PERMIT.length - 1, 'Sprecherlaubnis-Ton');
+  t[O.talkPermit] = int(a.talkPermit, 0, TALK_PERMIT.length - 1, tr('Sprecherlaubnis-Ton', 'Talk permit tone'));
   t[O.analogIdleTone] = a.analogIdleTone ? 1 : 0;
-  t[O.digitalIdleTone] = int(a.digitalIdleTone, 0, DIGI_IDLE.length - 1, 'Kanal-frei-Ton digital');
+  t[O.digitalIdleTone] = int(a.digitalIdleTone, 0, DIGI_IDLE.length - 1, tr('Kanal-frei-Ton digital', 'Channel idle tone digital'));
   t[O.smsRing] = a.smsRing ? 1 : 0;
   t[O.callRing] = a.callRing ? 1 : 0;
-  t[O.maxVolume] = int(a.maxVolume, 1, 8, 'Höchstlautstärke');
-  t[O.maxHeadphone] = int(a.maxHeadphone, 1, 8, 'Höchstlautstärke Kopfhörer');
-  t[O.micDmr] = int(a.micDmr, 0, MIC_GAIN.length - 1, 'Mikrofon DMR');
-  t[O.micAnalog] = int(a.micAnalog, 0, MIC_GAIN.length - 1, 'Mikrofon analog');
+  t[O.maxVolume] = int(a.maxVolume, 1, 8, tr('Höchstlautstärke', 'Maximum volume'));
+  t[O.maxHeadphone] = int(a.maxHeadphone, 1, 8, tr('Höchstlautstärke Kopfhörer', 'Maximum volume headphones'));
+  t[O.micDmr] = int(a.micDmr, 0, MIC_GAIN.length - 1, tr('Mikrofon DMR', 'Microphone DMR'));
+  t[O.micAnalog] = int(a.micAnalog, 0, MIC_GAIN.length - 1, tr('Mikrofon analog', 'Microphone analog'));
   t[O.drc] = a.drc ? 1 : 0;
-  t[O.rxNr] = int(a.rxNoiseReduction, 0, 5, 'Rauschunterdrückung RX');
-  t[O.txNr] = int(a.txNoiseReduction, 0, 5, 'Rauschunterdrückung TX');
+  t[O.rxNr] = int(a.rxNoiseReduction, 0, 5, tr('Rauschunterdrückung RX', 'Noise reduction RX'));
+  t[O.txNr] = int(a.txNoiseReduction, 0, 5, tr('Rauschunterdrückung TX', 'Noise reduction TX'));
 
   const k = s.keys;
   KEYS.forEach((key, i) => {
     const [short, long] = k.keys[key];
-    for (const f of [short, long]) if (!KEY_FUNCTIONS.some(([n]) => n === f)) throw new RangeError(`${key}: Funktion ${f} ist nicht vorgesehen`);
+    for (const f of [short, long]) if (!KEY_FUNCTIONS.some(([n]) => n === f)) throw new RangeError(tr(`${key}: Funktion ${f} ist nicht vorgesehen`, `${key}: function ${f} is not supported`));
     t[O.keyShort + i] = short;
     t[O.keyLong + i] = long;
   });
-  t[O.longPress] = int(k.longPressS, 1, 5, 'Langer Tastendruck') - 1;
+  t[O.longPress] = int(k.longPressS, 1, 5, tr('Langer Tastendruck', 'Long key press')) - 1;
   t[O.keyLock] = k.autoLock ? 1 : 0;
 
   if (s.broadcast.enabled) t[O.fmMonitor] = s.broadcast.fmMonitor ? 1 : 0;

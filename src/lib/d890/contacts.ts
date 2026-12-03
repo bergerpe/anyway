@@ -37,6 +37,7 @@ export function contactDataAddr(offset: number): number {
 }
 
 import { ADDR } from './codeplug';
+import { tr } from '../i18n.svelte';
 
 export interface ContactInput {
   id: number;
@@ -100,7 +101,7 @@ export function contactRecord(c: ContactInput): Uint8Array {
 
 export function encodeContacts(contacts: ContactInput[]): EncodedContacts {
   const sorted = [...contacts].sort((a, b) => a.id - b.id);
-  for (let i = 1; i < sorted.length; i++) if (sorted[i].id === sorted[i - 1].id) throw new Error(`Kontakt-ID ${sorted[i].id} doppelt`);
+  for (let i = 1; i < sorted.length; i++) if (sorted[i].id === sorted[i - 1].id) throw new Error(tr(`Kontakt-ID ${sorted[i].id} doppelt`, `Contact ID ${sorted[i].id} appears twice`));
 
   const records = sorted.map(contactRecord);
   const data = new Uint8Array(records.reduce((s, r) => s + r.length, 0));

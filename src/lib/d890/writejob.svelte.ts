@@ -5,6 +5,7 @@ import { radio, disconnect } from '../radio/connection.svelte';
 import { serializeBackup, type Region } from './backup';
 import { unsupportedReason } from '../radio/protocol';
 import { checkRegions, readRegions, verifyRegions, writeRegions } from './write';
+import { tr } from '../i18n.svelte';
 
 export type WriteKind = 'contacts' | 'bootimage' | 'config' | 'settings' | 'satellites';
 
@@ -76,7 +77,7 @@ export async function startTableWrite(
     const regions = plan(old);
     if (!regions.length) {
       writeJob.phase = 'idle';
-      writeJob.info = 'Das Funkgerät hat diesen Stand schon – es gibt nichts zu schreiben.';
+      writeJob.info = tr('Das Funkgerät hat diesen Stand schon – es gibt nichts zu schreiben.', 'The radio already has this state – there is nothing to write.');
       return;
     }
     checkRegions(regions);
@@ -107,7 +108,8 @@ export async function verifyWrite(what: string): Promise<void> {
   try {
     const bad = await verifyRegions(link, writeJob.regions, (d, t) => (writeJob.progress = d / t));
     writeJob.phase = bad == null ? 'ok' : 'idle';
-    if (bad != null) writeJob.error = `Abweichung bei 0x${bad.toString(16).padStart(8, '0')} – das Funkgerät hat ${what} nicht vollständig übernommen.`;
+    if (bad != null) writeJob.error = tr(`Abweichung bei 0x${bad.toString(16).padStart(8, '0')} – das Funkgerät hat ${what} nicht vollständig übernommen.`,
+      `Mismatch at 0x${bad.toString(16).padStart(8, '0')} – the radio did not fully apply ${what}.`);
   } catch (e) {
     writeJob.phase = 'restart';
     writeJob.error = (e as Error).message;

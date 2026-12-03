@@ -6,6 +6,7 @@
   import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
   import { radio } from '../radio/connection.svelte';
   import WriteStatus from './WriteStatus.svelte';
+  import { i18n, tr } from '../i18n.svelte';
 
   const KEY = 'anyway.satellites.v1';
   type State = { selected: number[]; txPower: number; squelch: number; aosLimit: number };
@@ -29,34 +30,38 @@
     loading = true; error = null;
     try {
       const res = await fetch(TLE_SOURCE);
-      if (!res.ok) throw new Error(`CelesTrak antwortet mit ${res.status}`);
+      if (!res.ok) throw new Error(tr(`CelesTrak antwortet mit ${res.status}`, `CelesTrak responds with ${res.status}`));
       const text = await res.text();
       tles = parseTle(text);
       loadedAt = new Date();
       try { localStorage.setItem(TLE_KEY, JSON.stringify({ text, loadedAt: loadedAt.toISOString() })); } catch { /* nur für diese Sitzung */ }
-    } catch (e) { error = `Bahndaten nicht geladen: ${(e as Error).message}`; }
+    } catch (e) { error = tr(`Bahndaten nicht geladen: ${(e as Error).message}`, `Orbital data not loaded: ${(e as Error).message}`); }
     loading = false;
   }
 
   const chosen = $derived(FM_SATELLITES.filter((s) => st.selected.includes(s.catalog)));
   const missing = $derived(tles ? chosen.filter((s) => !tles!.has(s.catalog)) : []);
-  const fmtDate = (d: Date) => d.toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const locale = $derived(i18n.lang === 'en' ? 'en-GB' : 'de-AT');
+  const fmtDate = (d: Date) => d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const POWER = ['Lo', 'Mi', 'Hi', 'Turbo'];
   // Warum der Knopf gesperrt ist – sichtbar statt nur als Tooltip
   const blocked = $derived(
-    !tles ? 'Zuerst oben „Bahndaten laden“.'
-    : !chosen.some((s) => tles!.has(s.catalog)) ? 'Kein ausgewählter Satellit hat Bahndaten.'
-    : radio.state !== 'connected' ? 'Zuerst oben rechts mit dem Funkgerät verbinden.'
-    : writeBusy() ? 'Ein Schreib- oder Prüfvorgang läuft noch.' : '');
+    !tles ? tr('Zuerst oben „Bahndaten laden“.', 'First click "Load orbital data" above.')
+    : !chosen.some((s) => tles!.has(s.catalog)) ? tr('Kein ausgewählter Satellit hat Bahndaten.', 'No selected satellite has orbital data.')
+    : radio.state !== 'connected' ? tr('Zuerst oben rechts mit dem Funkgerät verbinden.', 'First connect to the radio at the top right.')
+    : writeBusy() ? tr('Ein Schreib- oder Prüfvorgang läuft noch.', 'A write or verification is still running.') : '');
 
   async function write() {
     if (!tles) return;
     const t = tles;
     const sats = chosen.filter((s) => t.has(s.catalog)).map((info) => ({ info, tle: t.get(info.catalog)! }));
     const snap = $state.snapshot(st);
-    if (!confirm(`${sats.length} Satelliten mit aktuellen Bahndaten ins Funkgerät schreiben?\n\nDie bisherige Satellitenliste im Gerät `
+    if (!confirm(tr(`${sats.length} Satelliten mit aktuellen Bahndaten ins Funkgerät schreiben?\n\nDie bisherige Satellitenliste im Gerät `
       + 'wird ersetzt; dazu Sendeleistung, Rauschsperre und Mindesthöhe für Satelliten. Vorher wird der bisherige Stand als '
-      + 'Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.')) return;
+      + 'Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.',
+      `Write ${sats.length} satellites with current orbital data to the radio?\n\nThe satellite list in the radio is replaced, `
+      + 'together with transmit power, squelch and minimum elevation for satellites. The previous state is saved as an undo '
+      + 'file first. The radio restarts afterwards.'))) return;
     await startTableWrite('satellites', [SETTINGS, SAT_TABLE], SLOT,
       (old) => {
         const s = old.get(SETTINGS)!.slice();
@@ -68,20 +73,19 @@
   }
 </script>
 
-<h2>Satelliten</h2>
-<p class="hint">Für die Überflugvorhersage im Gerät (Menü → Satellite): aktuelle Bahndaten und Frequenzen der FM-Satelliten.
-  Bahndaten veralten – vor einer Satellitensitzung neu laden und schreiben. Als Standort nimmt das Gerät GPS oder die feste
-  APRS-Position (Assistent).</p>
+<h2>{tr('Satelliten', 'Satellites')}</h2>
+<p class="hint">{tr('Für die Überflugvorhersage im Gerät (Menü → Satellite): aktuelle Bahndaten und Frequenzen der FM-Satelliten. Bahndaten veralten – vor einer Satellitensitzung neu laden und schreiben. Als Standort nimmt das Gerät GPS oder die feste APRS-Position (Assistent).',
+  'For the pass prediction in the radio (Menu → Satellite): current orbital data and frequencies of the FM satellites. Orbital data ages – load and write again before a satellite session. As its location, the radio uses GPS or the fixed APRS position (wizard).')}</p>
 
 <section class="card">
   <div class="row">
-    <button onclick={load} disabled={loading}>{loading ? 'Lade …' : tles ? 'Bahndaten neu laden' : 'Bahndaten laden'}</button>
-    <span class="hint">{#if loadedAt}Geladen am {loadedAt.toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })} · {/if}<a href={TLE_ATTRIBUTION.href} target="_blank" rel="noopener">{TLE_ATTRIBUTION.text}</a>, kostenlos, nur auf Knopfdruck</span>
+    <button onclick={load} disabled={loading}>{loading ? tr('Lade …', 'Loading …') : tles ? tr('Bahndaten neu laden', 'Reload orbital data') : tr('Bahndaten laden', 'Load orbital data')}</button>
+    <span class="hint">{#if loadedAt}{tr('Geladen am', 'Loaded on')} {loadedAt.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })} · {/if}<a href={TLE_ATTRIBUTION.href} target="_blank" rel="noopener">{TLE_ATTRIBUTION.text}</a>, {tr('kostenlos, nur auf Knopfdruck', 'free, only on request')}</span>
   </div>
   {#if error}<p class="note error">{error}</p>{/if}
-  {#if tles && ageDays > 3}<p class="note">Die Bahndaten sind {Math.floor(ageDays)} Tage alt – für genaue Überflugzeiten neu laden.</p>{/if}
+  {#if tles && ageDays > 3}<p class="note">{tr(`Die Bahndaten sind ${Math.floor(ageDays)} Tage alt – für genaue Überflugzeiten neu laden.`, `The orbital data is ${Math.floor(ageDays)} days old – reload for accurate pass times.`)}</p>{/if}
   <table>
-    <thead><tr><th></th><th>Satellit</th><th class="num">Uplink</th><th class="num">Downlink</th><th>Subton</th><th>Bahndaten vom</th></tr></thead>
+    <thead><tr><th></th><th>{tr('Satellit', 'Satellite')}</th><th class="num">Uplink</th><th class="num">Downlink</th><th>{tr('Subton', 'Subtone')}</th><th>{tr('Bahndaten vom', 'Orbital data from')}</th></tr></thead>
     <tbody>
       {#each FM_SATELLITES as s (s.catalog)}
         {@const t = tles?.get(s.catalog)}
@@ -91,34 +95,34 @@
           <td class="num mono">{s.uplinkMHz.toFixed(3)}</td>
           <td class="num mono">{s.downlinkMHz.toFixed(3)}</td>
           <td>{s.tone67 ? '67 Hz' : ''}</td>
-          <td>{t ? fmtDate(tleEpoch(t)) : tles ? 'nicht in der Liste' : '–'}</td>
+          <td>{t ? fmtDate(tleEpoch(t)) : tles ? tr('nicht in der Liste', 'not in the list') : '–'}</td>
         </tr>
       {/each}
     </tbody>
   </table>
-  {#if chosen.length > SAT_SLOTS}<p class="note">Das Gerät hat {SAT_SLOTS} Plätze.</p>{/if}
-  {#if missing.length}<p class="note">Ohne Bahndaten, werden ausgelassen: {missing.map((s) => s.name).join(', ')}.</p>{/if}
-  <p class="hint">Ob ein Satellit gerade sendet, ändert sich – aktuelle Lage bei AMSAT. Uplink = Senden, Downlink = Empfangen.</p>
+  {#if chosen.length > SAT_SLOTS}<p class="note">{tr(`Das Gerät hat ${SAT_SLOTS} Plätze.`, `The radio has ${SAT_SLOTS} slots.`)}</p>{/if}
+  {#if missing.length}<p class="note">{tr('Ohne Bahndaten, werden ausgelassen', 'Without orbital data, will be skipped')}: {missing.map((s) => s.name).join(', ')}.</p>{/if}
+  <p class="hint">{tr('Ob ein Satellit gerade sendet, ändert sich – aktuelle Lage bei AMSAT. Uplink = Senden, Downlink = Empfangen.', 'Whether a satellite is currently active changes – see AMSAT for the current status. Uplink = transmit, downlink = receive.')}</p>
 </section>
 
 <section class="card">
-  <h3>Satellitenbetrieb</h3>
+  <h3>{tr('Satellitenbetrieb', 'Satellite operation')}</h3>
   <div class="grid">
-    <label class="field"><span>Sendeleistung</span>
+    <label class="field"><span>{tr('Sendeleistung', 'Transmit power')}</span>
       <select bind:value={st.txPower}>{#each POWER as p, i (i)}<option value={i}>{p}</option>{/each}</select></label>
-    <label class="field"><span>Rauschsperre</span>
-      <select bind:value={st.squelch}><option value={0}>aus</option>{#each [1, 2, 3, 4, 5] as v (v)}<option value={v}>{v}</option>{/each}</select></label>
-    <label class="field"><span>Mindesthöhe über Horizont</span>
+    <label class="field"><span>{tr('Rauschsperre', 'Squelch')}</span>
+      <select bind:value={st.squelch}><option value={0}>{tr('aus', 'off')}</option>{#each [1, 2, 3, 4, 5] as v (v)}<option value={v}>{v}</option>{/each}</select></label>
+    <label class="field"><span>{tr('Mindesthöhe über Horizont', 'Minimum elevation above horizon')}</span>
       <select bind:value={st.aosLimit}>{#each Array.from({ length: 31 }, (_, i) => i) as v (v)}<option value={v}>{v}°</option>{/each}</select></label>
   </div>
-  <p class="hint">Rauschsperre aus: Satellitensignale sind schwach (Programming Guide). Mindesthöhe: erst ab dieser Höhe gilt ein Überflug.</p>
+  <p class="hint">{tr('Rauschsperre aus: Satellitensignale sind schwach (Programming Guide). Mindesthöhe: erst ab dieser Höhe gilt ein Überflug.', 'Squelch off: satellite signals are weak (programming guide). Minimum elevation: a pass counts only from this elevation.')}</p>
 </section>
 
 <div class="row">
-  <button class="primary" disabled={!!blocked} onclick={write}>Ins Funkgerät schreiben</button>
+  <button class="primary" disabled={!!blocked} onclick={write}>{tr('Ins Funkgerät schreiben', 'Write to radio')}</button>
   {#if blocked}<span class="hint">{blocked}</span>{/if}
 </div>
-<WriteStatus kind="satellites" what="die Satellitendaten" done="Die Satellitendaten stehen vollständig im Funkgerät." />
+<WriteStatus kind="satellites" what={tr('die Satellitendaten', 'the satellite data')} done={tr('Die Satellitendaten stehen vollständig im Funkgerät.', 'The satellite data is completely in the radio.')} />
 
 <style>
   .row { display: flex; gap: 0.8rem; align-items: center; margin: 0.6rem 0; flex-wrap: wrap; }

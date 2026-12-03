@@ -3,6 +3,7 @@
 // Gefunden über das Bild im Gerät: alle 20 480 Pixel stimmen mit abgeschnittenen RGB565-Werten überein.
 
 import type { MemoryImage } from './backup';
+import { tr } from '../i18n.svelte';
 
 export const BOOT_IMAGE = {
   addr: 0x03f80000, // Kopie bei 0x03FC0000 (wie die anderen Tabellen)
@@ -15,7 +16,7 @@ const { width: W, height: H, size } = BOOT_IMAGE;
 
 /** Gerätebild → RGBA (zeilenweise, wie ImageData). */
 export function decodeBootImage(raw: Uint8Array): Uint8ClampedArray {
-  if (raw.length < size) throw new Error(`Startbild braucht ${size} Bytes, hat ${raw.length}`);
+  if (raw.length < size) throw new Error(tr(`Startbild braucht ${size} Bytes, hat ${raw.length}`, `Boot image needs ${size} bytes, has ${raw.length}`));
   const out = new Uint8ClampedArray(W * H * 4);
   for (let x = 0; x < W; x++) {
     for (let y = 0; y < H; y++) {
@@ -35,7 +36,7 @@ export function decodeBootImage(raw: Uint8Array): Uint8ClampedArray {
 
 /** RGBA mit 160 × 128 Pixeln (z. B. aus einem Canvas) → Gerätebild. Transparenz wird auf Schwarz gelegt. */
 export function encodeBootImage(rgba: Uint8ClampedArray | Uint8Array): Uint8Array {
-  if (rgba.length !== W * H * 4) throw new Error(`Startbild muss ${W} × ${H} Pixel haben`);
+  if (rgba.length !== W * H * 4) throw new Error(tr(`Startbild muss ${W} × ${H} Pixel haben`, `Boot image must be ${W} × ${H} pixels`));
   const out = new Uint8Array(size);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -78,7 +79,7 @@ export async function imageToBootRgba(file: Blob, fit: 'cover' | 'contain' = 'co
 
 /** Der Bereich, den Anyway schreibt: das ganze Bild ab Tabellenanfang (Regel aus Runde 7). */
 export function bootImageRegions(raw: Uint8Array): { addr: number; data: Uint8Array }[] {
-  if (raw.length !== size) throw new Error(`Startbild braucht genau ${size} Bytes`);
+  if (raw.length !== size) throw new Error(tr(`Startbild braucht genau ${size} Bytes`, `Boot image needs exactly ${size} bytes`));
   return [{ addr: BOOT_IMAGE.addr, data: raw }];
 }
 

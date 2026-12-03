@@ -14,6 +14,7 @@ import type { Region } from './backup';
 import { APRS } from './aprs';
 import { SETTINGS } from './settings';
 import { ADDR, CHANNEL_BANK, CHANNEL_SIZE, CTCSS, TALKGROUP_SIZE, TALKGROUP_SLOTS, channelAddr } from './codeplug';
+import { tr } from '../i18n.svelte';
 
 export const SLOT = 0x40000; // Größe eines Tabellenplatzes (Tabelle X, Kopie X ± 0x40000)
 export const MAX_ZONES = 250;
@@ -44,7 +45,7 @@ const CUR_ROAM_ZONE = 0xdb, REPEATER_CHECK = 0xdc, ROAM_START = 0xdf, AUTO_ROAMI
 
 const bcd = (value: number, digits = 8) => {
   const s = String(Math.round(value)).padStart(digits, '0');
-  if (s.length > digits) throw new RangeError(`${value} passt nicht in ${digits} BCD-Stellen`);
+  if (s.length > digits) throw new RangeError(tr(`${value} passt nicht in ${digits} BCD-Stellen`, `${value} does not fit into ${digits} BCD digits`));
   return Uint8Array.from({ length: digits / 2 }, (_, i) => parseInt(s.slice(i * 2, i * 2 + 2), 16));
 };
 
@@ -62,7 +63,7 @@ function toneFields(t: Squelch | undefined): [number, number, number] {
   if (!t) return [0, 0, 0]; // unbenutzte Felder 0 wie die Original-Software (Runde 12)
   if (t.kind === 'ctcss') {
     const i = CTCSS.findIndex((hz) => Math.abs(hz - t.hz) < 0.05);
-    if (i < 0) throw new RangeError(`CTCSS ${t.hz} Hz gibt es am D890UV nicht`);
+    if (i < 0) throw new RangeError(tr(`CTCSS ${t.hz} Hz gibt es am D890UV nicht`, `CTCSS ${t.hz} Hz is not available on the D890UV`));
     return [1, i, 0];
   }
   return [2, 0, parseInt(String(t.code), 8) + (t.inverted ? 0x200 : 0)];
@@ -75,7 +76,7 @@ const POWER = { low: 0, mid: 1, high: 2, turbo: 3 } as const;
  * importiert hat; unbenutzte Tonfelder 0, eigener Ton 251,1 Hz, TX-CC 1 – byte-gleich mit Runde 12 bis auf den Squelch-Modus.
  */
 export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
-  if (ch.mode !== 'fm' && ch.mode !== 'dmr') throw new RangeError(`${ch.name}: Betriebsart ${ch.mode} wird noch nicht geschrieben`);
+  if (ch.mode !== 'fm' && ch.mode !== 'dmr') throw new RangeError(tr(`${ch.name}: Betriebsart ${ch.mode} wird noch nicht geschrieben`, `${ch.name}: mode ${ch.mode} cannot be written yet`));
   const r = new Uint8Array(CHANNEL_SIZE);
   const rx = Math.round(ch.rxMHz * 1e5); // 10 Hz
   const tx = ch.txMHz == null ? rx : Math.round(ch.txMHz * 1e5);
@@ -85,7 +86,7 @@ export function encodeChannel(ch: Channel, talkgroupIndex = 0): Uint8Array {
   const dir = tx > rx ? 1 : tx < rx ? 2 : 0;
   const digital = ch.mode === 'dmr';
   if (isPmr446(ch.rxMHz)) { // PMR446: immer Low und 12,5 kHz, unabhängig von der Konfiguration
-    if (digital) throw new RangeError(`${ch.name}: PMR446 nur analog`);
+    if (digital) throw new RangeError(tr(`${ch.name}: PMR446 nur analog`, `${ch.name}: PMR446 analog only`));
     ch = { ...ch, power: 'low', bandwidthKHz: 12.5 };
   }
   r[0x08] = (digital ? 1 : 0) | (POWER[ch.power] << 2) | (!digital && ch.bandwidthKHz === 25 ? 0x10 : 0) | (dir << 6);
@@ -207,8 +208,8 @@ export function channelNumbers(channels: Channel[]): Map<string, number> {
   const fixed = channels.every((c) => c.number != null);
   channels.forEach((c, i) => {
     const n = fixed ? c.number! : i + 1;
-    if (!Number.isInteger(n) || n < 1 || n > 4000) throw new RangeError(`${c.name}: Kanalplatz ${n} gibt es nicht (1–4000)`);
-    if (taken.has(n)) throw new RangeError(`${c.name}: Kanalplatz ${n} ist doppelt vergeben`);
+    if (!Number.isInteger(n) || n < 1 || n > 4000) throw new RangeError(tr(`${c.name}: Kanalplatz ${n} gibt es nicht (1–4000)`, `${c.name}: channel number ${n} does not exist (1–4000)`));
+    if (taken.has(n)) throw new RangeError(tr(`${c.name}: Kanalplatz ${n} ist doppelt vergeben`, `${c.name}: channel number ${n} is used twice`));
     taken.add(n);
     out.set(c.id, n);
   });
@@ -230,16 +231,16 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   const notes: string[] = [];
   const at = (addr: number, len: number) => {
     const t = tables.get(tableOf(addr));
-    if (!t || t.length < SLOT) throw new Error(`Tabelle 0x${tableOf(addr).toString(16)} wurde nicht vollständig gelesen`);
+    if (!t || t.length < SLOT) throw new Error(tr(`Tabelle 0x${tableOf(addr).toString(16)} wurde nicht vollständig gelesen`, `Table 0x${tableOf(addr).toString(16)} was not read completely`));
     const o = addr - tableOf(addr);
-    if (o + len > SLOT) throw new RangeError(`0x${addr.toString(16)} liegt außerhalb der Tabelle`);
+    if (o + len > SLOT) throw new RangeError(tr(`0x${addr.toString(16)} liegt außerhalb der Tabelle`, `0x${addr.toString(16)} lies outside the table`));
     return t.subarray(o, o + len);
   };
 
   const channels = writableChannels(config);
   const skipped = config.channels.length - channels.length;
-  if (skipped) notes.push(`${skipped} Kanäle (AM/NXDN) werden noch nicht geschrieben.`);
-  if (channels.length > 4000) throw new RangeError('Mehr als 4000 Kanäle');
+  if (skipped) notes.push(tr(`${skipped} Kanäle (AM/NXDN) werden noch nicht geschrieben.`, `${skipped} channels (AM/NXDN) cannot be written yet.`));
+  if (channels.length > 4000) throw new RangeError(tr('Mehr als 4000 Kanäle', 'More than 4000 channels'));
 
   // Sprechgruppen: vorhandene behalten, fehlende hinten anfügen (Einträge liegen lückenlos, dahinter ff)
   const tgIndex = new Map<number, number>();
@@ -261,7 +262,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     }
     for (const tg of config.talkgroups) {
       if (tgIndex.has(tg.id)) continue;
-      if (count >= TG_PER_SLOT) throw new RangeError('Sprechgruppen-Tabelle voll');
+      if (count >= TG_PER_SLOT) throw new RangeError(tr('Sprechgruppen-Tabelle voll', 'Talk group table full'));
       at(ADDR.talkgroups + count * TALKGROUP_SIZE, TALKGROUP_SIZE).set(encodeTalkGroup(tg.id, tg.name, tg.kind === 'group'));
       tgIndex.set(tg.id, count++);
     }
@@ -288,7 +289,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   const number = channelNumbers(channels);
   for (const c of channels) {
     const tg = c.dmr ? tgIndex.get(c.dmr.talkgroup) : undefined;
-    if (c.mode === 'dmr' && tg == null) throw new Error(`${c.name}: Sprechgruppe ${c.dmr?.talkgroup} fehlt in der Liste`);
+    if (c.mode === 'dmr' && tg == null) throw new Error(tr(`${c.name}: Sprechgruppe ${c.dmr?.talkgroup} fehlt in der Liste`, `${c.name}: talk group ${c.dmr?.talkgroup} is missing from the list`));
     const r = at(channelAddr(number.get(c.id)!), CHANNEL_SIZE);
     r.set(encodeChannel(c, tg ?? 0));
     if (c.mode === 'dmr' && config.rxGroup) r[RX_GROUP] = 0; // RX-Gruppenliste 1
@@ -322,7 +323,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
 
   // Zonen ersetzen
   const zones = config.zones.slice(0, MAX_ZONES);
-  if (config.zones.length > MAX_ZONES) notes.push(`Nur die ersten ${MAX_ZONES} Zonen werden geschrieben.`);
+  if (config.zones.length > MAX_ZONES) notes.push(tr(`Nur die ersten ${MAX_ZONES} Zonen werden geschrieben.`, `Only the first ${MAX_ZONES} zones are written.`));
   const zoneBits = at(ADDR.zoneBitmap, 32);
   zoneBits.fill(0);
   zones.forEach((z, i) => {
@@ -353,7 +354,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   // wie die Original-Software sie schreibt (Runde 12). Weitere Einträge bleiben.
   if (config.owner.dmrId) {
     const id = config.owner.dmrId;
-    if (!Number.isInteger(id) || id < 1 || id > 16776415) throw new RangeError(`DMR-ID ${id} ist ungültig`);
+    if (!Number.isInteger(id) || id < 1 || id > 16776415) throw new RangeError(tr(`DMR-ID ${id} ist ungültig`, `DMR ID ${id} is invalid`));
     const entry = new Uint8Array(RADIO_ID_SIZE);
     entry.set(bcd(id), 0);
     putUtf16(entry, 4, config.owner.callsign || String(id), 0x20);
@@ -371,7 +372,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   for (const z of zones) {
     const all = z.channelIds.filter((id) => scanIds.has(id)).map((id) => number.get(id)).filter((n): n is number => n != null);
     if (!all.length || lists >= MAX_SCAN_LISTS) continue;
-    if (all.length > SCAN_MEMBERS) notes.push(`Scanliste „${z.name}“: nur die ersten ${SCAN_MEMBERS} von ${all.length} Kanälen.`);
+    if (all.length > SCAN_MEMBERS) notes.push(tr(`Scanliste „${z.name}“: nur die ersten ${SCAN_MEMBERS} von ${all.length} Kanälen.`, `Scan list "${z.name}": only the first ${SCAN_MEMBERS} of ${all.length} channels.`));
     const members = all.slice(0, SCAN_MEMBERS);
     at(ADDR.scanLists + lists * SCAN_LIST_SIZE, SCAN_LIST_SIZE).set(encodeScanList(z.name, members));
     for (const n of members) {
@@ -394,7 +395,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     tbl.fill(0);
     list.forEach((g, i) => {
       const zi = zones.findIndex((z) => z.id === g.zoneId);
-      if (zi < 0) throw new Error(`GPS-Roaming: Zone ${g.zoneId} fehlt`);
+      if (zi < 0) throw new Error(tr(`GPS-Roaming: Zone ${g.zoneId} fehlt`, `GPS roaming: zone ${g.zoneId} is missing`));
       const r = tbl.subarray(i * 0x10, (i + 1) * 0x10);
       r[0] = 1;
       r[1] = zi;
@@ -411,7 +412,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     const seen = new Set<string>();
     const reps = channels.filter((c) => c.mode === 'dmr' && !c.hotspot && c.txMHz != null && c.txMHz !== c.rxMHz)
       .filter((c) => { const k = `${c.rxMHz}/${c.txMHz}/${c.dmr?.colorCode}`; return !seen.has(k) && !!seen.add(k); });
-    if (reps.length > ROAMING_MEMBERS) notes.push(`Roaming: nur die ersten ${ROAMING_MEMBERS} von ${reps.length} DMR-Repeatern.`);
+    if (reps.length > ROAMING_MEMBERS) notes.push(tr(`Roaming: nur die ersten ${ROAMING_MEMBERS} von ${reps.length} DMR-Repeatern.`, `Roaming: only the first ${ROAMING_MEMBERS} of ${reps.length} DMR repeaters.`));
     const list = reps.slice(0, ROAMING_MEMBERS);
     for (let i = 0; i < ROAM_MAX_CH; i++) {
       const r = at(ROAMING + i * ROAM_CH, ROAM_CH);
@@ -448,11 +449,11 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
   if (config.aprs?.enabled) {
     const a = config.aprs;
     const call = a.callsign.trim().toUpperCase();
-    if (!/^[A-Z0-9]{3,6}$/.test(call)) throw new RangeError(`APRS: Rufzeichen „${a.callsign}“ passt nicht (3–6 Buchstaben/Ziffern)`);
-    if (!Number.isInteger(a.ssid) || a.ssid < 0 || a.ssid > 15) throw new RangeError(`APRS: SSID ${a.ssid} ist ungültig`);
-    if (a.symbol.length !== 2) throw new RangeError(`APRS: Symbol „${a.symbol}“ braucht Tabelle und Zeichen`);
-    if (!(APRS_PATHS as readonly string[]).includes(a.path)) throw new RangeError(`APRS: Pfad „${a.path}“ ist nicht erlaubt`);
-    if (a.fixes.length > MAX_FIXES) throw new RangeError(`APRS: höchstens ${MAX_FIXES} feste Positionen`);
+    if (!/^[A-Z0-9]{3,6}$/.test(call)) throw new RangeError(tr(`APRS: Rufzeichen „${a.callsign}“ passt nicht (3–6 Buchstaben/Ziffern)`, `APRS: call sign "${a.callsign}" does not fit (3–6 letters/digits)`));
+    if (!Number.isInteger(a.ssid) || a.ssid < 0 || a.ssid > 15) throw new RangeError(tr(`APRS: SSID ${a.ssid} ist ungültig`, `APRS: SSID ${a.ssid} is invalid`));
+    if (a.symbol.length !== 2) throw new RangeError(tr(`APRS: Symbol „${a.symbol}“ braucht Tabelle und Zeichen`, `APRS: symbol "${a.symbol}" needs table and character`));
+    if (!(APRS_PATHS as readonly string[]).includes(a.path)) throw new RangeError(tr(`APRS: Pfad „${a.path}“ ist nicht erlaubt`, `APRS: path "${a.path}" is not allowed`));
+    if (a.fixes.length > MAX_FIXES) throw new RangeError(tr(`APRS: höchstens ${MAX_FIXES} feste Positionen`, `APRS: at most ${MAX_FIXES} fixed positions`));
     const b = at(APRS, 0x100);
     b[0x0b] = aprsIntervalIndex(a.beaconIntervalS);
     putAscii(b, 0x1d, call, 6);
@@ -463,7 +464,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     b[0x3a] = a.symbol.charCodeAt(1);
     b.set(bcd(Math.round(a.frequencyMHz * 1e5)), 0xac); // Sendefrequenz 1, auf sie verweist der APRS-Kanal (Index 0)
     a.fixes.forEach((f, i) => {
-      if (!(Math.abs(f.lat) <= 90 && Math.abs(f.lon) <= 180)) throw new RangeError(`APRS: Position „${f.name}“ ist ungültig`);
+      if (!(Math.abs(f.lat) <= 90 && Math.abs(f.lon) <= 180)) throw new RangeError(tr(`APRS: Position „${f.name}“ ist ungültig`, `APRS: position "${f.name}" is invalid`));
       const lat = fixFields(f.lat, f.ambiguity), lon = fixFields(f.lon, f.ambiguity);
       if (i === 0) { b.set(lat, 0x0e); b.set(lon, 0x12); return; }
       // FIX 2–8: je Feld 7 Bytes nebeneinander
@@ -471,11 +472,11 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     });
     if (a.text !== undefined) {
       // Upload Text (APRS +0x200): UTF-16, mit 00 aufgefüllt auf 0x60 Bytes wie die Original-Software (Runde 5)
-      if (a.text.length > APRS_TEXT_MAX || !/^[\x20-\x7e]*$/.test(a.text)) throw new RangeError(`APRS: Bakentext höchstens ${APRS_TEXT_MAX} Zeichen ohne Umlaute`);
+      if (a.text.length > APRS_TEXT_MAX || !/^[\x20-\x7e]*$/.test(a.text)) throw new RangeError(tr(`APRS: Bakentext höchstens ${APRS_TEXT_MAX} Zeichen ohne Umlaute`, `APRS: beacon text at most ${APRS_TEXT_MAX} characters, no accented letters`));
       putUtf16(at(APRS + APRS_TEXT, APRS_TEXT_BYTES), 0, a.text, APRS_TEXT_BYTES);
     }
     const beacon = a.beacon === 'gps' ? 0 : a.beacon + 1;
-    if (beacon > a.fixes.length) throw new RangeError('APRS: Bake verweist auf eine feste Position, die es nicht gibt');
+    if (beacon > a.fixes.length) throw new RangeError(tr('APRS: Bake verweist auf eine feste Position, die es nicht gibt', 'APRS: beacon refers to a fixed position that does not exist'));
     // Upload Beacon (APRS +0x0D: 0 GPS, 1 feste Position) und welche feste Position (Einstellungen 0x14E, Runde 22)
     b[UPLOAD_BEACON] = beacon ? 1 : 0;
     at(SETTINGS + SATE_LOCAL_KIND, 1)[0] = beacon;
@@ -491,7 +492,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
       if (zoneA[0] === aprsZone || zoneA[0] >= zones.length) zoneA[0] = 0;
       at(SETTINGS + MAIN_SIDE, 1)[0] = 0;
       at(APRS + DEC_PATH, 1)[0] = 1; // APRS auf Seite B dekodieren
-    } else notes.push('APRS: kein APRS-Kanal in den Zonen – Seite B bleibt, wie sie ist.');
+    } else notes.push(tr('APRS: kein APRS-Kanal in den Zonen – Seite B bleibt, wie sie ist.', 'APRS: no APRS channel in the zones – side B stays as it is.'));
   }
   return { tables, notes };
 }
@@ -510,7 +511,7 @@ function withoutMarkers(data: Uint8Array): Uint8Array {
     const block = o - (o % 16);
     for (let i = block; i < block + 16; i++) {
       const isMark = i >= o && i < o + mark.length && d[i] === mark[i - o];
-      if (d[i] !== 0xff && !isMark) throw new Error(`Unbekannte Daten neben der Platz-Markierung bei +0x${i.toString(16)}`);
+      if (d[i] !== 0xff && !isMark) throw new Error(tr(`Unbekannte Daten neben der Platz-Markierung bei +0x${i.toString(16)}`, `Unknown data next to the slot marker at +0x${i.toString(16)}`));
       d[i] = 0xff;
     }
   }

@@ -5,6 +5,7 @@
   import { radio } from '../radio/connection.svelte';
   import { startWrite, writeBusy } from '../d890/writejob.svelte';
   import WriteStatus from './WriteStatus.svelte';
+  import { i18n, tr } from '../i18n.svelte';
 
   const { width: W, height: H } = BOOT_IMAGE;
 
@@ -22,7 +23,7 @@
     if (!f) { raw = null; return; }
     imageToBootRgba(f, mode, bg)
       .then((rgba) => { raw = encodeBootImage(rgba); error = null; })
-      .catch(() => { raw = null; error = 'Diese Datei kann der Browser nicht als Bild öffnen.'; });
+      .catch(() => { raw = null; error = tr('Diese Datei kann der Browser nicht als Bild öffnen.', 'The browser cannot open this file as an image.'); });
   });
 
   // Vorschau zeigt, was das Gerät tatsächlich darstellt (nach der Umwandlung in 65 536 Farben)
@@ -57,7 +58,7 @@
     try {
       const [r] = await readRegions(link, [{ addr: BOOT_IMAGE.addr, data: new Uint8Array(BOOT_IMAGE.size) }]);
       current = r.data.every((b) => b === 0xff) ? null : decodeBootImage(r.data);
-      if (!current) error = 'Im Funkgerät ist kein eigenes Startbild gespeichert.';
+      if (!current) error = tr('Im Funkgerät ist kein eigenes Startbild gespeichert.', 'There is no custom boot image stored in the radio.');
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -67,26 +68,27 @@
 
   async function writeToRadio() {
     if (!raw) return;
-    if (!confirm('Startbild ins Funkgerät schreiben?\n\nDas bisherige Bild wird vorher als Rückgängig-Datei gespeichert.\nDanach startet das Funkgerät neu.')) return;
+    if (!confirm(tr('Startbild ins Funkgerät schreiben?\n\nDas bisherige Bild wird vorher als Rückgängig-Datei gespeichert.\nDanach startet das Funkgerät neu.',
+      'Write the boot image to the radio?\n\nThe previous picture is saved as an undo file first.\nThe radio restarts afterwards.'))) return;
     await startWrite('bootimage', bootImageRegions(raw), 'd890uv-startbild-vorher');
   }
 </script>
 
 <section class="card">
-  <h2>Startbild</h2>
-  <p class="hint">Das Bild, das beim Einschalten erscheint: {W} × {H} Pixel. Jedes Bild (JPEG, PNG, BMP …) wird
-    passend verkleinert. Das Funkgerät zeigt 65 536 Farben; die Vorschau zeigt das Ergebnis genau so.</p>
+  <h2>{tr('Startbild', 'Boot image')}</h2>
+  <p class="hint">{tr(`Das Bild, das beim Einschalten erscheint: ${W} × ${H} Pixel. Jedes Bild (JPEG, PNG, BMP …) wird passend verkleinert. Das Funkgerät zeigt 65 536 Farben; die Vorschau zeigt das Ergebnis genau so.`,
+    `The picture shown at power-on: ${W} × ${H} pixels. Any picture (JPEG, PNG, BMP …) is scaled to fit. The radio shows 65,536 colours; the preview shows the result exactly like that.`)}</p>
 
   <div class="row">
     <label class="file">
       <input type="file" accept="image/*" onchange={pick} />
-      <span class="button primary">Bild auswählen</span>
+      <span class="button primary">{tr('Bild auswählen', 'Choose picture')}</span>
     </label>
     <fieldset>
-      <label><input type="radio" bind:group={fit} value="cover" /> Ausfüllen (Ränder abschneiden)</label>
-      <label><input type="radio" bind:group={fit} value="contain" /> Ganz zeigen</label>
+      <label><input type="radio" bind:group={fit} value="cover" /> {tr('Ausfüllen (Ränder abschneiden)', 'Fill (crop edges)')}</label>
+      <label><input type="radio" bind:group={fit} value="contain" /> {tr('Ganz zeigen', 'Show whole picture')}</label>
       {#if fit === 'contain'}
-        <label>Randfarbe <input type="color" bind:value={background} /></label>
+        <label>{tr('Randfarbe', 'Border colour')} <input type="color" bind:value={background} /></label>
       {/if}
     </fieldset>
   </div>
@@ -94,12 +96,12 @@
   <div class="row previews">
     <figure>
       <canvas width={W} height={H} use:draw={preview}></canvas>
-      <figcaption>{file ? file.name : 'Noch kein Bild ausgewählt'}</figcaption>
+      <figcaption>{file ? file.name : tr('Noch kein Bild ausgewählt', 'No picture chosen yet')}</figcaption>
     </figure>
     {#if current}
       <figure>
         <canvas width={W} height={H} use:draw={current}></canvas>
-        <figcaption>Derzeit im Funkgerät</figcaption>
+        <figcaption>{tr('Derzeit im Funkgerät', 'Currently in the radio')}</figcaption>
       </figure>
     {/if}
   </div>
@@ -107,20 +109,21 @@
   {#if error}<p class="note error">{error}</p>{/if}
 
   <div class="buttons">
-    <button disabled={!preview} onclick={saveBmp}>Als BMP für die Original-Software speichern</button>
+    <button disabled={!preview} onclick={saveBmp}>{tr('Als BMP für die Original-Software speichern', 'Save as BMP for the original software')}</button>
     <button disabled={radio.state !== 'connected' || reading || writeBusy()} onclick={readCurrent}>
-      {reading ? 'Lese …' : 'Bild im Funkgerät ansehen'}
+      {reading ? tr('Lese …', 'Reading …') : tr('Bild im Funkgerät ansehen', 'View picture in the radio')}
     </button>
     <button class="primary" disabled={!raw || radio.state !== 'connected' || writeBusy()}
-            title={radio.state !== 'connected' ? 'Zuerst oben mit dem Funkgerät verbinden' : ''} onclick={writeToRadio}>
-      Ins Funkgerät schreiben
+            title={radio.state !== 'connected' ? tr('Zuerst oben mit dem Funkgerät verbinden', 'First connect to the radio at the top') : ''} onclick={writeToRadio}>
+      {tr('Ins Funkgerät schreiben', 'Write to radio')}
     </button>
   </div>
-  <WriteStatus kind="bootimage" what="das Startbild" done="Das Startbild steht vollständig im Funkgerät." />
+  <WriteStatus kind="bootimage" what={tr('das Startbild', 'the boot image')} done={tr('Das Startbild steht vollständig im Funkgerät.', 'The boot image is completely in the radio.')} />
 
-  <p class="note">Damit das Bild erscheint, auf der Seite <b>Einstellungen → Einschalten → Anzeige beim Einschalten</b>
+  <p class="note">{#if i18n.lang === 'de'}Damit das Bild erscheint, auf der Seite <b>Einstellungen → Einschalten → Anzeige beim Einschalten</b>
     „eigenes Bild“ wählen (ist vorausgewählt) und die Einstellungen ins Funkgerät schreiben. Am Gerät selbst lässt
-    sich das nicht umstellen.</p>
+    sich das nicht umstellen.{:else}For the picture to appear, select "own picture" on the page <b>Settings → Power-on → Power-on display</b>
+    (preselected) and write the settings to the radio. This cannot be changed on the radio itself.{/if}</p>
 </section>
 
 <style>

@@ -2,6 +2,7 @@
 // Geschrieben wird eine Liste nur, wenn sie Einträge hat; sonst bleibt die Tabelle im Gerät unverändert.
 
 import { EXTRAS } from './extras';
+import { tr } from '../i18n.svelte';
 
 export const FM_TABLE = EXTRAS.fm; // 0x03400000, Bitfelder bei +0x2040 (belegt) und +0x2050 (Suchlauf)
 export const AM_TABLE = EXTRAS.am; // 0x03880000, Bitfeld bei +0x4200, AM-Zone 1 bei +0x8000
@@ -44,7 +45,7 @@ function setBits(bm: Uint8Array, count: number, bytes: number) {
 
 /** UKW-Tabelle (SLOT Bytes ab FM_TABLE) mit den Sendern füllen; alle im Suchlauf. */
 export function applyFm(table: Uint8Array, list: Station[]): Uint8Array {
-  if (list.length > FM_MAX) throw new RangeError(`Höchstens ${FM_MAX} UKW-Sender`);
+  if (list.length > FM_MAX) throw new RangeError(tr(`Höchstens ${FM_MAX} UKW-Sender`, `At most ${FM_MAX} FM broadcast stations`));
   const t = table.slice();
   for (let i = 0; i < FM_MAX; i++) {
     const s = list[i];
@@ -60,7 +61,7 @@ export function applyFm(table: Uint8Array, list: Station[]): Uint8Array {
 /** Flugfunk-Tabelle füllen und alle Kanäle in AM-Zone 1 legen (A-Kanal = erster). */
 export function applyAm(table: Uint8Array, list: Station[]): Uint8Array {
   if (!list.length) throw new RangeError('Mindestens eine Flugfunk-Frequenz');
-  if (list.length > AM_MAX) throw new RangeError(`Höchstens ${AM_MAX} Flugfunk-Frequenzen`);
+  if (list.length > AM_MAX) throw new RangeError(tr(`Höchstens ${AM_MAX} Flugfunk-Frequenzen`, `At most ${AM_MAX} airband frequencies`));
   const t = table.slice();
   for (let i = 0; i < 256; i++) {
     const s = list[i];

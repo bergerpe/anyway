@@ -5,6 +5,7 @@
 //   +0x60  u32 Downlink in 10 Hz, +0x64 u32 Uplink in 10 Hz
 //   +0x68  u16, +0x6A u16: Subton; bei 67 Hz beide 1 (Original-Software), sonst 0
 // Bahndaten: CelesTrak (frei, CORS erlaubt), nur auf Knopfdruck.
+import { tr } from '../i18n.svelte';
 
 export const SAT_TABLE = 0x04a80000;
 export const SAT_SLOTS = 25;
@@ -61,7 +62,7 @@ export function tleEpoch(t: Tle): Date {
 export function encodeSatellite(info: SatelliteInfo, tle: Tle): Uint8Array {
   const r = new Uint8Array(SAT_SIZE);
   const text = info.name.slice(0, 8).padEnd(8, ' ') + tle.line1.slice(18, 43) + tle.line2.slice(8, 68);
-  if (!/^[\x20-\x7e]{93}$/.test(text)) throw new RangeError(`${info.name}: Bahndaten unvollständig`);
+  if (!/^[\x20-\x7e]{93}$/.test(text)) throw new RangeError(tr(`${info.name}: Bahndaten unvollständig`, `${info.name}: orbital data incomplete`));
   for (let i = 0; i < text.length; i++) r[i] = text.charCodeAt(i);
   const dv = new DataView(r.buffer);
   dv.setUint32(0x60, Math.round(info.downlinkMHz * 1e5), true);
@@ -72,7 +73,7 @@ export function encodeSatellite(info: SatelliteInfo, tle: Tle): Uint8Array {
 
 /** Tabelle (SLOT Bytes ab SAT_TABLE) mit bis zu 25 Satelliten füllen; übrige Plätze 00 wie die Original-Software. */
 export function applySatellites(table: Uint8Array, sats: { info: SatelliteInfo; tle: Tle }[]): Uint8Array {
-  if (sats.length > SAT_SLOTS) throw new RangeError(`Höchstens ${SAT_SLOTS} Satelliten`);
+  if (sats.length > SAT_SLOTS) throw new RangeError(tr(`Höchstens ${SAT_SLOTS} Satelliten`, `At most ${SAT_SLOTS} satellites`));
   const t = table.slice();
   t.fill(0, 0, SAT_SLOTS * SAT_SIZE);
   sats.forEach((s, i) => t.set(encodeSatellite(s.info, s.tle), i * SAT_SIZE));

@@ -14,6 +14,7 @@
 import type { LatLon } from '../geo';
 import { contactsSize } from '../d890/contacts';
 import { countryDistanceKm } from './countries';
+import { tr } from '../i18n.svelte';
 
 export const RADIOID_CSV_URL = 'https://radioid.net/static/user.csv';
 export const RADIOID_DUMPS_URL = 'https://radioid.net/database/dumps';
@@ -71,7 +72,7 @@ export function parseRadioIdCsv(text: string): RadioIdUser[] {
   const head = splitCsv(lines[0] ?? '').map((h) => h.trim().toUpperCase());
   const col = (n: string) => head.indexOf(n);
   const c = { id: col('RADIO_ID'), call: col('CALLSIGN'), first: col('FIRST_NAME'), last: col('LAST_NAME'), city: col('CITY'), state: col('STATE'), country: col('COUNTRY') };
-  if (c.id < 0 || c.call < 0) throw new Error('Das ist keine user.csv von radioid.net (Spalten RADIO_ID und CALLSIGN fehlen).');
+  if (c.id < 0 || c.call < 0) throw new Error(tr('Das ist keine user.csv von radioid.net (Spalten RADIO_ID und CALLSIGN fehlen).', 'This is not a user.csv from radioid.net (columns RADIO_ID and CALLSIGN are missing).'));
   const seen = new Set<number>();
   const users: RadioIdUser[] = [];
   for (let i = 1; i < lines.length; i++) {

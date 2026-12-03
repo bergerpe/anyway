@@ -8,6 +8,7 @@ import { BLOCK, MAX_READ } from '../radio/protocol';
 import type { Region } from './backup';
 import { ADDR } from './codeplug';
 import { CONTACT_SECTION, INDEX_SECTION, MAX_CONTACTS, contactDataAddr, contactIndexAddr, encodeContacts, type ContactInput } from './contacts';
+import { tr } from '../i18n.svelte';
 
 /** Was die Schreibfunktion vom Gerät braucht (AnytoneLink oder ein Testdouble). */
 export interface BlockDevice {
@@ -25,8 +26,8 @@ export function isReserveSlot(addr: number): boolean {
 export function checkRegions(regions: Region[]): void {
   for (const r of regions) {
     const where = `0x${r.addr.toString(16).padStart(8, '0')}`;
-    if (r.addr % BLOCK || r.data.length % BLOCK || !r.data.length) throw new RangeError(`${where}: nicht auf 16 Bytes ausgerichtet`);
-    if (isReserveSlot(r.addr) || isReserveSlot(r.addr + r.data.length - 1)) throw new RangeError(`${where}: liegt in einem Reserveplatz`);
+    if (r.addr % BLOCK || r.data.length % BLOCK || !r.data.length) throw new RangeError(tr(`${where}: nicht auf 16 Bytes ausgerichtet`, `${where}: not aligned to 16 bytes`));
+    if (isReserveSlot(r.addr) || isReserveSlot(r.addr + r.data.length - 1)) throw new RangeError(tr(`${where}: liegt in einem Reserveplatz`, `${where}: lies in a reserve slot`));
   }
 }
 
@@ -97,7 +98,7 @@ export function contactRegions(contacts: ContactInput[]): Region[] {
   const dataLen = enc.data.length + (-enc.data.length & 0xf) + 0xa0;
   const data = new Uint8Array(dataLen);
   data.set(enc.data);
-  if (contacts.length > MAX_CONTACTS) throw new RangeError('Zu viele Kontakte (höchstens 500 000)');
+  if (contacts.length > MAX_CONTACTS) throw new RangeError(tr('Zu viele Kontakte (höchstens 500 000)', 'Too many contacts (at most 500,000)'));
   const out: Region[] = [{ addr: ADDR.contactHeader, data: pad16(enc.header) }];
   for (let off = 0; off < enc.index.length; off += INDEX_SECTION) {
     out.push({ addr: contactIndexAddr(off / 8), data: pad16(enc.index.slice(off, off + INDEX_SECTION)) });

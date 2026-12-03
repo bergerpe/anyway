@@ -1,116 +1,127 @@
 # Anyway
 
-Programmiersoftware für das **AnyTone AT-D890UV**, die im Browser läuft: Linux, macOS, Windows, ohne Installation und
-ohne Treiber. Ein Assistent führt in wenigen Schritten zu einer fertigen Konfiguration für den Amateurfunk – Repeater
-in der Nähe oder je Region, Simplex, APRS, PMR446 zum Mithören – und schreibt sie ins Funkgerät.
+Programming software for the **AnyTone AT-D890UV** that runs in the browser: Linux, macOS, Windows, with no
+installation and no drivers. A wizard guides you in a few steps to a complete amateur radio configuration – repeaters
+nearby or per region, simplex, APRS, PMR446 for listening – and writes it to the radio.
 
-> **Status: Alpha (0.1.0-alpha.1).** Lesen und Schreiben funktionieren und sind am Gerät geprüft. Vor jedem Schreiben
-> speichert Anyway den bisherigen Stand als Rückgängig-Datei. Bitte Fehler melden.
+> **Status: alpha (0.1.0-alpha.1).** Reading and writing work and have been tested on the radio. Before every write,
+> Anyway saves the previous state as an undo file. Please report bugs.
 
-## Funktionen
+The user interface is in German; a guide in English and German is available at
+[www.oe2pdr.org](https://www.oe2pdr.org/en/projects/anyway/). The app itself runs at
+[anyway.oe2pdr.org](https://anyway.oe2pdr.org).
 
-- **Kanäle & Zonen (Assistent):** Rufzeichen → Land und Standort → Betriebsarten (FM, DMR) → Zusatzfunktionen →
-  Repeater → Zonen → Ergebnis. Zonen nach Umkreis oder **je Region** (Bundesland bzw. NUTS-2-Region, Nachbarregionen
-  per Klick auf der Karte); Zonen lassen sich ab- und umordnen.
-- **Feste Kanalplätze:** Jeder Kanal hat dauerhaft dieselbe Nummer und ist am Gerät über den Ziffernblock direkt
-  wählbar (siehe unten).
-- **APRS:** eigenes Rufzeichen und SSID, Pfad WIDE1-1 (weite Pfade sind absichtlich nicht wählbar), Bake aus GPS oder
-  bis zu 8 festen Positionen mit wählbarer Ungenauigkeit, Ortssuche (OpenStreetMap). Seite B bleibt auf dem
-  APRS-Kanal, gesprochen wird auf A.
-- **DMR:** Sprechgruppen, eigene DMR-ID, DMR-Roaming aus den Repeatern in der Nähe.
-- **GPS-Roaming:** Das Gerät wechselt unterwegs selbst zur Zone der Region. Anyway ordnet die 32 Bereiche so an, dass
-  im eigenen Land möglichst überall die richtige Zone gilt (das Gerät nimmt den ersten passenden Eintrag).
-- **Einstellungen:** nur, was im Amateurfunk zählt – Anzeige (Farbpakete, Vorschau wie im Display), Funkbetrieb,
-  Töne, Tasten, GPS und Zeitzone, Bluetooth inkl. KISS-TNC für APRS-Apps, Strom sparen; optional UKW-Radio und
-  Flugfunk. Funktionen nur für den Betriebsfunk (Fernabschaltung u. a.) schaltet Anyway ab.
-- **Kontakte:** DMR-Rufzeichen aus der Datei `user.csv` von radioid.net, nach Ländern gewählt (die Datei lädt man selbst;
-  sie bleibt im Browser).
-- **Satelliten:** aktuelle Bahndaten (CelesTrak) und Frequenzen der FM-Satelliten für die Überflugvorhersage.
-- **Startbild:** eigenes Bild beim Einschalten.
-- **Sicherung:** den ganzen Speicher lesen, als Datei speichern und ohne Funkgerät ansehen.
-- **Offline:** Nach dem ersten Besuch läuft die App samt Repeaterlisten ohne Internet (Service Worker).
+## Features
 
-## Kanalplätze
+- **Channels & zones (wizard):** call sign → country and location → modes (FM, DMR) → extras → repeaters →
+  talk groups → zones → result. Zones by radius or **per region** (state or NUTS 2 region, neighbouring regions with
+  a click on the map); zones can be removed and reordered.
+- **Fixed channel numbers:** every channel keeps the same number and can be selected directly on the keypad (see
+  below).
+- **APRS:** own call sign and SSID, path WIDE1-1 (wide paths are deliberately not offered), beacon from GPS or up to
+  8 fixed positions with selectable ambiguity, place search (OpenStreetMap). Side B stays on the APRS channel, you
+  talk on side A.
+- **DMR:** talk groups suited to the country (BrandMeister and DMR+), one channel each for TS1 and TS2 per repeater,
+  receive group list, own DMR ID, DMR roaming from nearby repeaters.
+- **Hotspot:** simplex or duplex on 70 cm, frequencies from the band plan or entered manually.
+- **GPS roaming:** on the move, the radio switches to the zone of the current region by itself. Anyway arranges the
+  32 areas so that the right zone applies almost everywhere in your own country (the radio takes the first matching
+  entry).
+- **Settings:** only what matters in amateur radio – display (colour sets, preview as on the screen), operation,
+  tones, keys, GPS and time zone, Bluetooth incl. KISS TNC for APRS apps, power saving; optionally FM broadcast radio
+  and airband. Functions meant only for commercial radio (remote kill etc.) are switched off.
+- **Contacts:** DMR call signs from the `user.csv` file of radioid.net, selected by country (you download the file
+  yourself; it stays in the browser).
+- **Satellites:** current orbital data (CelesTrak) and frequencies of the FM satellites for pass prediction.
+- **Boot image:** your own picture at power-on.
+- **Backup:** read the whole memory, save it as a file and view it without the radio.
+- **Offline:** after the first visit, the app including repeater lists works without internet (service worker).
 
-| Nummer | Inhalt |
+## Channel numbers
+
+| Number | Content |
 | --- | --- |
 | 0001 | APRS |
-| 0002–0003 | eigener DMR-Hotspot: Duplex 0002 TS1 (Land, DACH, Europa, Weltweit) und 0003 TS2 (lokal, z. B. 2322); Simplex nur 0002 |
-| 0004–0016 | frei (DMR-Simplex) |
-| 0017–0047 | 2 m Simplex, Nummer = V-Kanal (0040 = V40/S20, 145,500 MHz) |
-| 0050–0079 | 70 cm Simplex, 50 + SU-Kanal (0070 = SU20, 433,500 MHz) |
-| 0081–0096 | PMR446 Kanal 1–16 (80 + Kanal) – Amateurfunk steht vorne |
-| 0100–3999 | Repeater: je Region ein Block zu 100 Plätzen, +00…+59 FM, +60…+99 DMR (je Repeater TS1 und TS2 nebeneinander) |
+| 0002–0003 | own DMR hotspot: duplex 0002 TS1 (country, DACH, Europe, worldwide) and 0003 TS2 (local, e.g. 2322); simplex only 0002 |
+| 0004–0016 | free (DMR simplex) |
+| 0017–0047 | 2 m simplex, number = V channel (0040 = V40/S20, 145.500 MHz) |
+| 0050–0079 | 70 cm simplex, 50 + SU channel (0070 = SU20, 433.500 MHz) |
+| 0081–0096 | PMR446 channels 1–16 (80 + channel) – amateur radio comes first |
+| 0100–3999 | repeaters: one block of 100 numbers per region, +00…+59 FM, +60…+99 DMR (TS1 and TS2 of each repeater side by side) |
 
-Im eigenen Land liegen die Regionen auf den Blöcken 1–9 (Österreich nach Rufzeichenbezirk: OE1 Wien = 0100,
-OE2 Salzburg = 0200 … OE9 Vorarlberg = 0900), die 30 nächsten Regionen der Nachbarländer ab 1000. Das Register
-[`data/channel-slots.json`](data/channel-slots.json) hält vergebene Plätze fest; neue Repeater bekommen freie Plätze,
-weggefallene hinterlassen eine Lücke.
+In your own country, the regions use blocks 1–9 (Austria by call sign district: OE1 Vienna = 0100, OE2 Salzburg =
+0200 … OE9 Vorarlberg = 0900), the 30 nearest regions of neighbouring countries start at 1000. The register
+[`data/channel-slots.json`](data/channel-slots.json) records assigned numbers; new repeaters get free numbers,
+removed ones leave a gap.
 
-## Benutzen
+## Usage
 
-Chrome, Edge oder Chromium (Web Serial). Funkgerät mit dem USB-Kabel anstecken, einschalten, oben rechts „Mit Kabel
-verbinden“ und im Dialog *STM32 Virtual ComPort* wählen. Nach dem Schreiben startet das Gerät neu; danach erneut
-verbinden, Anyway prüft dann, ob alles angekommen ist.
+Chrome, Edge or Chromium (Web Serial). Connect the radio with the USB cable, switch it on, click „Mit Kabel
+verbinden“ (connect with cable) at the top right and select *STM32 Virtual ComPort* in the dialog. After writing,
+the radio restarts; connect again and Anyway checks that everything arrived.
 
-Linux: Das Gerät erscheint als `/dev/ttyACM0` (USB `0483:5740`); der Benutzer braucht die Gruppe `uucp` (Arch) bzw.
-`dialout` (Debian/Ubuntu).
+Linux: the radio appears as `/dev/ttyACM0` (USB `0483:5740`); your user needs the group `uucp` (Arch) or `dialout`
+(Debian/Ubuntu).
 
-## Entwickeln
+## Development
 
-Voraussetzungen: Node.js 22+, Python 3.11+ und für den Datenlauf der
-[Memory Channels Processor](https://gitlab.com/oe3lrt/memory-channels-processor) im `PATH`.
+Requirements: Node.js 22+, Python 3.11+ and, for the data run, the
+[Memory Channels Processor](https://gitlab.com/oe3lrt/memory-channels-processor) in your `PATH`.
 
 ```sh
 npm install
-npm run data      # Repeaterlisten holen, Regionen zuordnen, Kanalplätze vergeben → public/data
-npm run dev       # http://localhost:5173 – in Chrome, Edge oder Chromium öffnen
-npm test          # Unit-Tests (Vitest)
-npm run check     # Typprüfung
-npm run build     # fertige App in dist/
+npm run data      # fetch repeater lists, assign regions, allocate channel numbers → public/data
+npm run dev       # http://localhost:5173 – open in Chrome, Edge or Chromium
+npm test          # unit tests (Vitest)
+npm run check     # type check
+npm run build     # finished app in dist/
 ```
 
-`npm run data` lädt beim ersten Mal die NUTS-Grenzen von Eurostat GISCO nach `.cache/`. Ändert der Lauf
-`data/channel-slots.json`, gehört die Datei ins Repository – sonst wandern die Nummern neuer Repeater.
+On first run, `npm run data` downloads the NUTS boundaries from Eurostat GISCO into `.cache/`. If the run changes
+`data/channel-slots.json`, commit the file – otherwise the numbers of new repeaters will move.
 
-Werkzeuge für die Kommandozeile (`tools/`):
+Command line tools (`tools/`):
 
-| Datei | Zweck |
+| File | Purpose |
 | --- | --- |
-| `build_data.py` | Datenlauf: Repeaterlisten mit dem Memory Channels Processor |
-| `assign_regions.py` | Repeater ihrer NUTS-Region zuordnen, Regionsliste, Karte, GPS-Roaming-Raster |
-| `channel_slots.py` | feste Kanalplätze und Nummernregister |
-| `anytone.py` | Funkgerät abfragen, Speicher lesen, komplette Sicherung |
-| `anytone_write.py` | vorsichtig schreiben (nur mit `--ja`, immer mit Rückgängig-Datei) – für Versuche |
-| `d890_decode.py`, `backup_diff.py`, `dump_to_backup.py` | Speicherabzüge dekodieren und vergleichen |
-| `config_to_cps_csv.py` | Konfiguration als CSV für die Original-Software |
+| `build_data.py` | data run: repeater lists via the Memory Channels Processor |
+| `assign_regions.py` | assign repeaters to their NUTS region, region list, map, GPS roaming grid |
+| `channel_slots.py` | fixed channel numbers and number register |
+| `talkgroups.py` | DMR talk group catalogue (BrandMeister API, DMR+ IPSC2 of the ÖVSV) |
+| `anytone.py` | query the radio, read memory, full backup |
+| `anytone_write.py` | careful writing (only with `--ja`, always with an undo file) – for experiments |
+| `d890_decode.py`, `backup_diff.py`, `dump_to_backup.py` | decode and compare memory dumps |
+| `config_to_cps_csv.py` | configuration as CSV for the original software |
 
-## Aufbau
+## Structure
 
-| Pfad | Inhalt |
+| Path | Content |
 | --- | --- |
-| `src/App.svelte` | Rahmen: Menü, Verbindung, Seiten |
-| `src/lib/ui/` | Seiten und Bausteine der Oberfläche (Svelte) |
-| `src/lib/planner.ts` | Assistent → Konfiguration: Repeaterauswahl, Kanäle, Zonen, APRS, GPS-Roaming, Hotspot |
-| `src/lib/talkgroups.ts` | DMR-Sprechgruppen: Katalog (BrandMeister, DMR+ des ÖVSV; `tools/talkgroups.py`), Vorschlag je Land, Hotspot-Frequenzen |
-| `src/lib/channelplan.ts` | feste Kanalplätze |
-| `src/lib/gpsroaming.ts` | Planung der GPS-Roaming-Liste |
-| `src/lib/model/` | geräteunabhängige Konfiguration, Länder und Bandpläne |
-| `src/lib/radio/` | Kabelprotokoll und Web-Serial-Verbindung |
-| `src/lib/d890/` | alles Gerätespezifische: Speicheraufbau lesen und schreiben, Einstellungen, APRS, Kontakte, Satelliten |
-| `src/lib/data/` | Repeaterlisten und Regionen laden |
-| `docs/` | Protokoll und Speicheraufbau des D890UV |
+| `src/App.svelte` | frame: menu, connection, pages |
+| `src/lib/ui/` | pages and UI components (Svelte) |
+| `src/lib/planner.ts` | wizard → configuration: repeater selection, channels, zones, APRS, GPS roaming, hotspot |
+| `src/lib/talkgroups.ts` | DMR talk groups: catalogue, suggestion per country, hotspot frequencies |
+| `src/lib/channelplan.ts` | fixed channel numbers |
+| `src/lib/gpsroaming.ts` | planning of the GPS roaming list |
+| `src/lib/model/` | device-independent configuration, countries and band plans |
+| `src/lib/radio/` | cable protocol and Web Serial connection |
+| `src/lib/d890/` | everything device-specific: memory layout read and write, settings, APRS, contacts, satellites |
+| `src/lib/data/` | loading repeater lists and regions |
+| `docs/` | protocol and memory layout of the D890UV |
 
-## Daten und Lizenzen
+Code comments and the documents in `docs/` are mostly in German.
 
-- Repeaterlisten: ÖVSV, DARC, USKA und weitere, aufbereitet mit dem Memory Channels Processor von OE3LRT (Lizenzen
-  der Quellen in der App unter „Datenquellen“).
-- Regionsgrenzen: © EuroGeographics (Eurostat GISCO, NUTS 2024).
-- Ortssuche: © OpenStreetMap-Mitwirkende (Nominatim, nur auf Knopfdruck).
-- Bahndaten: CelesTrak.
-- Kontakte: Callsign data from [RadioID.net](https://radioid.net) – die Datei wird nicht mitgeliefert.
+## Data and licenses
 
-## Lizenz
+- Repeater lists: ÖVSV, DARC, USKA and others, prepared with the Memory Channels Processor by OE3LRT (licenses of
+  the sources in the app under „Datenquellen“).
+- Talk groups: BrandMeister and DMR+ IPSC2 of the ÖVSV.
+- Region boundaries: © EuroGeographics (Eurostat GISCO, NUTS 2024).
+- Place search: © OpenStreetMap contributors (Nominatim, only on request).
+- Orbital data: CelesTrak.
+- Contacts: Callsign data from [RadioID.net](https://radioid.net) – the file is not included.
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md): frei für jede nicht-kommerzielle Nutzung.
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free for any noncommercial use.
 © 2026 Peter Berger, OE2PDR.

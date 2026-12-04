@@ -150,6 +150,7 @@ const MAX_FIXES = 8;
 const APRS_POWER = 2; // APRS +0x3B: Sendeleistung wie im Kanal (0 Lo, 1 Mi, 2 Hi, 3 Turbo); Lo kommt oft nicht durch
 const APRS_REPORT = 0x35; // Kanal: APRS Report Type (0 Off, 1 Analog), Runde 1
 const UPLOAD_BEACON = 0x0d;
+const APRS_TX_TONE = 0x0c; // APRS +0x0C: "APRS TX Tone", 0 off, 1 on (round 34)
 const APRS_TEXT = 0x200;
 const APRS_TEXT_BYTES = 0x60;
 const SATE_LOCAL_KIND = 0x14e; // Einstellungen: Bake aus GPS (0) oder FIX 1–8
@@ -460,6 +461,7 @@ export function applyConfig(old: Map<number, Uint8Array>, config: RadioConfig): 
     b[0x23] = a.ssid;
     putAscii(b, 0x24, a.path, 0x15);
     b[0x3b] = APRS_POWER;
+    b[APRS_TX_TONE] = 0; // own beacon not played on the speaker (round 34; factory after a reset: 1 = on)
     b[0x39] = a.symbol.charCodeAt(0);
     b[0x3a] = a.symbol.charCodeAt(1);
     b.set(bcd(Math.round(a.frequencyMHz * 1e5)), 0xac); // Sendefrequenz 1, auf sie verweist der APRS-Kanal (Index 0)

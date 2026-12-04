@@ -23,14 +23,15 @@ export interface ColorPackage {
   channel: [NameColor, NameColor]; // A, B
   zone: [NameColor, NameColor];
   standby: CharColor;
+  callsign: NameColor; // last caller / call sign (CPS "Call Sign Display Color", factory red)
   night?: boolean; // setzt Nachtmodus und Helligkeit 1
 }
 
 export const COLOR_PACKAGES: ColorPackage[] = [
-  { id: 'clear', label: 'Klar', hint: 'Kanal weiß, Zone gelb – gut lesbar', channel: ['Weiß', 'Weiß'], zone: ['Gelb', 'Gelb'], standby: 'Weiß' },
-  { id: 'split', label: 'A/B getrennt', hint: 'Seite B türkis/blau, z. B. für APRS auf B', channel: ['Weiß', 'Türkis'], zone: ['Gelb', 'Blau'], standby: 'Weiß' },
-  { id: 'night', label: 'Nacht', hint: 'Orange und Rot, gedimmt – blendet nicht', channel: ['Orange', 'Orange'], zone: ['Rot', 'Rot'], standby: 'Orange', night: true },
-  { id: 'factory', label: 'Werkseinstellung', hint: 'alles gelb', channel: ['Gelb', 'Gelb'], zone: ['Gelb', 'Gelb'], standby: 'Weiß' },
+  { id: 'clear', label: 'Klar', hint: 'Kanal weiß, Zone gelb – gut lesbar', channel: ['Weiß', 'Weiß'], zone: ['Gelb', 'Gelb'], standby: 'Weiß', callsign: 'Gelb' },
+  { id: 'split', label: 'A/B getrennt', hint: 'Seite B türkis/blau, z. B. für APRS auf B', channel: ['Weiß', 'Türkis'], zone: ['Gelb', 'Blau'], standby: 'Weiß', callsign: 'Gelb' },
+  { id: 'night', label: 'Nacht', hint: 'Orange und Rot, gedimmt – blendet nicht', channel: ['Orange', 'Orange'], zone: ['Rot', 'Rot'], standby: 'Orange', callsign: 'Orange', night: true },
+  { id: 'factory', label: 'Werkseinstellung', hint: 'alles gelb, Rufzeichen rot', channel: ['Gelb', 'Gelb'], zone: ['Gelb', 'Gelb'], standby: 'Weiß', callsign: 'Rot' },
 ];
 
 /** Auswahlliste „Auto Backlight Duration“ (Index = gespeicherter Wert, 0 = immer an). */
@@ -188,7 +189,7 @@ export const defaultSettings = (callsign = ''): RadioSettings => ({
 // Offsets in der Einstellungs-Tabelle (docs/memory-map.md, Runden 3/4/17)
 const O = {
   showFrequency: 0x01, brightness: 0x26, backlight: 0x27, subChannel: 0x2d, lastCaller: 0x4d, showTime: 0x51,
-  callDisplay: 0xaf, standbyColor: 0xc0, txBacklight: 0xe0, rxBacklight: 0xe5, channelColorA: 0xe3,
+  callDisplay: 0xaf, callsignColor: 0xbc, standbyColor: 0xc0, txBacklight: 0xe0, rxBacklight: 0xe5, channelColorA: 0xe3,
   channelColorB: 0x109, zoneColorA: 0x10d, zoneColorB: 0x10e, dmrInfo: 0x110, nightMode: 0x14d,
   keyShort: 0x10, keyLong: 0x41, longPress: 0x46, keyLock: 0x02,
   fmMonitor: 0x2b,
@@ -217,6 +218,8 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   t[O.zoneColorA] = name(pkg.zone[0]);
   t[O.zoneColorB] = name(pkg.zone[1]);
   t[O.standbyColor] = CHAR_COLORS.indexOf(pkg.standby);
+  t[O.callsignColor] = name(pkg.callsign); // round 34
+
   t[O.brightness] = int(d.brightness, 1, 5, tr('Helligkeit', 'Brightness')) - 1;
   t[O.backlight] = int(d.backlight, 0, BACKLIGHT.length - 1, tr('Beleuchtung', 'Backlight'));
   t[O.txBacklight] = int(d.txBacklightS, 0, 30, tr('Beleuchtung beim Senden', 'Backlight when transmitting'));

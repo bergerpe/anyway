@@ -317,6 +317,7 @@ Determined in round 5, values according to `APRS.CSV`; decoder `src/lib/d890/apr
 | --- | --- |
 | `0x00` | dec path: 0 = path A, 1 = path B ✓ (round 15) |
 | `0x0A` | manual TX interval in s ✓ |
+| `0x0C` | "APRS TX Tone": own beacon on the speaker, 0 off, 1 on ✓ (round 34; on after a settings reset, off in all earlier rounds) |
 | `0x0D` | upload beacon: 0 GPS, 1 fixed position ✓ (round 22; which FIX: settings `0x14E`) |
 | `0x0B` | auto TX interval, index n = 45 + 15·n seconds (round 5: 120 s → 5; formula as for other AnyTone models, 600 s → 37 still to be checked on the radio) |
 | `0x0E`–`0x15` | fixed position: latitude degrees, minutes, hundredths of minutes, N/S; longitude likewise, E/W ✓ |
@@ -374,7 +375,9 @@ colour 0 orange, 1 red, 2 yellow, 3 green, 4 cyan, 5 blue, 6 white; standby font
 (index). Last caller `0x4D`: 0 off, 1 ID, 2 call sign, 3 both. Call display mode `0xAF`: 0 talker alias off, 1 call
 sign, 2 name. Round 18 (written with Anyway, checked on the radio): brightness `0x26` = level − 1 ✓; `0x110`
 bit 0/1/2 = channel type/time slot/CC ✓; `0xE0`/`0xE5` = seconds (0 = off or always), only visible in the original
-software. Not in the radio menu, therefore still open: call sign colour, volume bar.
+software. Not in the radio menu, therefore still open: volume bar.
+Round 34 (2026-12-04, changed in the original software, read before/after): `0xBC` call sign colour ("Call Sign
+Display Color", colour list as for channel names; factory 1 = red) ✓.
 Round 20 (changed on the radio): `0x28` GPS on/off ✓, `0x30` time zone (14 = UTC+1, 15 = UTC+2) ✓; full list
 (screenshots round 22): 0 UTC−12 … 8 UTC−4, 9 −3:30, 10 −3, 11 −2, 12 −1, 13 UTC, 14 +1, 15 +2, 16 +3, 17 +3:30,
 18 +4, 19 +4:30, 20 +5, 21 +5:30, 22 +5:45, 23 +6, 24 +7, 25 +8, 26 +8:30, 27 +9, 28 +9:30, 29 +10, 30 +10:30,

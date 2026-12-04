@@ -43,7 +43,7 @@ const OPTIONS_EN: Record<string, string> = {
   Klar: 'Clear', 'Kanal weiß, Zone gelb – gut lesbar': 'Channel white, zone yellow – easy to read',
   'A/B getrennt': 'A/B separate', 'Seite B türkis/blau, z. B. für APRS auf B': 'Side B cyan/blue, e.g. for APRS on B',
   Nacht: 'Night', 'Orange und Rot, gedimmt – blendet nicht': 'Orange and red, dimmed – no glare',
-  Werkseinstellung: 'Factory setting', 'alles gelb': 'all yellow',
+  Werkseinstellung: 'Factory setting', 'alles gelb, Rufzeichen rot': 'all yellow, call sign red',
   // general
   aus: 'off', 'immer an': 'always on', alle: 'all', Auto: 'Auto',
   Rufzeichen: 'call sign', 'Rufzeichen und ID': 'call sign and ID', 'DMR-ID': 'DMR ID',

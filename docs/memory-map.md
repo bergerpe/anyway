@@ -317,7 +317,7 @@ Determined in round 5, values according to `APRS.CSV`; decoder `src/lib/d890/apr
 | --- | --- |
 | `0x00` | dec path: 0 = path A, 1 = path B ✓ (round 15) |
 | `0x0A` | manual TX interval in s ✓ |
-| `0x0C` | "APRS TX Tone": own beacon on the speaker, 0 off, 1 on ✓ (round 34; on after a settings reset, off in all earlier rounds) |
+| `0x0C` | CPS "APRS TX Tone": 1 = beacon is sent (and heard on the speaker), 0 = no beacon at all (round 35, presumably; 0 in the early rounds without a working beacon, 1 after the reset in round 32) |
 | `0x0D` | upload beacon: 0 GPS, 1 fixed position ✓ (round 22; which FIX: settings `0x14E`) |
 | `0x0B` | auto TX interval, index n = 45 + 15·n seconds (round 5: 120 s → 5; formula as for other AnyTone models, 600 s → 37 still to be checked on the radio) |
 | `0x0E`–`0x15` | fixed position: latitude degrees, minutes, hundredths of minutes, N/S; longitude likewise, E/W ✓ |

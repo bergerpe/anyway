@@ -289,7 +289,7 @@ describe('APRS', () => {
     });
     expect(decodeSettings(img)!.raw.SateLocalKind).toBe(0);
     expect(img.read(0x0350100d, 1)![0]).toBe(0); // Upload Beacon: GPS
-    expect(img.read(0x0350100c, 1)![0]).toBe(0); // APRS TX Tone off (round 34)
+    expect(img.read(0x0350100c, 1)![0]).toBe(1); // APRS TX Tone on, otherwise no beacon (round 35)
     expect(a.txPowerIndex).toBe(2); // Hi
     const ch = (n: number) => img.read(channelAddr(n), 0x80)!;
     // nur der APRS-Kanal sendet (Report Type) und empfängt (APRS RX) APRS

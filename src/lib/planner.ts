@@ -372,7 +372,14 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   const off = new Set(a.zonesOff ?? []);
   const order = a.zoneOrder ?? [];
   const base = (z: Zone) => (z.key ?? '').split('#')[0];
-  const rank = (z: Zone) => { const i = order.indexOf(base(z)); return i < 0 ? Infinity : i; };
+  // Default without a chosen order: repeater zones first, then APRS, PMR446, hotspot and simplex at the very end
+  const TAIL = ['aprs', 'pmr', 'hotspot', 'simplex'];
+  const rank = (z: Zone) => {
+    const i = order.indexOf(base(z));
+    if (i >= 0) return i;
+    const t = TAIL.indexOf(base(z));
+    return t < 0 ? 1e6 : 1e6 + 1 + t;
+  };
   const kept = zones.filter((z) => base(z) === 'aprs' || !off.has(base(z)))
     .map((z, i) => ({ z, i })).sort((x, y) => rank(x.z) - rank(y.z) || x.i - y.i).map((x) => x.z);
   zones.splice(0, zones.length, ...kept);

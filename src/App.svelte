@@ -9,6 +9,8 @@
   import { connect, disconnect, radio, serialSupported } from './lib/radio/connection.svelte';
   import { unsupportedReason } from './lib/radio/protocol';
   import { i18n, setLang, tr } from './lib/i18n.svelte';
+  import { update } from './lib/update.svelte';
+  import { writeBusy } from './lib/d890/writejob.svelte';
 
   type Page = 'wizard' | 'settings' | 'satellites' | 'contacts' | 'bootimage' | 'device';
   let page = $state<Page>('wizard');
@@ -84,6 +86,12 @@
       </div>
     </header>
 
+    {#if update.available}
+      <p class="note update">{tr(`Eine neue Version von Anyway${update.version ? ` (${update.version})` : ''} ist verfügbar.`, `A new version of Anyway${update.version ? ` (${update.version})` : ''} is available.`)}
+        <button class="primary" onclick={() => location.reload()} disabled={writeBusy()}
+                title={writeBusy() ? tr('Erst nach dem Schreibvorgang', 'Only after the write') : ''}>{tr('Jetzt laden', 'Load now')}</button>
+        <span class="hint">{tr('Die Antworten im Assistenten bleiben erhalten; die Kabelverbindung und eine geöffnete Sicherung müssen danach neu hergestellt bzw. geöffnet werden.', 'Your wizard answers are kept; the cable connection and an opened backup have to be set up or opened again afterwards.')}</span></p>
+    {/if}
     {#if radio.error}<p class="note error">{radio.error}</p>{/if}
     {#if radio.state === 'connected' && unsupportedReason(radio.identity)}
       <p class="note error">{tr(`Dieses Funkgerät meldet sich als „${radio.identity?.model}“. Anyway ist nur für das AT-D890UV gebaut: Lesen geht, Schreiben ist gesperrt.`,

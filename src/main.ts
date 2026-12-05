@@ -2,10 +2,13 @@ import { mount } from 'svelte'
 import '@fontsource-variable/jetbrains-mono/wght.css'
 import './app.css'
 import App from './App.svelte'
+import { startUpdateCheck } from './lib/update.svelte'
 
 const app = mount(App, {
   target: document.getElementById('app')!,
 })
+
+startUpdateCheck()
 
 export default app
 

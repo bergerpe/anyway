@@ -7,7 +7,7 @@ import { unsupportedReason } from '../radio/protocol';
 import { checkRegions, readRegions, verifyRegions, writeRegions } from './write';
 import { tr } from '../i18n.svelte';
 
-export type WriteKind = 'contacts' | 'bootimage' | 'config' | 'settings' | 'satellites';
+export type WriteKind = 'contacts' | 'bootimage' | 'config' | 'settings' | 'satellites' | 'restore';
 
 export const writeJob = $state<{
   kind: WriteKind | null;
@@ -20,7 +20,7 @@ export const writeJob = $state<{
 
 export const writeBusy = () => ['undo', 'write', 'verify'].includes(writeJob.phase);
 
-function saveFile(name: string, text: string) {
+export function saveFile(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   URL.revokeObjectURL(url);
@@ -90,6 +90,25 @@ export async function startTableWrite(
     }));
     writeJob.phase = 'write';
     writeJob.progress = 0;
+    await writeRegions(link, regions, (d, t) => (writeJob.progress = d / t));
+    writeJob.phase = 'restart';
+    await disconnect();
+  } catch (e) {
+    writeJob.phase = 'idle';
+    writeJob.error = (e as Error).message;
+  }
+}
+
+/** Writes regions whose undo file was already saved (restore: full backup of the previous state). */
+export async function startPlannedWrite(kind: WriteKind, regions: Region[]): Promise<void> {
+  const link = radio.link;
+  if (!link || !radio.identity || writeBusy()) return;
+  Object.assign(writeJob, { kind, regions, error: null, info: null, progress: 0 });
+  const bad = unsupportedReason(radio.identity);
+  if (bad) { writeJob.error = bad; return; }
+  try {
+    checkRegions(regions);
+    writeJob.phase = 'write';
     await writeRegions(link, regions, (d, t) => (writeJob.progress = d / t));
     writeJob.phase = 'restart';
     await disconnect();

@@ -4,6 +4,7 @@
   import { downloadBackup, loaded, openBackupFile, setBackup } from '../d890/state.svelte';
   import HexReader from './HexReader.svelte';
   import CodeplugView from './CodeplugView.svelte';
+  import Restore from './Restore.svelte';
   import { i18n, tr } from '../i18n.svelte';
 
   let busy = $state(false);
@@ -45,7 +46,7 @@
 </script>
 
 <h2>{tr('Sicherung', 'Backup')}</h2>
-<p class="hint">{tr('Den ganzen Speicher des Funkgeräts lesen und als Datei aufheben – oder eine gespeicherte Sicherung ansehen.', 'Read the entire memory of the radio and keep it as a file – or view a saved backup.')}</p>
+<p class="hint">{tr('Den ganzen Speicher des Funkgeräts lesen und als Datei aufheben – oder eine gespeicherte Sicherung ansehen und ins Funkgerät zurückschreiben.', 'Read the entire memory of the radio and keep it as a file – or view a saved backup and restore it to the radio.')}</p>
 
 <div class="grid">
   {#if radio.state !== 'connected'}
@@ -85,7 +86,7 @@
 
   <section class="card">
     <span class="label">{tr('Sicherungsdatei', 'Backup file')}</span>
-    <p class="hint">{tr('Eine gespeicherte Sicherung ansehen – funktioniert auch ohne Funkgerät und offline.', 'View a saved backup – also works without the radio and offline.')}</p>
+    <p class="hint">{tr('Eine gespeicherte Sicherung oder Rückgängig-Datei öffnen – ansehen geht auch ohne Funkgerät und offline.', 'Open a saved backup or undo file – viewing also works without the radio and offline.')}</p>
     <label class="file">
       <input type="file" accept=".json,application/json" onchange={onFile} />
       <span>{tr('Sicherung öffnen …', 'Open backup …')}</span>
@@ -108,6 +109,7 @@
     </div>
     {#if !l.saved}<p class="note">{tr('Bitte die Sicherung als Datei speichern – sie ist die Grundlage, um später zum jetzigen Stand zurückzukehren.', 'Please save the backup as a file – it lets you return to the current state later.')}</p>{/if}
     <CodeplugView codeplug={l.codeplug} />
+    <Restore backup={l.backup} />
   </section>
 {/if}
 

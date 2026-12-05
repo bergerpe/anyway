@@ -13,6 +13,12 @@ Legend: ✓ confirmed on all examples · ? assumption, to be verified
   `0x00440000` to `0x08000000`, then read every 64 KB block containing data in full (about 3 minutes).
   Reason: there are pages whose first 16 bytes are empty (`ff`) although data follows.
 - Backup file: JSON `{"format": "anyway.d890uv.backup", "version": 1, "radio": …, "regions": [{"addr", "data" (Base64)}]}`.
+- Restore (`src/lib/d890/restore.ts`; round 36, 2026-12-05: APRS interval and current channel changed, compare showed
+  only `0x03500000`, written and verified, radio back on the old values ✓): first a fresh full backup of the current state
+  (saved as undo file), then per main table X (`0x01000000`–`0x08000000`) compare without slot markers and write the
+  used blocks of every differing table, like the original software. Never: reserve slots, firmware below
+  `0x01000000`, `0x04F80000`. Unknown tables only on request. Tables that are empty in the backup cannot be emptied
+  (untested). Undo files only cover their own tables.
 - Comparing two backups: `tools/backup_diff.py --nur-tabellen BEFORE.json AFTER.json` (without copies).
 
 ## Writing (USB capture of the original software, round 7)

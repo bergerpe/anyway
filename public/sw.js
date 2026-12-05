@@ -1,6 +1,7 @@
 // Offline-Betrieb: App und Repeaterlisten nach dem ersten Besuch aus dem Browser-Speicher.
 // - Programmdateien (assets/ mit Hash im Namen): einmal laden, danach aus dem Speicher.
-// - Seite und Daten (index.html, data/*.json): zuerst aus dem Netz, ohne Netz aus dem Speicher.
+// - Seite und Daten (index.html, data/*.json, version.json): zuerst aus dem Netz, ohne Netz aus dem Speicher.
+//   Online is always asked from the server (no-cache), so a new version is not hidden by the browser's HTTP cache.
 const CACHE = 'anyway-v1';
 
 self.addEventListener('install', (e) => {
@@ -31,7 +32,7 @@ self.addEventListener('fetch', (e) => {
   }
 
   e.respondWith(
-    fetch(req)
+    fetch(req.url, { cache: req.cache === 'no-store' ? 'no-store' : 'no-cache', credentials: 'same-origin' })
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;

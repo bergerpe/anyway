@@ -224,6 +224,24 @@ describe('Sprechgruppen und Hotspot', () => {
     expect(other.channels.find((c) => c.mode === 'dmr')!.dmr!.talkgroup).toBe(2322);
   });
 
+  it('sends on the chosen TS1/TS2 groups and leaves unticked groups out of the RX list', () => {
+    const reps = selectRepeaters(answers(), data);
+    const cfg = buildConfig(answers({ talkgroups: [4000, 232, 2322, 91, 9990], txGroups: { ts1: 91, ts2: 232 }, rxOff: [91] }), reps, common);
+    const dmr = cfg.channels.filter((c) => c.mode === 'dmr');
+    expect(dmr.filter((c) => c.dmr!.timeslot === 1).every((c) => c.dmr!.talkgroup === 91)).toBe(true);
+    expect(dmr.filter((c) => c.dmr!.timeslot === 2).every((c) => c.dmr!.talkgroup === 232)).toBe(true);
+    expect(cfg.rxGroup).toEqual({ name: 'Anyway', talkgroups: [232, 2322] });
+    // groups not (or no longer) in the list fall back to the defaults; 'regional' = state of the repeater
+    const fallback = buildConfig(answers({ talkgroups: [232, 2322], txGroups: { ts1: 4711, ts2: 'regional' } }), reps, common);
+    expect(fallback.channels.filter((c) => c.mode === 'dmr').map((c) => c.dmr!.talkgroup)).toEqual(expect.arrayContaining([232, 2322]));
+    expect(fallback.channels.filter((c) => c.mode === 'dmr' && c.dmr!.timeslot === 1).every((c) => c.dmr!.talkgroup === 232)).toBe(true);
+    // hotspot follows the same choice
+    const hs = buildConfig(answers({ callsign: 'oe2pdr', talkgroups: [232, 2322, 91], txGroups: { ts1: 91, ts2: 232 }, hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.375, colorCode: 1 } }), [], common);
+    expect(hs.channels.filter((c) => c.name.startsWith('Hotspot')).map((c) => c.dmr!.talkgroup)).toEqual([91, 232]);
+    // nothing heard → no RX list
+    expect(buildConfig(answers({ talkgroups: [232], rxOff: [232] }), [], common).rxGroup).toBeUndefined();
+  });
+
   it('legt den Hotspot auf 0002 an: TS1 (wählbar TS2), Lo, Duplex mit Ablage in einem Kanal', () => {
     const s = buildConfig(answers({ hotspot: { kind: 'simplex', rxMHz: 432.6, txMHz: 999, colorCode: 1 } }), [], common);
     const h = s.channels.filter((c) => s.zones.find((z) => z.key === 'hotspot')!.channelIds.includes(c.id));

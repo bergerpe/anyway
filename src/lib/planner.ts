@@ -42,6 +42,10 @@ export interface WizardAnswers {
   talkgroups?: number[];
   /** Eigene Namen für Sprechgruppen (z. B. von Hand eingegebene Nummern) */
   talkgroupNames?: Record<number, string>;
+  /** Transmit group of the repeater/hotspot channels: TS1 default national group, TS2 default 'regional' (state of the repeater) */
+  txGroups?: { ts1?: number; ts2?: number | 'regional' };
+  /** Groups that stay out of the RX group list (not heard) */
+  rxOff?: number[];
   /** Eigener DMR-Hotspot (70 cm): Frequenzen aus Sicht des Funkgeräts (rx = Sendefrequenz des Hotspots) */
   hotspot?: Hotspot;
 }
@@ -77,9 +81,9 @@ export const defaultAnswers = (): WizardAnswers => ({
   hotspot: { kind: 'none', rxMHz: 432.6, txMHz: 432.6, colorCode: 1, timeslot: 1 },
 });
 
-/** RX-Gruppenliste: alle hörbaren Gruppen der Liste (ohne Trennen und private Rufe), höchstens 64. */
-function rxGroupOf(talkgroups: TalkGroup[]): RadioConfig['rxGroup'] {
-  const ids = talkgroups.filter((t) => t.kind === 'group' && !isControl(t.id)).map((t) => t.id);
+/** RX-Gruppenliste: alle hörbaren Gruppen der Liste (ohne Trennen, private Rufe und abgewählte), höchstens 64. */
+function rxGroupOf(talkgroups: TalkGroup[], off: number[] = []): RadioConfig['rxGroup'] {
+  const ids = talkgroups.filter((t) => t.kind === 'group' && !isControl(t.id) && !off.includes(t.id)).map((t) => t.id);
   return ids.length ? { name: 'Anyway', talkgroups: ids.slice(0, RX_GROUP_MAX) } : undefined;
 }
 
@@ -215,7 +219,12 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   const nets = a.nets?.length ? a.nets : ['bm', 'plus'] as Net[];
   const talkgroups: TalkGroup[] = a.modes.dmr ? talkgroupList(chosenTalkgroups(a), nets, a.talkgroupNames) : [];
   const groups = talkgroups.filter((t) => !isControl(t.id));
-  const txTg = groups.some((t) => t.id === region.dmrNationalTg) ? region.dmrNationalTg : groups[0]?.id ?? region.dmrNationalTg;
+  const chosenTs1 = a.txGroups?.ts1;
+  const txTg = chosenTs1 != null && groups.some((t) => t.id === chosenTs1) ? chosenTs1
+    : groups.some((t) => t.id === region.dmrNationalTg) ? region.dmrNationalTg : groups[0]?.id ?? region.dmrNationalTg;
+  // TS2: chosen group from the list, otherwise the group of the repeater's state (or 9)
+  const chosenTs2 = a.txGroups?.ts2;
+  const ts2Fixed = typeof chosenTs2 === 'number' && groups.some((t) => t.id === chosenTs2) ? chosenTs2 : null;
   if (a.modes.dmr && !talkgroups.some((t) => t.id === txTg)) talkgroups.unshift(...talkgroupList([txTg], nets, a.talkgroupNames));
 
   const zone = (name: string, list: Channel[], key: string) => {
@@ -251,7 +260,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     if (a.modes.dmr && e.dmr) {
       // Je Repeater zwei Kanäle: TS1 mit der Landesgruppe, TS2 mit der regionalen Gruppe (Bundesland) bzw. 9
       for (const ts of [1, 2] as const) {
-        const tg = ts === 1 ? txTg : regionalTalkgroup(e);
+        const tg = ts === 1 ? txTg : ts2Fixed ?? regionalTalkgroup(e);
         ts2Groups.add(tg);
         dmr.push({
           id: id(), number: repeaterNumber(blockOf(e), e, 'dmr', ts), name: repeaterName(e, a.naming, techTag(e, ts), used), mode: 'dmr',
@@ -321,7 +330,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     const list: Channel[] = slots.map((ts, k) => ({
       id: id(), number: HOTSPOT_NUMBER + k, name: uniqueName(`Hotspot TS${ts}`, used),
       mode: 'dmr', rxMHz: rx, txMHz: tx, bandwidthKHz: 12.5, power: 'low',
-      dmr: { colorCode: cc, timeslot: ts, talkgroup: ts === 2 && slots.length === 2 ? localTg : txTg }, scan: false, hotspot: true,
+      dmr: { colorCode: cc, timeslot: ts, talkgroup: ts === 2 && slots.length === 2 ? ts2Fixed ?? localTg : txTg }, scan: false, hotspot: true,
     }));
     for (const c of list) if (!talkgroups.some((t) => t.id === c.dmr!.talkgroup)) talkgroups.push(...talkgroupList([c.dmr!.talkgroup], nets, a.talkgroupNames));
     zone('Hotspot', list, 'hotspot');
@@ -431,7 +440,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     zones,
     talkgroups,
     talkgroupsReplace: a.modes.dmr || undefined,
-    rxGroup: a.modes.dmr ? rxGroupOf(talkgroups) : undefined,
+    rxGroup: a.modes.dmr ? rxGroupOf(talkgroups, a.rxOff) : undefined,
     aprs: a.features.aprs ? aprsSettings(a, region.aprsMHz) : undefined,
     gpsRoaming: gpsRoaming.length ? { entries: gpsRoaming, on: !!a.features.gpsRoamingOn } : undefined,
     roaming: { enabled: a.modes.dmr && a.features.roaming !== false && channels.some((c) => c.mode === 'dmr'), auto: !!a.features.autoRoaming },

@@ -185,6 +185,19 @@
   const moveTg = (i: number, d: -1 | 1) => editTg((ids) => { [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; });
   const removeTg = (i: number) => editTg((ids) => ids.splice(i, 1));
   const addTg = (id: number) => editTg((ids) => { if (!ids.includes(id)) ids.push(id); });
+  // Transmit groups for TS1/TS2 and the "hear" ticks (RX group list)
+  const listenable = $derived(tgIds.filter((id) => !isControl(id)));
+  const ts1Tg = $derived(a.txGroups?.ts1 != null && listenable.includes(a.txGroups.ts1) ? a.txGroups.ts1
+    : listenable.includes(national) ? national : listenable[0] ?? national);
+  const ts2Sel = $derived(typeof a.txGroups?.ts2 === 'number' && listenable.includes(a.txGroups.ts2) ? String(a.txGroups.ts2) : 'regional');
+  const setTx = (ts: 'ts1' | 'ts2', v: string) => { a.txGroups = { ...(a.txGroups ?? {}), [ts]: v === 'regional' ? 'regional' : Number(v) }; };
+  const hears = (id: number) => !isControl(id) && !(a.rxOff ?? []).includes(id);
+  function toggleHear(id: number) {
+    const off = new Set(a.rxOff ?? []);
+    if (off.has(id)) off.delete(id); else off.add(id);
+    a.rxOff = [...off];
+  }
+  const heardCount = $derived(listenable.filter((id) => hears(id)).length);
   function renameTg(id: number, name: string) {
     const names = { ...(a.talkgroupNames ?? {}) };
     if (name.trim()) names[id] = name.trim().slice(0, 16); else delete names[id];
@@ -202,7 +215,6 @@
     return /^\d{1,8}$/.test(tgQuery.trim()) && n > 0 && n <= 16777215 && !tgIds.includes(n) && !catalogGroup(n) ? n : null;
   });
   const netsOf = (id: number) => { const g = catalogGroup(id); return g ? (['bm', 'plus'] as Net[]).filter((n) => g[n] != null).map((n) => NETS[n]).join(' · ') : tr('eigene', 'own'); };
-  const groupCount = $derived(tgIds.filter((id) => !isControl(id)).length);
 
   let writeNotes = $state<string[]>([]);
   async function writeToRadio() {
@@ -458,7 +470,7 @@
           <p class="hint">{tr(`Kanal 0002 „Hotspot TS${hs.timeslot ?? 1}“, Leistung Lo. Am Hotspot denselben Zeitschlitz einschalten (Pi-Star/MMDVM: „Slot${hs.timeslot ?? 1}=1“), bei BrandMeister die statischen Gruppen auf diesen Zeitschlitz legen.`,
             `Channel 0002 "Hotspot TS${hs.timeslot ?? 1}", power Lo. Enable the same time slot on the hotspot (Pi-Star/MMDVM: "Slot${hs.timeslot ?? 1}=1"), and put your static groups on this time slot on BrandMeister.`)}</p>
           {:else}
-          <p class="hint">{tr('Zwei Kanäle wie bei einem Repeater, Leistung Lo: 0002 „Hotspot TS1“ sendet auf die Landesgruppe (Weltweit, Europa, DACH und Land hörst du über die RX-Liste), 0003 „Hotspot TS2“ lokal auf die Gruppe deines Bundeslands (aus dem Rufzeichen bzw. dem nächsten Repeater). Am Hotspot beide Zeitschlitze einschalten (Pi-Star/MMDVM: „Slot1=1“, „Slot2=1“) und bei BrandMeister die statischen Gruppen auf den passenden Zeitschlitz legen.', 'Two channels like a repeater, power Lo: 0002 "Hotspot TS1" transmits on the national group (you hear worldwide, Europe, DACH and country via the RX list), 0003 "Hotspot TS2" locally on the group of your state (from the call sign or the nearest repeater). Enable both time slots on the hotspot (Pi-Star/MMDVM: "Slot1=1", "Slot2=1") and put your static groups on the matching time slot on BrandMeister.')}</p>
+          <p class="hint">{tr('Zwei Kanäle wie bei einem Repeater, Leistung Lo: 0002 „Hotspot TS1“ und 0003 „Hotspot TS2“ senden auf die Gruppen, die du im Schritt „Sprechgruppen“ für TS1 und TS2 wählst (Standard: Landesgruppe bzw. die Gruppe deines Bundeslands aus dem Rufzeichen); was du hörst, bestimmt die RX-Liste. Am Hotspot beide Zeitschlitze einschalten (Pi-Star/MMDVM: „Slot1=1“, „Slot2=1“) und bei BrandMeister die statischen Gruppen auf den passenden Zeitschlitz legen.', 'Two channels like a repeater, power Lo: 0002 "Hotspot TS1" and 0003 "Hotspot TS2" transmit on the groups you choose for TS1 and TS2 in the step "Talk groups" (default: national group or the group of your state from the call sign); what you hear is set by the RX list. Enable both time slots on the hotspot (Pi-Star/MMDVM: "Slot1=1", "Slot2=1") and put your static groups on the matching time slot on BrandMeister.')}</p>
           {/if}
         </div>
       {/if}
@@ -566,9 +578,23 @@
     {#if !a.modes.dmr}
       <p>{tr('Sprechgruppen gibt es nur bei DMR – im Schritt „Betriebsarten“ DMR wählen, sonst einfach weiter.', 'Talk groups only exist with DMR – select DMR in the step "Modes", otherwise just continue.')}</p>
     {:else}
-      {@const txName = tgName(tgIds.includes(national) ? national : (tgIds.find((id) => !isControl(id)) ?? national), nets, a.talkgroupNames)}
-      <p class="hint">{tr(`In dieser Reihenfolge stehen die Gruppen im Funkgerät – am Gerät wählst du eine andere Gruppe über die Kontakte, die wichtigsten gehören deshalb nach oben, „Trennen“ (4000) ganz oben. Je DMR-Repeater gibt es zwei Kanäle: TS1 sendet auf ${txName}, TS2 auf die Gruppe seines Bundeslands (sonst 9 Lokal); der Hotspot sendet ebenfalls auf die Landesgruppe. Alle hörbaren Gruppen der Liste (bis ${RX_GROUP_MAX}, ohne Trennen und Echo-Test) kommen in die RX-Gruppenliste.`,
-        `The groups appear in the radio in this order – on the radio you pick another group via the contacts, so the most important ones belong at the top, "disconnect" (4000) at the very top. Each DMR repeater gets two channels: TS1 transmits on ${txName}, TS2 on the group of its state (otherwise 9 local); the hotspot also transmits on the national group. All listenable groups of the list (up to ${RX_GROUP_MAX}, without disconnect and echo test) go into the RX group list.`)}</p>
+      <p class="hint">{tr('In dieser Reihenfolge stehen die Gruppen im Funkgerät – am Gerät wählst du eine andere Gruppe über die Kontakte, die wichtigsten gehören deshalb nach oben, „Trennen“ (4000) ganz oben.',
+        'The groups appear in the radio in this order – on the radio you pick another group via the contacts, so the most important ones belong at the top, "disconnect" (4000) at the very top.')}</p>
+      <div class="txgroups">
+        <p class="hint">{tr('Je DMR-Repeater gibt es zwei Kanäle, beim Hotspot (Duplex) ebenso. Darauf senden sie:', 'Each DMR repeater gets two channels, as does a duplex hotspot. They transmit on:')}</p>
+        <label>{tr('TS1 sendet auf', 'TS1 transmits on')}
+          <select value={String(ts1Tg)} onchange={(e) => setTx('ts1', e.currentTarget.value)}>
+            {#each listenable as id (id)}<option value={String(id)}>{id} · {tgName(id, nets, a.talkgroupNames)}</option>{/each}
+          </select></label>
+        <label>{tr('TS2 sendet auf', 'TS2 transmits on')}
+          <select value={ts2Sel} onchange={(e) => setTx('ts2', e.currentTarget.value)}>
+            <option value="regional">{tr('Bundesland des Repeaters (sonst 9 Lokal)', "the repeater's state (otherwise 9 local)")}</option>
+            {#each listenable as id (id)}<option value={String(id)}>{id} · {tgName(id, nets, a.talkgroupNames)}</option>{/each}
+          </select></label>
+        <p class="hint">{tr('Ein Simplex-Hotspot sendet auf die Gruppe von TS1.', 'A simplex hotspot transmits on the TS1 group.')}</p>
+      </div>
+      <p class="hint">{tr(`„Hören“: Diese Gruppen kommen in die RX-Gruppenliste (bis ${RX_GROUP_MAX}) – das Funkgerät öffnet nur für sie den Lautsprecher, wenn der Repeater sie gerade überträgt. Welche Gruppen ein Repeater oder dein Hotspot überträgt, legt das Netz fest (BrandMeister: statische und dynamische Gruppen).`,
+        `"Hear": these groups go into the RX group list (up to ${RX_GROUP_MAX}) – the radio opens the speaker only for them when the repeater carries them. Which groups a repeater or your hotspot carries is set by the network (BrandMeister: static and dynamic groups).`)}</p>
       <div class="row wrap" style="margin-bottom: 0.6rem">
         {#each Object.entries(NETS) as [n, label] (n)}
           <label class="choice inline"><input type="checkbox" checked={nets.includes(n as Net)} onchange={() => toggleNet(n as Net)} />
@@ -576,7 +602,7 @@
         {/each}
       </div>
       <table class="zones tgs">
-        <thead><tr><th class="num">TG</th><th>{tr('Name im Gerät', 'Name in the radio')}</th><th>{tr('Netz', 'Network')}</th><th>{tr('TS bei DMR+', 'TS on DMR+')}</th><th></th></tr></thead>
+        <thead><tr><th class="num">TG</th><th>{tr('Name im Gerät', 'Name in the radio')}</th><th>{tr('Netz', 'Network')}</th><th>{tr('TS bei DMR+', 'TS on DMR+')}</th><th>{tr('Hören', 'Hear')}</th><th></th></tr></thead>
         <tbody>
           {#each tgIds as id, i (id)}
             {@const g = catalogGroup(id)}
@@ -587,6 +613,8 @@
                 {#if isPrivate(id)}<span class="hint">{tr('privater Ruf', 'private call')}</span>{:else if isControl(id)}<span class="hint">{tr('nur senden', 'transmit only')}</span>{/if}</td>
               <td class="hint">{netsOf(id)}</td>
               <td class="hint">{g?.ts?.map((t) => `TS${t}`).join(' / ') ?? ''}</td>
+              <td class="hear"><input type="checkbox" checked={hears(id)} disabled={isControl(id)} onchange={() => toggleHear(id)}
+                         aria-label={tr(`TG ${id} hören`, `Hear TG ${id}`)} /></td>
               <td class="move">
                 <button onclick={() => moveTg(i, -1)} disabled={i === 0} aria-label={tr(`TG ${id} nach oben`, `TG ${id} up`)}>↑</button>
                 <button onclick={() => moveTg(i, 1)} disabled={i === tgIds.length - 1} aria-label={tr(`TG ${id} nach unten`, `TG ${id} down`)}>↓</button>
@@ -596,8 +624,8 @@
           {/each}
         </tbody>
       </table>
-      <p class="hint">{tgIds.length} {tr('Gruppen', 'groups')}{groupCount > RX_GROUP_MAX ? tr(` – nur die ersten ${RX_GROUP_MAX} kommen in die RX-Gruppenliste`, ` – only the first ${RX_GROUP_MAX} go into the RX group list`) : ''}.
-        {#if a.talkgroups || a.talkgroupNames}<button class="link" onclick={() => { a.talkgroups = undefined; a.talkgroupNames = undefined; }}>{tr(`Vorschlag für ${regionById(a.region)?.name} wiederherstellen`, `Restore suggestion for ${opt(regionById(a.region)?.name ?? '')}`)}</button>{/if}</p>
+      <p class="hint">{tgIds.length} {tr('Gruppen', 'groups')}, {heardCount} {tr('davon gehört', 'heard')}{heardCount > RX_GROUP_MAX ? tr(` – nur die ersten ${RX_GROUP_MAX} kommen in die RX-Gruppenliste`, ` – only the first ${RX_GROUP_MAX} go into the RX group list`) : ''}.
+        {#if a.talkgroups || a.talkgroupNames || a.txGroups || a.rxOff?.length}<button class="link" onclick={() => { a.talkgroups = undefined; a.talkgroupNames = undefined; a.txGroups = undefined; a.rxOff = undefined; }}>{tr(`Vorschlag für ${regionById(a.region)?.name} wiederherstellen`, `Restore suggestion for ${opt(regionById(a.region)?.name ?? '')}`)}</button>{/if}</p>
       <div class="row" style="margin-top: 0.6rem">
         <input type="text" bind:value={tgQuery} placeholder={tr('Gruppe suchen: Nummer oder Name, z. B. 2628 oder Bayern', 'Search group: number or name, e.g. 2628 or Bayern')} style="max-width: 24em" />
       </div>
@@ -691,6 +719,11 @@
 
 
 <style>
+  .txgroups { display: grid; gap: 0.4rem; margin: 0.6rem 0 0.9rem; padding: 0.6rem 0.9rem; border: 1px solid var(--border); border-radius: var(--radius); }
+  .txgroups p { margin: 0; }
+  .txgroups label { display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; }
+  .txgroups select { max-width: 22rem; }
+  .hear { text-align: center; }
   .progress { display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 1.25rem; border-bottom: 1px solid var(--border); }
   .progress button { font-size: 0.85em; padding: 0.5em 0.85em; border: 0; border-bottom: 2px solid transparent;
                      border-radius: 0; background: none; color: var(--muted); margin-bottom: -1px; }

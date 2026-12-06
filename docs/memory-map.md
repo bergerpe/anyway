@@ -139,7 +139,7 @@ same sequence via the browser app (wizard → write → verify) successful on th
 | `0x03482C00` | occupancy bitmaps: zones (+0), **radio IDs (+0x40), scan lists (+0x60)** – noted the wrong way round until round 11 | ✓ round 12 |
 | `0x03500400` | A channel per zone: u16 position in the member list (+0x200: B channel) | ✓ |
 | `0x03600000` | zone names, 0x40 bytes each | 3 zones ✓ |
-| `0x03780000` | RX group lists: u32 talk group indices (`ffffffff` = end), name at +0x100 (0x20 bytes UTF-16); list 1 always exists (factory state "Group List 1"), spacing of further lists unknown. Anyway writes only list 1 (up to 64 groups) and assigns it to all DMR channels – **not yet verified on the radio** | 1 list ✓ |
+| `0x03780000` | RX group lists: u32 talk group indices (`ffffffff` = end), name at +0x100 (0x20 bytes UTF-16); list 1 always exists (factory state "Group List 1"), spacing of further lists unknown. Anyway writes only list 1 (up to 64 groups, "Hear" ticks in the wizard) and assigns it to all DMR channels. Round 37 (2026-12-06): TG 91 not ticked → silent while the hotspot carries it (RX LED green), ticked → speaker opens (RX LED cyan) ✓ | 1 list ✓ |
 | `0x07000000` | digital contacts, header: u32 count, u32 end address of the records | ✓ |
 | `0x07080000` | contact index, sorted by ID, 8 bytes each: u32 (BCD ID « 1), u32 offset from `0x07900000` | ✓ |
 | `0x07900000` | contact records, variable length (see below) | 2 contacts ✓ |

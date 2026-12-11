@@ -65,6 +65,7 @@ export function mergeAnswers(raw: unknown): WizardAnswers {
   const out = { ...d, ...s, modes: { ...d.modes, ...obj(s.modes) }, features: { ...d.features, ...obj(s.features) },
     aprs: { ...d.aprs, ...aprs, fixes, beacon }, hotspot: { ...d.hotspot!, ...obj(s.hotspot) } } as WizardAnswers;
   if (!regionById(out.region)) out.region = d.region;
+  out.modes.nxdn = false; // NXDN hidden in the wizard for now; ignore older stored answers
   return out;
 }
 

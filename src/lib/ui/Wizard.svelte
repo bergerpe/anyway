@@ -143,7 +143,7 @@
   const canNext = $derived.by(() => {
     if (step === 1) return /^[A-Z0-9]{1,3}[0-9][A-Z0-9]{1,4}$/i.test(a.callsign.trim());
     if (step === 2) return locatorValid;
-    if (step === 3) return a.modes.fm || a.modes.dmr || a.modes.nxdn;
+    if (step === 3) return a.modes.fm || a.modes.dmr;
     return true;
   });
 
@@ -340,8 +340,7 @@
       <span><strong>Analog FM</strong>{tr('Der Klassiker: einfach, überall verbreitet. Ideal für den Einstieg.', 'The classic: simple and widespread. Ideal for getting started.')}</span></label>
     <label class="choice"><input type="checkbox" bind:checked={a.modes.dmr} />
       <span><strong>DMR</strong>{tr('Digital, mit Sprechgruppen bis weltweit. Braucht eine DMR-ID.', 'Digital, with talk groups up to worldwide. Requires a DMR ID.')}</span></label>
-    <label class="choice"><input type="checkbox" bind:checked={a.modes.nxdn} />
-      <span><strong>NXDN</strong>{tr('Digital, in Europa noch wenig verbreitet. Kanäle werden noch nicht automatisch angelegt.', 'Digital, not yet widespread in Europe. Channels are not created automatically yet.')}</span></label>
+    <!-- NXDN hidden for now (2026-12-06): no NXDN repeaters in the data, channels are not created -->
 
   {:else if step === 4}
     <h2>{tr('Zusatzfunktionen', 'Extras')}</h2>

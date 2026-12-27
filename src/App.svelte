@@ -11,12 +11,23 @@
   import { i18n, setLang, tr } from './lib/i18n.svelte';
   import { update } from './lib/update.svelte';
   import { writeBusy } from './lib/d890/writejob.svelte';
+  import { current } from './lib/ui/current.svelte';
+  import { deviceOf } from './lib/devices';
 
   type Page = 'wizard' | 'settings' | 'satellites' | 'contacts' | 'bootimage' | 'device';
   let page = $state<Page>('wizard');
 
+  // The other pages and the cable connection only exist for the AT-D890UV
+  const dev = $derived(deviceOf(current.device));
+  const isD890 = $derived(dev.id === 'd890');
+  $effect(() => { if (!isD890) page = 'wizard'; });
+
   // Grouped: what you need first at the top
-  const groups: { label: string; pages: { id: Page; label: string; hint: string }[] }[] = $derived([
+  const groups: { label: string; pages: { id: Page; label: string; hint: string }[] }[] = $derived(!isD890 ? [
+    { label: tr('Konfigurieren', 'Configure'), pages: [
+      { id: 'wizard', label: tr('Kanäle & Gruppen', 'Channels & groups'), hint: tr('Assistent: Repeater, Simplex, Gruppen', 'Wizard: repeaters, simplex, groups') },
+    ] },
+  ] : [
     { label: tr('Konfigurieren', 'Configure'), pages: [
       { id: 'wizard', label: tr('Kanäle & Zonen', 'Channels & zones'), hint: tr('Assistent: Repeater, Simplex, APRS, Zonen', 'Wizard: repeaters, simplex, APRS, zones') },
       { id: 'settings', label: tr('Einstellungen', 'Settings'), hint: tr('Anzeige, Töne, Tasten, GPS, Bluetooth', 'Display, tones, keys, GPS, Bluetooth') },
@@ -50,7 +61,7 @@
       </svg>
       <div>
         <strong>Anyway</strong>
-        <span class="label">AT-D890UV</span>
+        <span class="label">{dev.name}</span>
       </div>
     </div>
 
@@ -72,6 +83,9 @@
   <div class="main">
     <header>
       <div class="bar">
+      {#if !isD890}
+      <span class="status"><i></i>{dev.transfer === 'sd-card' ? tr('Programmierung über die microSD-Karte', 'Programming via the microSD card') : tr('Programmierung über Spark Studio', 'Programming via Spark Studio')}</span>
+      {:else}
       <span class="status" class:on={radio.state === 'connected'} class:busy={radio.state === 'connecting' || radio.state === 'restarting'}>
         <i></i>{status}
       </span>
@@ -82,6 +96,7 @@
                 title={serialSupported ? '' : tr('Dieser Browser kann kein Web Serial – bitte Firefox, Chrome, Edge oder Chromium verwenden', 'This browser has no Web Serial – please use Firefox, Chrome, Edge or Chromium')}>
           {tr('Mit Kabel verbinden', 'Connect with cable')}
         </button>
+      {/if}
       {/if}
       </div>
     </header>

@@ -1,7 +1,7 @@
 // Geräteunabhängige Konfiguration. Der Assistent erzeugt sie, ein Gerätemodul
 // (zunächst AT-D890UV) übersetzt sie später in Codeplug-Bytes.
 
-export type Mode = 'fm' | 'am' | 'dmr' | 'nxdn';
+export type Mode = 'fm' | 'am' | 'dmr' | 'nxdn' | 'dstar';
 export type Power = 'low' | 'mid' | 'high' | 'turbo';
 
 export interface Tone { kind: 'ctcss'; hz: number }
@@ -21,6 +21,8 @@ export interface Channel {
   txTone?: Squelch;
   rxTone?: Squelch;
   dmr?: { colorCode: number; timeslot: 1 | 2; talkgroup: number };
+  /** D-STAR repeater: RPT1 = repeater call with module (e.g. "OE2XZR C"), RPT2 = gateway ("OE2XZR G") */
+  dstar?: { rpt1: string; rpt2: string };
   /** Herkunft, z. B. Repeater-Rufzeichen und Datenquelle (für Lizenzhinweise). */
   source?: { callsign?: string; provider?: string; license?: string; distanceKm?: number };
   scan: boolean;

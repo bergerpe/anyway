@@ -5,12 +5,14 @@
   import type { NutsRegion } from '../data/repeaters';
 
   type Rings = number[][][];
-  let { map, regions, home, selected, ontoggle }: {
+  let { map, regions, home, selected, ontoggle, lockHome = true }: {
     map: { regions: Record<string, Rings>; countries: Record<string, Rings> };
     regions: Record<string, NutsRegion>;
     home: string; // ISO 3166-1 alpha-3
     selected: Set<string>;
     ontoggle: (code: string) => void;
+    /** false: the regions of the own country can be picked too (memory regions of radios with a repeater list) */
+    lockHome?: boolean;
   } = $props();
 
   let hover = $state<string | null>(null);
@@ -29,7 +31,7 @@
   const path = (rings: Rings) =>
     rings.map((r) => 'M' + r.map(([x, y]) => `${((x - box.x0) * k * scale).toFixed(1)},${((box.y1 - y) * scale).toFixed(1)}`).join('L') + 'Z').join('');
 
-  const isHome = (c: string) => regions[c]?.country === home;
+  const isHome = (c: string) => lockHome && regions[c]?.country === home;
   const info = $derived(hover ? regions[hover] : null);
 </script>
 

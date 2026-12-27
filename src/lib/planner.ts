@@ -10,18 +10,22 @@ import { CTCSS } from './d890/codeplug';
 import { HOTSPOT_BAND, RX_GROUP_MAX, isControl, regionalTalkgroup, suggestTalkgroups, talkgroupList, type Net } from './talkgroups';
 import type { NutsRegion, RepeaterEntry } from './data/repeaters';
 import { tr } from './i18n.svelte';
+import { deviceOf, type DeviceId } from './devices';
+import { ascii } from './export/common';
 
 /** Vorläufige Gerätegrenzen des AT-D890UV – nach dem Reverse Engineering bestätigen. */
 export const LIMITS = { channels: 4000, zones: 250, channelsPerZone: 250, nameLength: 16 };
 
 export interface WizardAnswers {
+  /** Radio to program (devices.ts); without it the AT-D890UV */
+  device?: DeviceId;
   callsign: string;
   dmrId?: number;
   region: string;
   /** Locator oder Koordinaten; ohne Standort wird die Landesmitte verwendet. */
   locator?: string;
   position?: LatLon;
-  modes: { fm: boolean; dmr: boolean; nxdn: boolean };
+  modes: { fm: boolean; dmr: boolean; nxdn: boolean; dstar?: boolean };
   features: { aprs: boolean; simplex: boolean; pmr: boolean; pmrTx?: boolean; roaming?: boolean; autoRoaming?: boolean; gpsRoamingOn?: boolean };
   radiusKm: number;
   maxRepeaters: number;
@@ -33,6 +37,11 @@ export interface WizardAnswers {
   extraRegions?: string[];
   /** Zonen in dieser Reihenfolge (Schlüssel wie Zone.key); nicht genannte folgen in der üblichen Reihenfolge */
   zoneOrder?: string[];
+  /** Radios with a repeater list (Icom): regions whose repeaters also go into the memory channels (NUTS codes);
+   *  without it the home region. All other repeaters are only in the repeater list. */
+  memoryRegions?: string[];
+  /** Repeaters the user deselected (repeaterKey) */
+  repeatersOff?: string[];
   /** Diese Zonen weglassen (samt ihren Kanälen); APRS bleibt immer */
   zonesOff?: string[];
   aprs: { ssid: number; path: AprsPath; intervalMin: number; beacon: 'gps' | number; fixes: AprsFix[]; text?: string };
@@ -50,7 +59,24 @@ export interface WizardAnswers {
   hotspot?: Hotspot;
 }
 
-export interface Hotspot { kind: 'none' | 'simplex' | 'duplex'; rxMHz: number; txMHz: number; colorCode: number; timeslot?: 1 | 2 }
+export interface Hotspot { kind: 'none' | 'simplex' | 'duplex'; rxMHz: number; txMHz: number; colorCode: number; timeslot?: 1 | 2;
+  /** D-STAR: module letter of the hotspot (Pi-Star "RPT1 Callsign", usually B) */
+  dstarModule?: string }
+
+/** D-STAR simplex calling frequencies (IARU Region 1) */
+export const DV_CALLING_MHZ = [145.375, 438.625];
+
+/** Region (NUTS) of the country nearest to a position: the one with the closest grid point or centre */
+export function homeRegion(pos: LatLon | null, regions: Record<string, NutsRegion>, country: string): string | undefined {
+  if (!pos) return undefined;
+  let best: string | undefined, bestKm = Infinity;
+  for (const [code, r] of Object.entries(regions)) {
+    if (r.country !== country) continue;
+    const pts = r.points?.length ? r.points.map(([lat, lon]) => ({ lat, lon })) : [{ lat: r.lat, lon: r.lon }];
+    for (const p of pts) { const d = distanceKm(pos, p); if (d < bestKm) { bestKm = d; best = code; } }
+  }
+  return best;
+}
 
 export const APRS_MAX_FIXES = 8;
 
@@ -67,6 +93,29 @@ export function mergeAnswers(raw: unknown): WizardAnswers {
   if (!regionById(out.region)) out.region = d.region;
   out.modes.nxdn = false; // NXDN hidden in the wizard for now; ignore older stored answers
   return out;
+}
+
+/** Answers limited to what the chosen radio can do (modes and features it lacks are switched off). */
+export function forDevice(a: WizardAnswers): WizardAnswers {
+  const dev = deviceOf(a.device);
+  return {
+    ...a,
+    modes: { fm: a.modes.fm && dev.modes.fm, dmr: a.modes.dmr && dev.modes.dmr, nxdn: false, dstar: !!a.modes.dstar && dev.modes.dstar },
+    features: { ...a.features, aprs: a.features.aprs && dev.features.aprs, pmr: a.features.pmr && dev.features.pmr,
+      roaming: a.features.roaming && dev.modes.dmr, gpsRoamingOn: a.features.gpsRoamingOn && dev.features.gpsRoaming },
+    hotspot: dev.features.hotspot ? a.hotspot : undefined,
+    // With a repeater list the memory channels hold only the chosen regions, one group each
+    zoning: dev.repeaterList ? 'regions' : a.zoning,
+  };
+}
+
+/** Repeater has a mode the answers ask for */
+const wantedMode = (a: WizardAnswers, e: RepeaterEntry) => (a.modes.fm && e.fm) || (a.modes.dmr && e.dmr) || (!!a.modes.dstar && e.dstar);
+
+/** D-STAR module by band: 23 cm A, 70 cm B, 2 m C; the gateway is G */
+export function dstarRoute(call: string, rxMHz: number): { rpt1: string; rpt2: string } {
+  const c = call.trim().toUpperCase().slice(0, 7).padEnd(7);
+  return { rpt1: c + (rxMHz >= 1000 ? 'A' : rxMHz >= 300 ? 'B' : 'C'), rpt2: c + 'G' };
 }
 
 export const defaultAnswers = (): WizardAnswers => ({
@@ -104,18 +153,29 @@ export function resolvePosition(a: WizardAnswers): LatLon | null {
 }
 
 /** Repeater, die zu Region, Betriebsarten und Umkreis passen – nächste zuerst. */
-export function selectRepeaters(a: WizardAnswers, data: RepeaterEntry[]): Candidate[] {
+/** Stable key of a repeater for deselecting it: call sign and output frequency */
+export const repeaterKey = (e: Pick<RepeaterEntry, 'call' | 'rx'>) => `${e.call}@${e.rx}`;
+
+export function selectRepeaters(answers: WizardAnswers, data: RepeaterEntry[]): Candidate[] {
+  const a = forDevice(answers);
   const region = regionById(a.region);
   const pos = resolvePosition(a);
   if (!region || !pos) return [];
   return data
     .filter((e) => e.lat != null && e.lon != null && e.rx && e.tx)
     .filter((e) => inBands(e.tx, region.txBands) && inBands(e.rx, region.txBands))
-    .filter((e) => (a.modes.fm && e.fm) || (a.modes.dmr && e.dmr))
+    .filter((e) => wantedMode(a, e))
     .map((entry) => ({ entry, distanceKm: distanceKm(pos, { lat: entry.lat!, lon: entry.lon! }) }))
     .filter((c) => c.distanceKm <= a.radiusKm)
     .sort((x, y) => x.distanceKm - y.distanceKm)
     .slice(0, a.maxRepeaters);
+}
+
+/** Regions for the memory channels of radios with a repeater list: the chosen ones or the home region */
+export function memoryRegionsOf(a: WizardAnswers, regions: Record<string, NutsRegion>): string[] {
+  if (a.memoryRegions) return a.memoryRegions.filter((c) => regions[c]);
+  const home = homeRegion(resolvePosition(a), regions, a.region);
+  return home ? [home] : [];
 }
 
 /** Vorauswahl außerhalb des eigenen Landes: Regionen, die an das Land grenzen */
@@ -123,16 +183,19 @@ export const defaultExtraRegions = (regions: Record<string, NutsRegion>, home: s
   Object.keys(regions).filter((c) => regions[c].country !== home && regions[c].borders.includes(home));
 
 /** Repeater aller Regionen des Landes und der angrenzenden Regionen der Nachbarländer – nächste zuerst. */
-export function selectRegional(a: WizardAnswers, data: RepeaterEntry[], regions: Record<string, NutsRegion>): Candidate[] {
+export function selectRegional(answers: WizardAnswers, data: RepeaterEntry[], regions: Record<string, NutsRegion>): Candidate[] {
+  const a = forDevice(answers);
   const region = regionById(a.region);
   const pos = resolvePosition(a);
   if (!region || !pos) return [];
   const extra = new Set(a.extraRegions ?? defaultExtraRegions(regions, a.region));
-  const wanted = (code?: string) => !!code && !!regions[code] && (regions[code].country === a.region || extra.has(code));
+  const memory = deviceOf(a.device).repeaterList ? new Set(memoryRegionsOf(a, regions)) : null;
+  const wanted = (code?: string) => !!code && !!regions[code]
+    && (memory ? memory.has(code) : regions[code].country === a.region || extra.has(code));
   return data
     .filter((e) => e.lat != null && e.lon != null && e.rx && e.tx && wanted(e.nuts))
     .filter((e) => inBands(e.tx, region.txBands) && inBands(e.rx, region.txBands))
-    .filter((e) => (a.modes.fm && e.fm) || (a.modes.dmr && e.dmr))
+    .filter((e) => wantedMode(a, e))
     .map((entry) => ({ entry, distanceKm: distanceKm(pos, { lat: entry.lat!, lon: entry.lon! }) }))
     .sort((x, y) => x.distanceKm - y.distanceKm);
 }
@@ -174,8 +237,9 @@ function toneOf(hz: number | undefined, dcs: number | undefined, who: string, ba
 }
 
 /** Kanalnamen kürzen und eindeutig machen; `tag` (z. B. " D") bleibt beim Kürzen erhalten. */
-export function uniqueName(wanted: string, used: Set<string>, tag = '', max = LIMITS.nameLength): string {
-  const clean = wanted.replace(/\s+/g, ' ').trim();
+export function uniqueName(wanted: string, used: Set<string>, tag = '', max = LIMITS.nameLength, plain = false): string {
+  // plain: radios without umlauts – transliterate before shortening, so the tag stays complete
+  const clean = (plain ? ascii(wanted, 999) : wanted).replace(/\s+/g, ' ').trim();
   const fit = (extra: string) => clean.slice(0, max - extra.length).trim() + extra;
   let name = fit(tag);
   for (let i = 2; used.has(name); i++) name = fit(` ${i}${tag}`);
@@ -184,17 +248,17 @@ export function uniqueName(wanted: string, used: Set<string>, tag = '', max = LI
 }
 
 /** Technik im Kanalnamen: FM mit Band (2A = 2 m analog, 7A = 70 cm analog), DMR mit Zeitschlitz (TS1, TS2). */
-export function techTag(e: RepeaterEntry, ts?: 1 | 2): string {
-  return ts ? `TS${ts}` : `${e.rx < 300 ? 2 : e.rx < 500 ? 7 : 23}A`;
+export function techTag(e: RepeaterEntry, ts?: 1 | 2, digital = false): string {
+  return ts ? `TS${ts}` : `${e.rx < 300 ? 2 : e.rx < 500 ? 7 : 23}${digital ? 'D' : 'A'}`;
 }
 
 /** Kanalname „Kennung Technik Standort“, z. B. „OE2XZR 2A Gaisberg“, „OE2XZR TS1 Gaisberg“ (höchstens 16 Zeichen). */
-function repeaterName(e: RepeaterEntry, naming: WizardAnswers['naming'], tech: string, used: Set<string>): string {
+function repeaterName(e: RepeaterEntry, naming: WizardAnswers['naming'], tech: string, used: Set<string>, max = LIMITS.nameLength, plain = false): string {
   const call = e.call ?? '';
   const place = e.name ?? e.place ?? '';
-  if (naming === 'name' || !call) return uniqueName(place || call, used, ` ${tech}`);
-  if (naming === 'call' || !place) return uniqueName(`${call} ${tech}`, used);
-  return uniqueName(`${call} ${tech} ${place}`, used);
+  if (naming === 'name' || !call) return uniqueName(place || call, used, ` ${tech}`, max, plain);
+  if (naming === 'call' || !place) return uniqueName(`${call} ${tech}`, used, '', max, plain);
+  return uniqueName(`${call} ${tech} ${place}`, used, '', max, plain);
 }
 
 /** Simplexkanäle für Einsteiger: die klassischen 25-kHz-Kanäle um die Anruffrequenzen. */
@@ -204,8 +268,13 @@ export function pickSimplex(common: RepeaterEntry[]): RepeaterEntry[] {
     (e.band === '70cm' && /\(SU\d+\)/.test(e.name ?? '') && e.rx >= 433.4 && e.rx <= 433.6));
 }
 
-export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: RepeaterEntry[], now = new Date(),
+export function buildConfig(answers: WizardAnswers, repeaters: Candidate[], common: RepeaterEntry[], now = new Date(),
   regions: Record<string, NutsRegion> = {}, opts: { planRoaming?: boolean } = {}): RadioConfig {
+  const a = forDevice(answers);
+  const dev = deviceOf(a.device);
+  const nameMax = dev.nameLength;
+  const plain = dev.id !== 'd890'; // the file formats take ASCII only
+  const perZone = Math.min(LIMITS.channelsPerZone, dev.channelsPerGroup);
   const region = regionById(a.region);
   if (!region) throw new Error(tr(`Unbekannte Region ${a.region}`, `Unknown region ${a.region}`));
   const used = new Set<string>();
@@ -216,7 +285,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   const id = () => `ch${++n}`;
 
   // Sprechgruppen in der gewählten Reihenfolge; die Kanäle senden auf der Landesgruppe (oder der ersten Gruppe der Liste)
-  const hotspot = a.modes.dmr && a.hotspot && a.hotspot.kind !== 'none' ? a.hotspot : undefined;
+  const hotspot = (a.modes.dmr || a.modes.dstar) && a.hotspot && a.hotspot.kind !== 'none' ? a.hotspot : undefined;
   const nets = a.nets?.length ? a.nets : ['bm', 'plus'] as Net[];
   const talkgroups: TalkGroup[] = a.modes.dmr ? talkgroupList(chosenTalkgroups(a), nets, a.talkgroupNames) : [];
   const groups = talkgroups.filter((t) => !isControl(t.id));
@@ -231,9 +300,9 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   const zone = (name: string, list: Channel[], key: string) => {
     if (!list.length) return;
     channels.push(...list);
-    for (let i = 0; i < list.length; i += LIMITS.channelsPerZone) {
-      const part = list.slice(i, i + LIMITS.channelsPerZone);
-      const n = i / LIMITS.channelsPerZone + 1;
+    for (let i = 0; i < list.length; i += perZone) {
+      const part = list.slice(i, i + perZone);
+      const n = i / perZone + 1;
       zones.push({ id: `z${zones.length + 1}`, key: n > 1 ? `${key}#${n}` : key, name: n > 1 ? `${name} ${n}` : name, channelIds: part.map((c) => c.id) });
     }
   };
@@ -241,6 +310,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   // Repeater
   const fm: Channel[] = [];
   const dmr: Channel[] = [];
+  const dstar: Channel[] = [];
 
   const entryOf = new Map<string, RepeaterEntry>(); // Kanal → Repeater (für Regionen)
   const ts2Groups = new Set<number>();
@@ -252,7 +322,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     const source = { callsign: e.call, provider: e.src, distanceKm: Math.round(distanceKm) };
     if (a.modes.fm && e.fm) {
       fm.push({
-        id: id(), number: repeaterNumber(blockOf(e), e, 'fm'), name: repeaterName(e, a.naming, techTag(e), used), mode: 'fm', rxMHz: e.rx, txMHz: e.tx,
+        id: id(), number: repeaterNumber(blockOf(e), e, 'fm'), name: repeaterName(e, a.naming, techTag(e), used, nameMax, plain), mode: 'fm', rxMHz: e.rx, txMHz: e.tx,
         bandwidthKHz: e.bw === 12.5 ? 12.5 : 25, power: 'high',
         txTone: toneOf(e.ctcssTx, e.dcsTx, e.call ?? label, badTone), rxTone: null, source, scan: true,
       });
@@ -264,7 +334,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
         const tg = ts === 1 ? txTg : ts2Fixed ?? regionalTalkgroup(e);
         ts2Groups.add(tg);
         dmr.push({
-          id: id(), number: repeaterNumber(blockOf(e), e, 'dmr', ts), name: repeaterName(e, a.naming, techTag(e, ts), used), mode: 'dmr',
+          id: id(), number: repeaterNumber(blockOf(e), e, 'dmr', ts), name: repeaterName(e, a.naming, techTag(e, ts), used, nameMax, plain), mode: 'dmr',
           rxMHz: e.rx, txMHz: e.tx, bandwidthKHz: 12.5, power: 'high',
           dmr: { colorCode: e.cc ?? 1, timeslot: ts, talkgroup: tg },
           source, scan: ts === 1,
@@ -272,6 +342,13 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
         entryOf.set(dmr.at(-1)!.id, e);
       }
       if (e.cc == null) noCc.add(e.call ?? label);
+    }
+    if (a.modes.dstar && e.dstar && e.call) {
+      dstar.push({
+        id: id(), name: repeaterName(e, a.naming, techTag(e, undefined, true), used, nameMax, plain), mode: 'dstar', rxMHz: e.rx, txMHz: e.tx,
+        bandwidthKHz: 12.5, power: 'high', dstar: dstarRoute(e.call, e.rx), source, scan: true,
+      });
+      entryOf.set(dstar.at(-1)!.id, e);
     }
   }
   if (badTone.burst.size) notes.push(tr(`Tonruf statt Subton in den Daten, ohne Subton angelegt (1750 Hz sendet das Gerät als Tonruf): ${[...badTone.burst].join(', ')}.`, `Tone burst instead of subtone in the data, created without subtone (the radio sends 1750 Hz as a tone burst): ${[...badTone.burst].join(', ')}.`));
@@ -287,7 +364,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   if (a.zoning === 'regions') {
     // Je Region eine Zone mit FM und DMR (Kanäle in Entfernungsreihenfolge); eigenes Land zuerst, dann nach Entfernung
     const pos = resolvePosition(a);
-    const all = [...fm, ...dmr];
+    const all = [...fm, ...dmr, ...dstar];
     const codes = [...new Set(repeaters.map((r) => r.entry.nuts).filter((c): c is string => !!c && !!regions[c]))];
     const dist = (c: string) => (pos ? distanceKm(pos, regions[c]) : 0);
     codes.sort((x, y) => Number(regions[y].country === a.region) - Number(regions[x].country === a.region) || dist(x) - dist(y));
@@ -312,6 +389,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   } else {
     zone('FM Repeater', fm, 'fm');
     zone('DMR Repeater', dmr, 'dmr');
+    zone('D-STAR Repeater', dstar, 'dstar');
   }
 
   if (hotspot) {
@@ -328,12 +406,17 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
     const call = a.callsign.trim().toUpperCase();
     const localTg = /^OE[1-9]/.test(call) ? regionalTalkgroup({ call }) : regionalTalkgroup({ nuts: repeaters[0]?.entry.nuts });
     const slots: (1 | 2)[] = hotspot.kind === 'duplex' ? [1, 2] : [hotspot.timeslot === 2 ? 2 : 1];
-    const list: Channel[] = slots.map((ts, k) => ({
-      id: id(), number: HOTSPOT_NUMBER + k, name: uniqueName(`Hotspot TS${ts}`, used),
+    const module = /^[A-E]$/.test(hotspot.dstarModule ?? '') ? hotspot.dstarModule! : 'B';
+    const list: Channel[] = !a.modes.dmr ? [{
+      // D-STAR hotspot (MMDVM): RPT1 = own call with the hotspot module, RPT2 = own gateway
+      id: id(), name: uniqueName('Hotspot DV', used, '', nameMax, plain), mode: 'dstar', rxMHz: rx, txMHz: tx, bandwidthKHz: 12.5, power: 'low',
+      dstar: { rpt1: call.slice(0, 7).padEnd(7) + module, rpt2: call.slice(0, 7).padEnd(7) + 'G' }, scan: false, hotspot: true,
+    }] : slots.map((ts, k) => ({
+      id: id(), number: HOTSPOT_NUMBER + k, name: uniqueName(`Hotspot TS${ts}`, used, '', nameMax, plain),
       mode: 'dmr', rxMHz: rx, txMHz: tx, bandwidthKHz: 12.5, power: 'low',
       dmr: { colorCode: cc, timeslot: ts, talkgroup: ts === 2 && slots.length === 2 ? ts2Fixed ?? localTg : txTg }, scan: false, hotspot: true,
     }));
-    for (const c of list) if (!talkgroups.some((t) => t.id === c.dmr!.talkgroup)) talkgroups.push(...talkgroupList([c.dmr!.talkgroup], nets, a.talkgroupNames));
+    for (const c of list) if (c.dmr && !talkgroups.some((t) => t.id === c.dmr!.talkgroup)) talkgroups.push(...talkgroupList([c.dmr!.talkgroup], nets, a.talkgroupNames));
     zone('Hotspot', list, 'hotspot');
     // Sendet der Hotspot-Kanal auf dem Eingang eines Repeaters in der Nähe (oder hört auf seinem Ausgang)?
     const near = (f: number, g: number) => Math.abs(f - g) < 0.00625;
@@ -343,17 +426,25 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
 
   if (a.features.simplex) {
     zone('Simplex', pickSimplex(common).map((e) => ({
-      id: id(), number: standardNumber(e), name: uniqueName(`${e.name?.match(/\((S\w+)\)/)?.[1] ?? e.name} ${e.rx.toFixed(3)}`, used),
+      id: id(), number: standardNumber(e), name: uniqueName(`${e.name?.match(/\((S\w+)\)/)?.[1] ?? e.name} ${e.rx.toFixed(3)}`, used, '', nameMax, plain),
       mode: 'fm' as const, rxMHz: e.rx, txMHz: e.rx, bandwidthKHz: 25 as const, power: 'high' as const,
       source: { provider: e.src }, scan: false,
     })), 'simplex');
+  }
+
+  if (a.features.simplex && a.modes.dstar) {
+    // D-STAR simplex: the calling frequencies, without repeater route (UR CQCQCQ)
+    zone('DV Simplex', DV_CALLING_MHZ.filter((f) => inBands(f, region.txBands)).map((f) => ({
+      id: id(), name: uniqueName(`DV ${f.toFixed(3)}`, used, '', nameMax, plain), mode: 'dstar' as const, rxMHz: f, txMHz: f,
+      bandwidthKHz: 12.5 as const, power: 'high' as const, dstar: { rpt1: '', rpt2: '' }, scan: false,
+    })), 'dvsimplex');
   }
 
   if (a.features.pmr) {
     // Standard nur Empfang (PTT gesperrt, am Gerät aufhebbar); auf Wunsch mit Senden. Immer Leistung Low, 12,5 kHz.
     const tx = !!a.features.pmrTx;
     zone(tx ? 'PMR446' : 'PMR446 (RX)', common.filter((e) => e.band === 'pmr').map((e) => ({
-      id: id(), number: standardNumber(e), name: uniqueName(`PMR ${e.name?.replace(/^Ch0?/, '') ?? ''}`, used),
+      id: id(), number: standardNumber(e), name: uniqueName(`PMR ${e.name?.replace(/^Ch0?/, '') ?? ''}`, used, '', nameMax, plain),
       mode: 'fm' as const, rxMHz: e.rx, txMHz: tx ? e.rx : null, bandwidthKHz: 12.5 as const, power: 'low' as const,
       source: { provider: e.src }, scan: true,
     })), 'pmr');
@@ -373,7 +464,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   if (a.features.aprs) {
     // Eigene Zone mit einem Kanal: Seite B bleibt darauf und empfängt APRS durchgehend, gesprochen wird auf A.
     zone('APRS', [{
-      id: id(), number: APRS_NUMBER, name: uniqueName('APRS', used), mode: 'fm', rxMHz: region.aprsMHz, txMHz: region.aprsMHz,
+      id: id(), number: APRS_NUMBER, name: uniqueName('APRS', used, '', nameMax, plain), mode: 'fm', rxMHz: region.aprsMHz, txMHz: region.aprsMHz,
       bandwidthKHz: 25, power: 'high', scan: false, aprs: true,
     }], 'aprs');
   }
@@ -383,7 +474,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   const order = a.zoneOrder ?? [];
   const base = (z: Zone) => (z.key ?? '').split('#')[0];
   // Default without a chosen order: repeater zones first, then APRS, PMR446, hotspot and simplex at the very end
-  const TAIL = ['aprs', 'pmr', 'hotspot', 'simplex'];
+  const TAIL = ['aprs', 'pmr', 'hotspot', 'simplex', 'dvsimplex'];
   const rank = (z: Zone) => {
     const i = order.indexOf(base(z));
     if (i >= 0) return i;
@@ -406,7 +497,7 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   // GPS-Roaming über die verbliebenen Regionszonen
   const keptIds = new Set(zones.map((z) => z.id));
   const liveTargets = targets.filter((t) => keptIds.has(t.zoneId));
-  if (opts.planRoaming === false) {
+  if (opts.planRoaming === false || !dev.features.gpsRoaming) {
     // nur Vorschau (Schritt „Zonen“): die Planung kostet Rechenzeit
   } else if (liveTargets.length && targets.length === withZone) {
     // Das Gerät nimmt den ersten passenden Eintrag – Reihenfolge zählt (src/lib/gpsroaming.ts)
@@ -424,9 +515,9 @@ export function buildConfig(a: WizardAnswers, repeaters: Candidate[], common: Re
   if (a.modes.nxdn) notes.push(tr('NXDN: Die Repeater-Daten enthalten noch keine NXDN-Repeater; Kanäle bitte im Editor ergänzen.', 'NXDN: the repeater data does not contain NXDN repeaters yet; please add channels in the editor.'));
   if (a.modes.dmr && !a.dmrId) notes.push(tr('Für DMR wird eine eigene DMR-ID benötigt (kostenlos bei radioid.net).', 'DMR requires your own DMR ID (free at radioid.net).'));
 
-  if (channels.length > LIMITS.channels) {
-    notes.push(tr(`Mehr als ${LIMITS.channels} Kanäle – bitte Umkreis verkleinern.`, `More than ${LIMITS.channels} channels – please reduce the radius.`));
-  } else {
+  if (channels.length > dev.channels) {
+    notes.push(tr(`Mehr als ${dev.channels} Kanäle – bitte Umkreis verkleinern.`, `More than ${dev.channels} channels – please reduce the radius.`));
+  } else if (dev.id === 'd890') {
     // Feste Kanalplätze (Kurzwahl), siehe src/lib/channelplan.ts
     const loose = assignNumbers(channels);
     if (loose) notes.push(tr(`${loose} Kanäle ohne festen Platz (Region ohne eigenen Nummernblock) – sie liegen auf freien Plätzen ab 3999 abwärts und können sich bei Änderungen verschieben.`, `${loose} channels without a fixed number (region without its own number block) – they use free numbers from 3999 downwards and may move when things change.`));

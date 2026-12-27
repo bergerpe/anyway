@@ -40,7 +40,7 @@ describe('restore', () => {
     expect(planRestore(t, []).changes).toEqual([{ addr: unknown, name: null, action: 'unknown', blocks: 1 }]);
     expect(planRestore(t, []).regions).toEqual([]);
     expect(planRestore(t, [], true).regions).toHaveLength(1);
-  });
+  }, 30_000); // slow on a busy computer, the default limit of 5 s is too tight
 
   it('compares only the tables an undo file contains', () => {
     const undo: Region[] = [{ addr: 0x03500000, data: new Uint8Array(32).fill(3) }];

@@ -1,12 +1,12 @@
 <script lang="ts">
-  // Vorschau des Displays (320 × 240) nach dem Bild der Bedienungsanleitung, Kap. 4.1 „LCD“:
-  // Statusleiste mit Symbolen, Datum/Uhrzeit auf blauem Balken, Seite A groß (Kanaltyp, Zeitschlitz, Leistung, Color Code),
-  // Seite B kleiner, unten die Softkeys. Farben aus dem gewählten Farbpaket.
+  // Preview of the display (320 × 240) after the picture in the manual, ch. 4.1 "LCD":
+  // status bar with icons, date/time on a blue bar, side A large (channel type, time slot, power, colour code),
+  // side B smaller, soft keys at the bottom. Colours from the chosen colour set.
   import { COLOR_CSS, type DisplaySettings, type ColorPackage } from '../d890/settingswrite';
 
   let { d, pkg, gps = false, bluetooth = false }: { d: DisplaySettings; pkg: ColorPackage; gps?: boolean; bluetooth?: boolean } = $props();
 
-  // Beispielkanäle: A ein DMR-Repeater, B der APRS-Kanal
+  // Example channels: A a DMR repeater, B the APRS channel
   const A = { type: 'DMR', slot: 'T1', power: 'H', cc: 'C01', name: 'OE2XZR Gais 70 D', freq: ['438.600', '00'], zone: 'OE2 Salzburg' };
   const B = { type: 'ANA', slot: '', power: 'H', cc: '', name: 'APRS', freq: ['144.800', '00'], zone: 'APRS' };
   const now = new Date();
@@ -18,7 +18,7 @@
 <svg class="lcd" viewBox="0 0 320 240" role="img" aria-label="Vorschau des Displays" style="filter: brightness({dim})">
   <rect width="320" height="240" fill="#000" />
 
-  <!-- Statusleiste: Signal Hauptseite links; rechts GPS, Bluetooth, Posteingang, Akku, Signal Nebenseite -->
+  <!-- Status bar: signal of the main side on the left; GPS, Bluetooth, inbox, battery, signal of the other side on the right -->
   <g fill="#fff">
     {#each [0, 1, 2, 3] as i (i)}<rect x={4 + i * 4} y={14 - i * 3} width="3" height={3 + i * 3} />{/each}
     {#each [0, 1, 2, 3] as i (i)}<rect x={300 + i * 4} y={14 - i * 3} width="3" height={3 + i * 3} />{/each}
@@ -30,7 +30,7 @@
   <rect x="266" y="5" width="22" height="10" fill="none" stroke="#fff" stroke-width="1.4" />
   <rect x="268" y="7" width="16" height="6" fill="#3ddc5a" /><rect x="288" y="8" width="2" height="4" fill="#fff" />
 
-  <!-- Datum und Uhrzeit -->
+  <!-- Date and time -->
   <rect y="19" width="320" height="20" fill="#0e3a57" />
   {#if d.showTime}<text x="8" y="34" class="t16" fill={COLOR_CSS[pkg.standby]}>{stamp}</text>{/if}
 
@@ -46,7 +46,7 @@
   {/if}
   <text x="184" y="122" class="t17" text-anchor="middle" fill={COLOR_CSS[pkg.zone[0]]}>{A.zone}</text>
 
-  <!-- Seite B -->
+  <!-- Side B -->
   {#if d.subChannel}
     <text x="9" y="148" class="t12" fill="#fff">{B.type}</text>
     <rect x="8" y="156" width="15" height="15" fill="#d6332a" /><text x="11" y="168" class="t13" fill="#fff">{B.power}</text>
@@ -58,7 +58,7 @@
     <text x="184" y="200" class="t15" text-anchor="middle" fill={COLOR_CSS[pkg.zone[1]]}>{B.zone}</text>
   {/if}
 
-  <!-- Softkeys -->
+  <!-- Soft keys -->
   <text x="6" y="232" class="t22" fill="#fff">Menu</text>
   <text x="160" y="232" class="t22" text-anchor="middle" fill="#fff">Zone⇕</text>
   <text x="314" y="232" class="t22" text-anchor="end" fill="#fff">List</text>

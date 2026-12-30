@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Datenlauf: Repeater- und Kanallisten mit dem Memory Channels Processor (MCP) holen
-und als kompakte JSON-Dateien für die App ablegen.
+"""Data run: fetches repeater and channel lists with the Memory Channels Processor (MCP)
+and stores them as compact JSON files for the app.
 
     python3 tools/build_data.py [--out public/data] [--only AUT,DEU]
 
-Benötigt `memory-channels-processor` im PATH (https://gitlab.com/oe3lrt/memory-channels-processor).
-Ausgabe:
-    index.json              Stand, Quellen, Lizenzen, Dateien
-    repeaters-<LAND>.json   Repeater je Land (ISO 3166-1 alpha-3)
-    channels-common.json    PMR446 und IARU-R1-Simplexkanäle
+Needs `memory-channels-processor` in the PATH (https://gitlab.com/oe3lrt/memory-channels-processor).
+Output:
+    index.json              date, sources, licences, files
+    repeaters-<COUNTRY>.json   repeaters per country (ISO 3166-1 alpha-3)
+    channels-common.json    PMR446 and IARU R1 simplex channels
 """
-import argparse, datetime, json, os, subprocess, sys
+import argparse, datetime, json, os, subprocess, sys, urllib.request
 
 MCP = os.environ.get("MCP_BIN", "memory-channels-processor")
 
-# Land -> MCP-Quelle(n). Weitere Länder hier ergänzen.
+# Country -> MCP source(s). Add further countries here.
 REPEATER_SOURCES = {
     "AUT": ["oevsv-repeater-db"],
     "DEU": ["darc-repeater-list"],
@@ -26,9 +26,41 @@ REPEATER_SOURCES = {
 }
 COMMON_SOURCES = ["pmr-channels", "fm-channels-iaru-r1"]
 
+# If a source fails, the last good list is used instead, marked with its original date ("asOf" in index.json):
+# first the one that is online now, then a copy kept in the repository.
+PUBLISHED = os.environ.get("PUBLISHED_DATA", "https://anyway.oe2pdr.org/data/")
+LAST_GOOD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "last-good")
+
+
+def fetch_json(url: str):
+    with urllib.request.urlopen(url, timeout=30) as r:
+        return json.load(r)
+
+
+def last_good(cc3: str) -> dict | None:
+    """Last good list of a country: {"asOf", "entries", "sources"}, or None if there is none."""
+    try:
+        index = fetch_json(PUBLISHED + "index.json")
+        info = index["countries"][cc3]
+        entries = fetch_json(PUBLISHED + info["file"])
+        if entries:
+            for e in entries:  # assigned again by assign_regions.py
+                e.pop("nuts", None)
+                e.pop("slot", None)
+            return {"asOf": info.get("asOf") or index["generated"], "entries": entries,
+                    "sources": {s: index["sources"][s] for s in REPEATER_SOURCES[cc3] if s in index["sources"]}}
+    except (OSError, KeyError, ValueError) as ex:
+        print(f"{cc3}: no published list to fall back to ({ex!r})", file=sys.stderr)
+    try:
+        with open(os.path.join(LAST_GOOD, f"repeaters-{cc3}.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        return {"asOf": d["asOf"], "entries": d["entries"], "sources": {d["source"]: d["sourceInfo"]}}
+    except FileNotFoundError:
+        return None
+
 
 def run_mcp(source: str) -> list[dict]:
-    # JSON über stdout: `--output-file` scheitert bei MCP 0.2.5 unter pandas 3.
+    # JSON via stdout: `--output-file` fails with MCP 0.2.5 under pandas 3.
     p = subprocess.run([MCP, "--source", source, "--output-format", "json"],
                        capture_output=True, text=True, timeout=900)
     if p.returncode != 0:
@@ -41,7 +73,7 @@ def num(v):
 
 
 def compact(e: dict) -> dict:
-    """Nur die Felder, die die App braucht; leere Felder weglassen."""
+    """Only the fields the app needs; empty fields are left out."""
     out = {
         "call": e.get("callsign"),
         "name": e.get("name"),
@@ -49,8 +81,8 @@ def compact(e: dict) -> dict:
         "state": e.get("state"),
         "cc3": e.get("country_code"),
         "band": e.get("band"),
-        "rx": num(e.get("freq_rx")),   # Empfangsfrequenz des Funkgeräts (Repeater-Ausgabe)
-        "tx": num(e.get("freq_tx")),   # Sendefrequenz des Funkgeräts
+        "rx": num(e.get("freq_rx")),   # receive frequency of the radio (repeater output)
+        "tx": num(e.get("freq_tx")),   # transmit frequency of the radio
         "bw": num(e.get("bandwidth")),
         "ctcssTx": num(e.get("ctcss_tx")),
         "ctcssRx": num(e.get("ctcss_rx")),
@@ -86,25 +118,32 @@ def main():
 
     countries = a.only.split(",") if a.only else list(REPEATER_SOURCES)
     index = {"generated": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-             "countries": {}, "sources": {}, "failed": []}
+             "countries": {}, "sources": {}, "failed": [], "missing": []}
 
     for cc3 in countries:
         entries = []
         for src in REPEATER_SOURCES[cc3]:
             try:
                 raw = run_mcp(src)
-            except Exception as ex:  # eine kaputte Quelle soll den Lauf nicht stoppen
+            except Exception as ex:  # a broken source must not stop the run
                 print(f"WARNUNG: {ex}", file=sys.stderr)
                 index["failed"].append(src)
                 continue
             index["sources"][src] = source_info(raw)
             entries += [compact(e) for e in raw]
+        as_of = None
         if not entries:
-            continue
+            old = last_good(cc3)
+            if not old:
+                index["missing"].append(cc3)
+                continue
+            entries, as_of = old["entries"], old["asOf"]
+            index["sources"].update(old["sources"])
+            print(f"{cc3}: source failed, using the last good list of {as_of}")
         name = f"repeaters-{cc3}.json"
         with open(os.path.join(a.out, name), "w", encoding="utf-8") as f:
             json.dump(entries, f, ensure_ascii=False, separators=(",", ":"))
-        index["countries"][cc3] = {"file": name, "count": len(entries)}
+        index["countries"][cc3] = {"file": name, "count": len(entries), **({"asOf": as_of} if as_of else {})}
         print(f"{cc3}: {len(entries)} Einträge")
 
     common = []
@@ -119,10 +158,10 @@ def main():
     with open(os.path.join(a.out, "index.json"), "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False, indent=1)
     if index["failed"]:
-        msg = f"Quelle(n) nicht erreichbar, Daten fehlen: {', '.join(index['failed'])}"
+        msg = (f"Sources failed: {', '.join(index['failed'])}; countries without data: {', '.join(index['missing']) or 'none'}")
         print(f"Fehlgeschlagen: {', '.join(index['failed'])}", file=sys.stderr)
         if os.environ.get("GITHUB_ACTIONS"):
-            print(f"::warning title=Datenlauf::{msg}")  # erscheint als Warnung auf der Lauf-Übersicht
+            print(f"::warning title=Datenlauf::{msg}")  # appears as a warning on the overview of the run
     if not index["countries"]:
         sys.exit("Keine einzige Repeaterliste geladen – Abbruch.")
 

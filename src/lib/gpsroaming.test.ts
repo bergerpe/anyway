@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { GPS_ROAMING_MAX, planGpsRoaming } from './gpsroaming';
 import { distanceKm } from './geo';
 
-// Rechteck aus Rasterpunkten etwa alle 10 km
+// Rectangle of grid points about every 10 km
 const grid = (lat0: number, lat1: number, lon0: number, lon1: number): [number, number][] => {
   const out: [number, number][] = [];
   for (let y = lat0; y <= lat1; y += 0.09) for (let x = lon0; x <= lon1; x += 0.13) out.push([y, x]);
   return out;
 };
-// wie das Gerät: erster passender Eintrag gilt
+// like the radio: the first matching entry applies
 const pick = (entries: { zoneId: string; lat: number; lon: number; radiusKm: number }[], lat: number, lon: number) =>
   entries.find((e) => distanceKm({ lat, lon }, e) <= e.radiusKm)?.zoneId;
 

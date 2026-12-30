@@ -1,8 +1,8 @@
-// Schreiben in den AT-D890UV nach den Regeln aus den Schreibtests (docs/memory-map.md, „Schreiben“):
-//  - jede Tabelle vollständig ab ihrem Anfang schreiben; einzelne Blöcke verwirft das Gerät
-//  - nur die Haupttabellen (X), nie die Plätze X ± 0x40000 – die verwaltet das Gerät selbst
-//  - vorher einmal 0x04F80020 lesen, wie die Original-Software
-//  - übernommen wird erst beim Verlassen des Programmiermodus (END); Zurücklesen vorher zeigt den alten Stand
+// Writing to the AT-D890UV by the rules found in the write tests (docs/memory-map.md, "Schreiben"):
+//  - write every table completely from its start; the radio discards single blocks
+//  - only the main tables (X), never the slots X ± 0x40000 – the radio manages those itself
+//  - read 0x04F80020 once before, like the original software
+//  - applied only when leaving program mode (END); reading back before that shows the old state
 
 import { BLOCK, MAX_READ } from '../radio/protocol';
 import type { Region } from './backup';
@@ -10,7 +10,7 @@ import { ADDR } from './codeplug';
 import { CONTACT_SECTION, INDEX_SECTION, MAX_CONTACTS, contactDataAddr, contactIndexAddr, encodeContacts, type ContactInput } from './contacts';
 import { tr } from '../i18n.svelte';
 
-/** Was die Schreibfunktion vom Gerät braucht (AnytoneLink oder ein Testdouble). */
+/** What the write function needs from the radio (AnytoneLink or a test double). */
 export interface BlockDevice {
   readBlock(addr: number, len?: number): Promise<Uint8Array>;
   writeBlock(addr: number, data: Uint8Array): Promise<void>;
@@ -18,7 +18,7 @@ export interface BlockDevice {
 
 const PRE_WRITE_READ = 0x04f80020;
 
-/** Liegt `addr` in einem Reserveplatz (X ± 0x40000), den das Gerät selbst verwaltet? */
+/** Is `addr` in a reserve slot (X ± 0x40000) that the radio manages itself? */
 export function isReserveSlot(addr: number): boolean {
   return addr >= 0x01000000 && addr < 0x08000000 && addr % 0x80000 >= 0x40000;
 }
@@ -32,10 +32,10 @@ export function checkRegions(regions: Region[]): void {
 }
 
 const abortCheck = (signal?: AbortSignal) => {
-  if (signal?.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+  if (signal?.aborted) throw new DOMException(tr('Abgebrochen', 'Cancelled'), 'AbortError');
 };
 
-/** Liest die Bereiche, die gleich überschrieben werden – für eine Rückgängig-Datei. */
+/** Reads the regions that are about to be overwritten – for an undo file. */
 export async function readRegions(dev: BlockDevice, regions: Region[], onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Region[]> {
   const total = regions.reduce((s, r) => s + r.data.length, 0);
   let done = 0, calls = 0;
@@ -55,7 +55,7 @@ export async function readRegions(dev: BlockDevice, regions: Region[], onProgres
   return out;
 }
 
-/** Schreibt die Bereiche vollständig, jeweils ab ihrem Anfang. Danach muss der Programmiermodus verlassen werden. */
+/** Writes the regions completely, each from its start. Program mode must be left afterwards. */
 export async function writeRegions(dev: BlockDevice, regions: Region[], onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<void> {
   checkRegions(regions);
   const total = regions.reduce((s, r) => s + r.data.length, 0);
@@ -72,7 +72,7 @@ export async function writeRegions(dev: BlockDevice, regions: Region[], onProgre
   onProgress?.(total, total);
 }
 
-/** Vergleicht nach dem Neustart, ob das Gerät alles übernommen hat. Liefert die erste abweichende Adresse oder null. */
+/** Compares after the restart whether the radio applied everything. Returns the first differing address or null. */
 export async function verifyRegions(dev: BlockDevice, regions: Region[], onProgress?: (done: number, total: number) => void): Promise<number | null> {
   const got = await readRegions(dev, regions, onProgress);
   for (let i = 0; i < regions.length; i++) {
@@ -89,9 +89,9 @@ const pad16 = (b: Uint8Array) => {
 };
 
 /**
- * Die Kontaktbereiche so, wie die Original-Software sie schreibt (byte-gleich geprüft mit 116 236 Kontakten,
- * Runde 10): Kopf auf 16 Bytes aufgefüllt; Index in Abschnitten zu 32 000 Einträgen; Datensätze in Abschnitten zu
- * 200 000 Bytes, am Ende mit 00 bis zur nächsten 16-Byte-Grenze plus 0xA0 (Runde 2: 0x70 → 0x110).
+ * The contact regions as the original software writes them (checked byte by byte with 116,236 contacts,
+ * round 10): header padded to 16 bytes; index in sections of 32,000 entries; records in sections of
+ * 200,000 bytes, at the end 00 up to the next 16-byte boundary plus 0xA0 (round 2: 0x70 → 0x110).
  */
 export function contactRegions(contacts: ContactInput[]): Region[] {
   const enc = encodeContacts(contacts);
@@ -103,7 +103,7 @@ export function contactRegions(contacts: ContactInput[]): Region[] {
   for (let off = 0; off < enc.index.length; off += INDEX_SECTION) {
     out.push({ addr: contactIndexAddr(off / 8), data: pad16(enc.index.slice(off, off + INDEX_SECTION)) });
   }
-  // Datensätze in Abschnitte zu 200 000 Bytes (16-Byte-ausgerichtet), jeder an seiner Tabellenadresse.
+  // Records in sections of 200,000 bytes (16-byte aligned), each at its table address.
   for (let off = 0; off < data.length; off += CONTACT_SECTION) {
     const addr = contactDataAddr(off);
     out.push({ addr, data: data.slice(off, off + CONTACT_SECTION) });

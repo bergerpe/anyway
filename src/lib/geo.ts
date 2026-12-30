@@ -1,6 +1,6 @@
 export interface LatLon { lat: number; lon: number }
 
-/** Maidenhead-Locator (4, 6 oder 8 Stellen) → Mittelpunkt des Feldes. */
+/** Maidenhead locator (4, 6 or 8 characters) → centre of the square. */
 export function locatorToLatLon(loc: string): LatLon | null {
   const s = loc.trim().toUpperCase();
   if (!/^[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2})?)?$/.test(s)) return null;
@@ -22,7 +22,7 @@ export function locatorToLatLon(loc: string): LatLon | null {
   return { lat: lat + h / 2, lon: lon + w / 2 };
 }
 
-/** Koordinaten → 6-stelliger Locator. */
+/** Coordinates → 6-character locator. */
 export function latLonToLocator({ lat, lon }: LatLon): string {
   const x = lon + 180, y = lat + 90;
   const A = (n: number) => String.fromCharCode(65 + n);
@@ -33,12 +33,12 @@ export function latLonToLocator({ lat, lon }: LatLon): string {
   );
 }
 
-/** Großkreisentfernung in km. */
+/** Great-circle distance in km. */
 export function distanceKm(a: LatLon, b: LatLon): number {
   return haversineKm(a.lat, a.lon, b.lat, b.lon);
 }
 
-/** Wie distanceKm, mit Zahlen statt Objekten – für Schleifen über viele Punkte (GPS-Roaming). */
+/** Like distanceKm, with numbers instead of objects – for loops over many points (GPS roaming). */
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371, rad = Math.PI / 180;
   const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;

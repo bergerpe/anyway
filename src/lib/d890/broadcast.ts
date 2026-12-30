@@ -1,13 +1,13 @@
-// Optional: UKW-Rundfunk und AM-Flugfunk (kein Amateurfunk). Formate aus Runde 6 und Runde 21 (docs/memory-map.md).
-// Geschrieben wird eine Liste nur, wenn sie Einträge hat; sonst bleibt die Tabelle im Gerät unverändert.
+// Optional: FM broadcast and AM airband (not amateur radio). Formats from rounds 6 and 21 (docs/memory-map.md).
+// A list is only written if it has entries; otherwise the table in the radio stays unchanged.
 
 import { EXTRAS } from './extras';
 import { tr } from '../i18n.svelte';
 
-export const FM_TABLE = EXTRAS.fm; // 0x03400000, Bitfelder bei +0x2040 (belegt) und +0x2050 (Suchlauf)
-export const AM_TABLE = EXTRAS.am; // 0x03880000, Bitfeld bei +0x4200, AM-Zone 1 bei +0x8000
+export const FM_TABLE = EXTRAS.fm; // 0x03400000, bit fields at +0x2040 (used) and +0x2050 (scan)
+export const AM_TABLE = EXTRAS.am; // 0x03880000, bit field at +0x4200, AM zone 1 at +0x8000
 export const FM_MAX = 100;
-/** Die Original-Software legte 10 Flugfunk-Kanäle in Zone 1 ab; mehr ist nicht geprüft. */
+/** The original software put 10 airband channels into zone 1; more has not been tested. */
 export const AM_MAX = 10;
 const NAME_MAX = 16;
 
@@ -15,7 +15,7 @@ export interface Station { mhz: number; name: string }
 export interface BroadcastSettings {
   fm: Station[];
   am: Station[];
-  /** Amateurfunk-Rufe hören, während das UKW-Radio läuft */
+  /** hear amateur radio calls while the FM radio is playing */
   fmMonitor: boolean;
 }
 
@@ -43,7 +43,7 @@ function setBits(bm: Uint8Array, count: number, bytes: number) {
   for (let i = 0; i < count; i++) bm[i >> 3] |= 1 << (i & 7);
 }
 
-/** UKW-Tabelle (SLOT Bytes ab FM_TABLE) mit den Sendern füllen; alle im Suchlauf. */
+/** Fills the FM table (SLOT bytes from FM_TABLE) with the stations; all included in the scan. */
 export function applyFm(table: Uint8Array, list: Station[]): Uint8Array {
   if (list.length > FM_MAX) throw new RangeError(tr(`Höchstens ${FM_MAX} UKW-Sender`, `At most ${FM_MAX} FM broadcast stations`));
   const t = table.slice();
@@ -58,7 +58,7 @@ export function applyFm(table: Uint8Array, list: Station[]): Uint8Array {
   return t;
 }
 
-/** Flugfunk-Tabelle füllen und alle Kanäle in AM-Zone 1 legen (A-Kanal = erster). */
+/** Fills the airband table and puts all channels into AM zone 1 (A channel = the first one). */
 export function applyAm(table: Uint8Array, list: Station[]): Uint8Array {
   if (!list.length) throw new RangeError('Mindestens eine Flugfunk-Frequenz');
   if (list.length > AM_MAX) throw new RangeError(tr(`Höchstens ${AM_MAX} Flugfunk-Frequenzen`, `At most ${AM_MAX} airband frequencies`));
@@ -70,7 +70,7 @@ export function applyAm(table: Uint8Array, list: Station[]): Uint8Array {
     else t.fill(0xff, i * 0x40, (i + 1) * 0x40);
   }
   setBits(t.subarray(0x4200), list.length, 32);
-  // AM-Zone 1: Name (0x20 Bytes UTF-16), A-Kanal u16 bei +0x20, Mitglieder u16 ab +0x22 mit ffff-Ende (Runde 21)
+  // AM zone 1: name (0x20 bytes UTF-16), A channel u16 at +0x20, members u16 from +0x22 ending with ffff (round 21)
   const z = t.subarray(0x8000, 0x8062);
   z.fill(0, 0, 0x22);
   [...'FLUGFUNK'].forEach((c, i) => (z[i * 2] = c.charCodeAt(0)));

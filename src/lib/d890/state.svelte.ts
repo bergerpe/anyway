@@ -1,6 +1,8 @@
-// Die aktuell geladene Sicherung – bleibt beim Seitenwechsel erhalten.
-import { MemoryImage, parseBackup, serializeBackup, type Backup } from './backup';
+// The backup currently loaded – kept when changing pages.
+import { MemoryImage, createBackup, parseBackup, serializeBackup, type Backup, type Phase } from './backup';
 import { decodeCodeplug, type D890Codeplug } from './codeplug';
+import { withLink } from '../radio/connection.svelte';
+import { tr } from '../i18n.svelte';
 
 export interface Loaded {
   backup: Backup;
@@ -31,3 +33,21 @@ export function downloadBackup() {
   URL.revokeObjectURL(url);
   l.saved = true;
 }
+
+/** Running full backup; kept here so that progress and result survive a page change. */
+export const backupJob = $state<{ progress: { phase: Phase; done: number; total: number } | null; error: string | null }>({ progress: null, error: null });
+let abort: AbortController | null = null;
+export const cancelBackup = () => abort?.abort();
+
+export const readBackup = () => withLink(async (link, identity) => {
+  const signal = (abort = new AbortController()).signal;
+  Object.assign(backupJob, { error: null, progress: { phase: 'scan', done: 0, total: 1 } });
+  try {
+    setBackup(await createBackup(link, identity, (phase, done, total) => (backupJob.progress = { phase, done, total }), signal), 'radio');
+  } catch (e) {
+    backupJob.error = e instanceof DOMException && e.name === 'AbortError' ? tr('Abgebrochen.', 'Cancelled.') : e instanceof Error ? e.message : String(e);
+  } finally {
+    backupJob.progress = null;
+    abort = null;
+  }
+});

@@ -11,7 +11,7 @@
   import { data, ensureData } from '../data/store.svelte';
   import { radio } from '../radio/connection.svelte';
   import { SLOT, applyConfig, planRegions, tablesFor, usedRegions } from '../d890/configwrite';
-  import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
+  import { startTableWrite } from '../d890/writejob.svelte';
   import WriteStatus from './WriteStatus.svelte';
   import RegionMap from './RegionMap.svelte';
   import { loadAnswers, saveAnswers } from './storage';
@@ -30,6 +30,8 @@
 
   // Radio: decides which questions make sense and how the result gets into the radio
   const dev = $derived(deviceOf(a.device));
+  /** Undefined until the user picks a radio (first visit) */
+  const chosen = $derived(a.device ? dev.id : undefined);
   const eff = $derived(forDevice(a));
   const isD890 = $derived(dev.id === 'd890');
   function pickDevice(id: DeviceId) {
@@ -49,7 +51,7 @@
 
   $effect(() => { void ensureData(); });
 
-  // Region aus dem Rufzeichen vorschlagen, solange der Nutzer sie nicht selbst geändert hat
+  // Suggest the region from the call sign as long as the user has not changed it
   let regionTouched = $state(false);
   function onCallsign() {
     const r = guessRegion(a.callsign);
@@ -76,7 +78,7 @@
     );
   }
 
-  // APRS: feste Positionen
+  // APRS: fixed positions
   let placeQuery = $state('');
   let places = $state<Place[]>([]);
   let placeError = $state<string | null>(null);
@@ -121,14 +123,14 @@
     if (next.has(key)) next.delete(key); else next.add(key);
     a.repeatersOff = [...next];
   }
-  // Planung kann bei unpassenden Daten werfen (z. B. keine freien Kanalplätze): Meldung statt stehender Seite
+  // Planning can throw on unsuitable data (e.g. no free channel numbers): show a message instead of a dead page
   const attempt = <T,>(f: () => T): { value: T | null; error: string | null } => {
     try { return { value: f(), error: null }; } catch (e) { return { value: null, error: (e as Error).message }; }
   };
   const none = { value: null, error: null };
   const built = $derived(step === steps.length - 1 ? attempt(() => buildConfig(a, candidates, data.common, new Date(), regional ? data.regions : {})) : none);
   const config = $derived(built.value);
-  // Schritt „Kanäle“: alle Zonen in der gewählten Reihenfolge, auch die abgewählten (ohne GPS-Roaming-Planung, die kostet Zeit)
+  // Step "Channels": all zones in the chosen order, including deselected ones (without GPS roaming planning, which takes time)
   const drafted = $derived(step === CHANNELS ? attempt(() => buildConfig({ ...a, zonesOff: [] }, candidates, data.common, new Date(), regional ? data.regions : {}, { planRoaming: false })) : none);
   const draft = $derived(drafted.value);
   const planError = $derived(built.error ?? drafted.error);
@@ -181,7 +183,7 @@
   const position = $derived(resolvePosition(a));
 
   const canNext = $derived.by(() => {
-    if (step === DEVICE) return eff.modes.fm || eff.modes.dmr || !!eff.modes.dstar;
+    if (step === DEVICE) return !!a.device && (eff.modes.fm || eff.modes.dmr || !!eff.modes.dstar);
     if (step === ABOUT) return /^[A-Z0-9]{1,3}[0-9][A-Z0-9]{1,4}$/i.test(a.callsign.trim()) && locatorValid;
     return true;
   });
@@ -197,7 +199,7 @@
     : !hotspotPresets(a.region).some((p) => p.mhz === a.hotspot?.rxMHz));
   function setHotspot(kind: 'none' | 'simplex' | 'duplex') {
     hs.kind = kind;
-    // Beim Umschalten einen passenden Vorschlag nehmen, eigene Frequenzen bleiben
+    // Take a suitable suggestion when switching, own frequencies stay
     if (kind === 'simplex') { hsCustom = false; hs.rxMHz = hs.txMHz = presets[0].mhz; }
     if (kind === 'duplex') { hsCustom = false; hs.rxMHz = pairs[0].rxMHz; hs.txMHz = pairs[0].txMHz; }
   }
@@ -212,7 +214,7 @@
   }
   const mhz = (f: number) => num(f, 4);
 
-  // Sprechgruppen
+  // Talk groups
   const nets = $derived<Net[]>(a.nets?.length ? a.nets : ['bm', 'plus']);
   const tgIds = $derived(chosenTalkgroups(a));
   const national = $derived(regionById(a.region)?.dmrNationalTg ?? 0);
@@ -266,7 +268,7 @@
         (cfg.talkgroupsReplace ? `The talk groups are replaced by ${cfg.talkgroups.length} in the chosen order` : 'Talk groups are added') +
         (cfg.aprs ? `; APRS is set to ${cfg.aprs.callsign}-${cfg.aprs.ssid} (beacon ${cfg.aprs.beacon === 'gps' ? 'from GPS' : `"${cfg.aprs.fixes[cfg.aprs.beacon].name}"`}, every ${cfg.aprs.beaconIntervalS / 60} minutes, side B on channel APRS)` : '') +
         (cfg.roaming?.enabled ? '; roaming channels from the DMR repeaters replace the previous ones' : '') +
-        (cfg.gpsRoaming ? `; GPS roaming with ${cfg.gpsRoaming.entries.length} areas replaces the previous one (${cfg.gpsRoaming.on ? 'switched on' : 'switched off'})` : '') +
+        (cfg.gpsRoaming ? `; GPS roaming with ${cfg.gpsRoaming.entries.length} areas replaces the previous one (${cfg.gpsRoaming.on ? 'switched on' : 'switched off'})` : '; a previous GPS roaming list is removed because its zones no longer exist') +
         '; settings, contacts and everything else stay.\n\n' +
         'The previous state is saved as an undo file first. The radio restarts afterwards.'
       : `${n} Kanäle in ${cfg.zones.length} Zonen ins Funkgerät schreiben?\n\n` +
@@ -274,7 +276,7 @@
         (cfg.talkgroupsReplace ? `Die Sprechgruppen werden durch ${cfg.talkgroups.length} in der gewählten Reihenfolge ersetzt` : 'Sprechgruppen werden ergänzt') +
         (cfg.aprs ? `; APRS wird auf ${cfg.aprs.callsign}-${cfg.aprs.ssid} eingestellt (Bake ${cfg.aprs.beacon === 'gps' ? 'aus GPS' : `„${cfg.aprs.fixes[cfg.aprs.beacon].name}“`}, alle ${cfg.aprs.beaconIntervalS / 60} Minuten, Seite B auf Kanal APRS)` : '') +
         (cfg.roaming?.enabled ? '; Roaming-Kanäle aus den DMR-Repeatern ersetzen die bisherigen' : '') +
-        (cfg.gpsRoaming ? `; GPS-Roaming mit ${cfg.gpsRoaming.entries.length} Bereichen ersetzt das bisherige (${cfg.gpsRoaming.on ? 'eingeschaltet' : 'ausgeschaltet'})` : '') +
+        (cfg.gpsRoaming ? `; GPS-Roaming mit ${cfg.gpsRoaming.entries.length} Bereichen ersetzt das bisherige (${cfg.gpsRoaming.on ? 'eingeschaltet' : 'ausgeschaltet'})` : '; eine bisherige GPS-Roaming-Liste wird gelöscht, weil es ihre Zonen nicht mehr gibt') +
         '; Einstellungen, Kontakte und alles andere bleiben.\n\n' +
         'Vorher wird der bisherige Stand als Rückgängig-Datei gespeichert. Danach startet das Funkgerät neu.';
     if (!confirm(text)) return;
@@ -292,8 +294,23 @@
     URL.revokeObjectURL(url);
   }
 
+  // A repeater list can be missing or old when its source fails (tools/build_data.py)
+  const countryData = $derived(data.index?.countries[a.region]);
+  const listMissing = $derived(!!data.index && !countryData);
+  const listAsOf = $derived(countryData?.asOf ? new Date(countryData.asOf).toLocaleDateString(i18n.lang === 'en' ? 'en-GB' : 'de-AT') : null);
+
   const modeLabel = (e: { fm?: boolean; dmr?: boolean; dstar?: boolean }) => [e.fm && 'FM', e.dmr && 'DMR', e.dstar && 'D-STAR'].filter(Boolean).join(' + ');
 </script>
+
+{#snippet dataNotice()}
+  {#if listMissing}
+    <p class="note">{tr(`Für ${regionById(a.region)?.name} gibt es derzeit keine Repeaterliste, weil die Quelle keine Daten liefert. Es fehlen daher alle Repeater dieses Landes; Simplexkanäle, APRS und PMR sind nicht betroffen.`,
+      `There is currently no repeater list for ${opt(regionById(a.region)?.name ?? '')} because the source delivers no data. All repeaters of this country are therefore missing; simplex channels, APRS and PMR are not affected.`)}</p>
+  {:else if listAsOf}
+    <p class="note">{tr(`Die Repeaterliste für ${regionById(a.region)?.name} ist vom ${listAsOf}, weil die Quelle derzeit keine neuen Daten liefert.`,
+      `The repeater list for ${opt(regionById(a.region)?.name ?? '')} dates from ${listAsOf} because the source currently delivers no new data.`)}</p>
+  {/if}
+{/snippet}
 
 <ol class="progress" aria-label={tr('Schritte', 'Steps')}>
   {#each steps as s, i (i)}
@@ -314,11 +331,11 @@
   {#if planError}<p class="note error">{tr('Die Konfiguration lässt sich so nicht erstellen', 'The configuration cannot be created like this')}: {planError}</p>{/if}
   {#if step === DEVICE}
     <h2>{tr('Willkommen bei Anyway', 'Welcome to Anyway')}</h2>
-    <p>{tr('Welches Funkgerät möchtest du programmieren?', 'Which radio do you want to program?')}</p>
+    <p>{tr('Welches Funkgerät möchtest du programmieren? Dieser Assistent stellt für jedes davon Kanäle und Zonen zusammen.', 'Which radio do you want to program? This wizard puts together channels and zones for each of them.')}</p>
     <div class="devices">
       {#each DEVICE_IDS as id (id)}
-        <label class="device" class:on={dev.id === id}>
-          <input type="radio" name="device" checked={dev.id === id} onchange={() => pickDevice(id)} />
+        <label class="device" class:on={chosen === id}>
+          <input type="radio" name="device" checked={chosen === id} onchange={() => pickDevice(id)} />
           <span class="hint">{DEVICES[id].maker}</span>
           <strong>{DEVICES[id].name}</strong>
           <span class="mono">{modeNames(id)}</span>
@@ -326,7 +343,9 @@
         </label>
       {/each}
     </div>
-    {#if !isD890}
+    {#if !chosen}
+    <p class="hint">{tr('Wähle zuerst dein Funkgerät, dann geht es weiter.', 'Choose your radio first, then continue.')}</p>
+    {:else}
     <h3>{tr('Betriebsarten', 'Modes')}</h3>
     <label class="choice"><input type="checkbox" bind:checked={a.modes.fm} />
       <span><strong>Analog FM</strong>{tr('Der Klassiker: einfach, überall verbreitet. Ideal für den Einstieg.', 'The classic: simple and widespread. Ideal for getting started.')}</span></label>
@@ -338,7 +357,8 @@
     <label class="choice"><input type="checkbox" checked={!!a.modes.dstar} onchange={(e) => (a.modes.dstar = e.currentTarget.checked)} />
       <span><strong>D-STAR</strong>{tr('Digital über Repeater und Reflektoren, weltweit über das Internet verbunden. Das Rufzeichen genügt als Kennung.', 'Digital via repeaters and reflectors, linked worldwide over the internet. Your call sign is your ID.')}</span></label>
     {/if}
-    {#if !isD890}<p class="hint">{dev.transfer === 'chirp' ? tr('CHIRP-CSV überträgt nur analoge Kanäle.', 'CHIRP CSV carries analogue channels only.') : tr(`Das ${dev.name} kann ${modeNames(dev.id)}.`, `The ${dev.name} supports ${modeNames(dev.id)}.`)}</p>{/if}
+    {#if !isD890}
+    <p class="hint">{dev.transfer === 'chirp' ? tr('CHIRP-CSV überträgt nur analoge Kanäle.', 'CHIRP CSV carries analogue channels only.') : tr(`Das ${dev.name} kann ${modeNames(dev.id)}.`, `The ${dev.name} supports ${modeNames(dev.id)}.`)}</p>
     <!-- NXDN hidden for now (2026-12-06): no NXDN repeaters in the data, channels are not created -->
       {#if i18n.lang === 'en'}
         <p>In a few steps you get a basic configuration for your {dev.transfer === 'chirp' ? 'analogue radio' : dev.name}: repeaters near you and simplex channels,
@@ -376,6 +396,7 @@
         Simplex auf 0017–0079, PMR446 1–16 auf 0081–0096 und je Region ein Block zu 100 Plätzen (z. B. OE2 Salzburg 0200–0299).</p>
       <p class="note">Alpha-Version zum Testen: Vor jedem Schreiben speichert Anyway den bisherigen Stand als
         Rückgängig-Datei. Bitte Fehler und Auffälligkeiten melden.</p>
+    {/if}
     {/if}
 
   {:else if step === ABOUT}
@@ -753,6 +774,7 @@
 
   {:else if step === CHANNELS}
     <h2>{tr('Deine Kanäle', 'Your channels')}</h2>
+    {@render dataNotice()}
     {#if data.loading}<p>{tr('Repeaterlisten werden geladen …', 'Loading repeater lists …')}</p>{/if}
     {#if data.error}<p class="note">{tr('Repeaterlisten konnten nicht geladen werden', 'Repeater lists could not be loaded')}: {data.error}</p>{/if}
     <div class="row wrap">
@@ -850,11 +872,11 @@
     {:else}
     <div class="row" style="margin-top: 1rem">
       <button onclick={download}>{tr('Konfiguration speichern (.json)', 'Save configuration (.json)')}</button>
-      <button class="primary" disabled={radio.state !== 'connected' || writeBusy()} onclick={writeToRadio}>
+      <button class="primary" disabled={radio.state !== 'connected' || radio.busy} onclick={writeToRadio}>
         {tr('Ins Funkgerät schreiben', 'Write to radio')}
       </button>
       {#if radio.state !== 'connected'}<span class="hint">{tr('Zuerst oben rechts mit dem Funkgerät verbinden.', 'First connect to the radio at the top right.')}</span>
-      {:else if writeBusy()}<span class="hint">{tr('Ein Schreib- oder Prüfvorgang läuft noch.', 'A write or verification is still running.')}</span>{/if}
+      {:else if radio.busy}<span class="hint">{tr('Ein Lese- oder Schreibvorgang läuft noch.', 'A read or write is still running.')}</span>{/if}
     </div>
     {#each writeNotes as n (n)}<p class="note">{n}</p>{/each}
     <WriteStatus kind="config" what={tr('Kanäle und Zonen', 'channels and zones')} done={tr('Kanäle und Zonen stehen vollständig im Funkgerät.', 'Channels and zones are completely in the radio.')} />

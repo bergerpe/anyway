@@ -1,12 +1,12 @@
-// Ungefähre Lage der Länder aus der radioid.net-Liste, um nach Entfernung zum eigenen Standort zu sortieren.
-// Schreibweisen wie in user.csv (auch die uneinheitlichen). Große Länder haben mehrere Punkte; gezählt
-// wird der nächste. Genauigkeit: etwa ±1°, das reicht zum Reihen.
+// Approximate position of the countries in the radioid.net list, for sorting by distance from the own location.
+// Spelling as in user.csv (including the inconsistent ones). Large countries have several points; the
+// nearest one counts. Accuracy: about ±1°, which is enough for sorting.
 
 import { distanceKm, type LatLon } from '../geo';
 
 type P = [number, number];
 const C: Record<string, P[]> = {
-  // Europa
+  // Europe
   Austria: [[48.2, 16.4], [47.1, 15.4], [47.8, 13.0], [47.3, 11.4], [47.5, 9.7], [46.6, 14.3]],
   Germany: [[48.1, 11.6], [49.5, 11.1], [48.8, 9.2], [50.1, 8.7], [50.9, 7.0], [53.6, 10.0], [52.5, 13.4], [51.1, 13.7], [52.4, 9.7]],
   Switzerland: [[47.4, 8.5], [46.9, 7.4], [46.2, 6.1], [46.0, 8.95], [47.4, 9.4]], Liechtenstein: [[47.16, 9.55]],
@@ -27,7 +27,7 @@ const C: Record<string, P[]> = {
   Turkiye: [[39.9, 32.9], [39.0, 28.0], [39.0, 40.0]], Türkiye: [[39.9, 32.9], [39.0, 28.0], [39.0, 40.0]],
   Russia: [[55.8, 37.6], [56.8, 60.6], [55.0, 83.0], [52.3, 104.3], [43.1, 131.9]],
   Georgia: [[42.3, 43.4]], Armenia: [[40.1, 45.0]], Azerbaijan: [[40.1, 47.6]],
-  // Nordamerika und Karibik
+  // North America and Caribbean
   'United States': [[40.7, -74.0], [41.9, -87.6], [33.7, -84.4], [29.8, -95.4], [39.7, -105.0], [34.1, -118.2], [47.6, -122.3], [61.2, -149.9], [21.3, -157.9]],
   Canada: [[43.7, -79.4], [45.5, -73.6], [44.6, -63.6], [49.9, -97.1], [51.0, -114.1], [49.3, -123.1]],
   Mexico: [[19.4, -99.1], [25.7, -100.3], [20.7, -103.3]], México: [[19.4, -99.1], [25.7, -100.3], [20.7, -103.3]],
@@ -40,13 +40,13 @@ const C: Record<string, P[]> = {
   'Trinidad and Tobago': [[10.5, -61.3]], Aruba: [[12.5, -70.0]], Curacao: [[12.2, -69.0]], Bonaire: [[12.2, -68.3]],
   Guatemala: [[15.8, -90.2]], Belize: [[17.2, -88.5]], Honduras: [[15.2, -86.2]], 'El Salvador': [[13.8, -88.9]],
   Nicaragua: [[12.9, -85.2]], 'Costa Rica': [[9.7, -84.0]], Panama: [[8.5, -80.1]],
-  // Südamerika
+  // South America
   Colombia: [[4.6, -74.1]], Venezuela: [[8.0, -66.0]], Ecuador: [[-1.8, -78.2]], Peru: [[-9.2, -75.0]],
   Bolivia: [[-16.3, -63.6]], Brazil: [[-23.5, -46.6], [-15.8, -47.9], [-8.0, -34.9], [-3.1, -60.0], [-30.0, -51.2]],
   Paraguay: [[-23.4, -58.4]], Uruguay: [[-32.8, -56.0]], 'Argentina Republic': [[-34.6, -58.4], [-31.4, -64.2], [-41.1, -71.3]],
   Chile: [[-33.4, -70.6], [-23.6, -70.4], [-41.5, -72.9]], Guyana: [[4.9, -58.9]], Suriname: [[4.0, -56.0]],
   'French Guiana': [[4.0, -53.0]], 'Falkland Islands': [[-51.8, -59.0]],
-  // Asien und Naher Osten
+  // Asia and Middle East
   Israel: [[31.5, 34.9]], Lebanon: [[33.9, 35.9]], Jordan: [[31.2, 36.5]], Iraq: [[33.2, 43.7]], Iran: [[32.4, 53.7]],
   Kuwait: [[29.3, 47.5]], 'Saudi Arabia': [[24.7, 46.7], [21.5, 39.2]], Bahrain: [[26.0, 50.6]], Qatar: [[25.3, 51.2]],
   'United Arab Emirates': [[24.5, 54.4]], Oman: [[21.5, 57.0]], Yemen: [[15.6, 48.0]],
@@ -56,7 +56,7 @@ const C: Record<string, P[]> = {
   China: [[39.9, 116.4], [31.2, 121.5], [23.1, 113.3], [30.6, 104.1], [43.8, 87.6]], 'Hong Kong': [[22.3, 114.2]], Macao: [[22.2, 113.5]],
   Taiwan: [[23.7, 121.0]], Mongolia: [[47.9, 106.9]], 'Korea Republic of': [[36.5, 127.9]],
   Japan: [[35.7, 139.7], [34.7, 135.5], [43.1, 141.3], [33.6, 130.4]],
-  // Ozeanien und Südostasien
+  // Oceania and Southeast Asia
   Australia: [[-33.9, 151.2], [-37.8, 145.0], [-27.5, 153.0], [-31.95, 115.9], [-34.9, 138.6], [-12.5, 130.8]],
   'New Zealand': [[-41.0, 174.0]], Thailand: [[15.9, 101.0]], Philippines: [[12.9, 121.8]],
   Indonesia: [[-6.2, 106.8], [-7.3, 112.7], [3.6, 98.7], [-8.7, 115.2]], Malaysia: [[3.1, 101.7], [5.4, 116.1]],
@@ -64,7 +64,7 @@ const C: Record<string, P[]> = {
   'Papua New Guinea': [[-6.3, 143.9]], 'New Caledonia': [[-21.3, 165.5]], Vanuatu: [[-15.4, 166.9]],
   Guam: [[13.4, 144.8]], Palau: [[7.5, 134.6]], Micronesia: [[6.9, 158.2]], Kiribati: [[1.9, -157.4]],
   Samoa: [[-13.8, -172.1]], 'American Samoa': [[-14.3, -170.7]], Tonga: [[-21.2, -175.2]], 'Cook Islands': [[-21.2, -159.8]],
-  // Afrika
+  // Africa
   'South Africa': [[-26.2, 28.0], [-33.9, 18.4], [-29.9, 31.0]], Namibia: [[-22.6, 17.1]], Botswana: [[-22.3, 24.7]],
   Zimbabwe: [[-19.0, 29.2]], Zambia: [[-13.1, 27.8]], Mozambique: [[-18.7, 35.5]], Malawi: [[-13.3, 34.3]],
   Lesotho: [[-29.6, 28.2]], Swasiland: [[-26.5, 31.5]], Madagascar: [[-18.8, 46.9]], Mauritius: [[-20.3, 57.6]],
@@ -76,7 +76,7 @@ const C: Record<string, P[]> = {
   'Equatorial Guinea': [[1.6, 10.3]], 'Ascension Island': [[-7.95, -14.4]],
 };
 
-/** Entfernung in km vom Standort zum nächsten Punkt des Landes, oder null, wenn das Land unbekannt ist. */
+/** Distance in km from the location to the nearest point of the country, or null if the country is unknown. */
 export function countryDistanceKm(country: string, from: LatLon): number | null {
   const pts = C[country];
   if (!pts) return null;

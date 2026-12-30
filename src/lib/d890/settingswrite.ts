@@ -1,15 +1,15 @@
-// Einstellungen („Optional Setting“, Tabelle 0x03500000) gruppiert setzen. Je Gruppe nur, was für den
-// Amateurfunk zählt; alles andere bleibt im Gerät, wie es ist. Speicherstellen: docs/memory-map.md.
+// Sets the settings ("Optional Setting", table 0x03500000) in groups. Each group has only what matters for
+// amateur radio; everything else stays in the radio as it is. Memory locations: docs/memory-map.md.
 
 import { SETTINGS } from './settings';
 import { AM_TABLE, FM_TABLE, applyAm, applyFm, defaultBroadcast, type BroadcastSettings } from './broadcast';
 import { tr } from '../i18n.svelte';
 
-/** Farben für Kanalnamen, Zonen (und Rufzeichen), Reihenfolge der Original-Software (Runde 3, Werkswerte). */
+/** Colours for channel names, zones (and call signs), order of the original software (round 3, factory values). */
 export const NAME_COLORS = ['Orange', 'Rot', 'Gelb', 'Grün', 'Türkis', 'Blau', 'Weiß'] as const;
-/** Farben der Standby-Schrift (Uhrzeit, Menüzeile), andere Reihenfolge (Runde 17: Grün = 5). */
+/** Colours of the standby text (time, menu line), different order (round 17: green = 5). */
 export const CHAR_COLORS = ['Weiß', 'Schwarz', 'Orange', 'Rot', 'Gelb', 'Grün', 'Türkis', 'Blau'] as const;
-/** Gerätefarben als Bildschirmfarben – nur für Vorschauen in der App */
+/** Radio colours as screen colours – only for previews in the app */
 export const COLOR_CSS: Record<string, string> = {
   Orange: '#ff9a1f', Rot: '#ff3b30', Gelb: '#ffe14a', Grün: '#3ddc5a', Türkis: '#2ee6d6', Blau: '#3d8bff', Weiß: '#ffffff', Schwarz: '#000000',
 };
@@ -24,7 +24,7 @@ export interface ColorPackage {
   zone: [NameColor, NameColor];
   standby: CharColor;
   callsign: NameColor; // last caller / call sign (CPS "Call Sign Display Color", factory red)
-  night?: boolean; // setzt Nachtmodus und Helligkeit 1
+  night?: boolean; // sets night mode and brightness 1
 }
 
 export const COLOR_PACKAGES: ColorPackage[] = [
@@ -34,7 +34,7 @@ export const COLOR_PACKAGES: ColorPackage[] = [
   { id: 'factory', label: 'Werkseinstellung', hint: 'alles gelb, Rufzeichen rot', channel: ['Gelb', 'Gelb'], zone: ['Gelb', 'Gelb'], standby: 'Weiß', callsign: 'Rot' },
 ];
 
-/** Auswahlliste „Auto Backlight Duration“ (Index = gespeicherter Wert, 0 = immer an). */
+/** Selection list "Auto Backlight Duration" (index = stored value, 0 = always on). */
 export const BACKLIGHT = ['immer an', '5 s', '10 s', '15 s', '20 s', '25 s', '30 s', '1 min', '2 min', '3 min', '4 min', '5 min', '15 min', '30 min', '45 min', '60 min'] as const;
 export const LAST_CALLER = ['aus', 'DMR-ID', 'Rufzeichen', 'Rufzeichen und ID'] as const;
 export const CALL_DISPLAY = ['Talker Alias aus', 'nach Rufzeichen', 'nach Name'] as const;
@@ -43,11 +43,11 @@ export interface DisplaySettings {
   colors: string; // COLOR_PACKAGES.id
   brightness: number; // 1–5
   backlight: number; // Index in BACKLIGHT
-  txBacklightS: number; // Nachleuchten beim Senden, 0 = aus, 1–30 s
-  rxBacklightS: number; // beim Empfang, 0 = immer, 1–30 s
+  txBacklightS: number; // backlight while transmitting, 0 = off, 1–30 s
+  rxBacklightS: number; // when receiving, 0 = always, 1–30 s
   nightMode: boolean;
-  subChannel: boolean; // Seite B anzeigen
-  showFrequency: boolean; // statt Kanalname
+  subChannel: boolean; // show side B
+  showFrequency: boolean; // instead of the channel name
   showTime: boolean;
   lastCaller: number; // Index in LAST_CALLER
   callDisplay: number; // Index in CALL_DISPLAY
@@ -55,8 +55,8 @@ export interface DisplaySettings {
 }
 
 /**
- * Tastenfunktionen für den Amateurfunk. Nummer = Reihenfolge der Liste in der Anleitung (Kap. 4.3) bzw. im
- * Programming Guide (12.15); gemessen (Runden 16/19) oder aus der Reihenfolge abgeleitet (TX NR).
+ * Key functions for amateur radio. Number = order of the list in the manual (ch. 4.3) or in the
+ * Programming Guide (12.15); measured (rounds 16/19) or derived from the order (TX NR).
  */
 export const KEY_FUNCTIONS: [number, string][] = [
   [0, 'aus'], [1, 'Akkuspannung'], [2, 'Sendeleistung'], [3, 'Talk Around'], [4, 'Reverse'], [7, 'VOX'],
@@ -71,7 +71,7 @@ export const KEY_HINT: Record<(typeof KEYS)[number], string> = {
 };
 
 export interface KeySettings {
-  /** je Taste [kurz, lang] als Funktionsnummer */
+  /** per key [short, long] as function number */
   keys: Record<(typeof KEYS)[number], [number, number]>;
   longPressS: number; // 1–5
   autoLock: boolean;
@@ -79,7 +79,7 @@ export interface KeySettings {
 
 export const TALK_PERMIT = ['aus', 'Digital', 'Analog', 'Digital und Analog'] as const;
 export const DIGI_IDLE = ['aus', 'Typ 1', 'Typ 2', 'Typ 3'] as const;
-/** Mikrofonverstärkung: gespeichert 0–4 = Stufe 1–5, 5 = Auto */
+/** Microphone gain: stored 0–4 = level 1–5, 5 = auto */
 export const MIC_GAIN = ['1', '2', '3', '4', '5', 'Auto'] as const;
 
 export interface AudioSettings {
@@ -90,17 +90,17 @@ export interface AudioSettings {
   digitalIdleTone: number; // Index in DIGI_IDLE
   smsRing: boolean;
   callRing: boolean;
-  maxVolume: number; // 1–8, gespeichert wie angezeigt
+  maxVolume: number; // 1–8, stored as shown
   maxHeadphone: number; // 1–8
   micDmr: number; // Index in MIC_GAIN
   micAnalog: number;
   drc: boolean;
-  rxNoiseReduction: number; // 0 aus, 1–5
+  rxNoiseReduction: number; // 0 off, 1–5
   txNoiseReduction: number;
 }
 
 export const STEPS_KHZ = ['2,5', '5', '6,25', '8,33', '10', '12,5', '20', '25', '30', '50'] as const;
-/** TOT: Index 0 = aus, n = n·30 s (Auswahlliste der Original-Software) */
+/** TOT: index 0 = off, n = n·30 s (selection list of the original software) */
 export const TOT_MAX_INDEX = 10;
 export const TBST_HZ = [1000, 1450, 1750, 2100] as const;
 export const DIGI_MONITOR = ['aus', 'ein Zeitschlitz', 'beide Zeitschlitze'] as const;
@@ -108,10 +108,10 @@ export const STE_CTCSS = ['aus', 'Silent', '120°', '180°', '240°'] as const;
 export const STE_NO_SIGNAL = ['aus', '55,2 Hz', '259,2 Hz'] as const;
 
 export interface OperationSettings {
-  squelchA: number; // 0 aus, 1–5
+  squelchA: number; // 0 off, 1–5
   squelchB: number;
   step: number; // Index in STEPS_KHZ
-  tot: number; // Index, siehe TOT_MAX_INDEX
+  tot: number; // index, see TOT_MAX_INDEX
   totWarning: boolean;
   tbst: number; // Index in TBST_HZ
   txPowerAgc: boolean;
@@ -122,9 +122,9 @@ export interface OperationSettings {
 }
 
 export const STARTUP_SCREEN = ['Standardbild', 'Text', 'eigenes Bild'] as const;
-export const STARTUP_TEXT_MAX = 14; // Kästchen in der Original-Software
+export const STARTUP_TEXT_MAX = 14; // boxes in the original software
 export const GPS_SYSTEMS = ['GPS', 'BDS', 'GPS + BDS', 'GLONASS', 'GPS + GLONASS', 'BDS + GLONASS', 'alle'] as const;
-/** Zeitzonen = Auswahlliste der Original-Software (Screenshots Runde 22; 14 = UTC+1, 15 = UTC+2 am Gerät bestätigt) */
+/** Time zones = selection list of the original software (screenshots round 22; 14 = UTC+1, 15 = UTC+2 confirmed on the radio) */
 const TZ = ['-12:00', '-11:00', '-10:00', '-09:00', '-08:00', '-07:00', '-06:00', '-05:00', '-04:00', '-03:30', '-03:00',
   '-02:00', '-01:00', '', '+01:00', '+02:00', '+03:00', '+03:30', '+04:00', '+04:30', '+05:00', '+05:30', '+05:45', '+06:00',
   '+07:00', '+08:00', '+08:30', '+09:00', '+09:30', '+10:00', '+10:30', '+11:00', '+12:00', '+13:00'];
@@ -138,15 +138,15 @@ export interface GpsSettings { on: boolean; systems: number; timeZone: number }
 export interface PowerSettings { autoOff: number; powerSave: number }
 
 /**
- * Bluetooth („BT On/Off“ im Menü VOX/BT): aus, an (Headset, Lautsprecher-Mikrofon) oder KISS-TNC – dann tauscht eine
- * App auf dem Smartphone (z. B. APRSdroid) APRS-Pakete über das Funkgerät aus.
- * Byte 0x0B1 aus den Exporten der Runden 3/4 (CSV „BlueToothOn“ = 1) und dem Stand vom 29.11.2026 (2); am Gerät noch zu bestätigen.
+ * Bluetooth ("BT On/Off" in the menu VOX/BT): off, on (headset, speaker microphone) or KISS TNC – then an
+ * app on the smartphone (e.g. APRSdroid) exchanges APRS packets via the radio.
+ * Byte 0x0B1 from the exports of rounds 3/4 (CSV "BlueToothOn" = 1) and the state of 2026-11-29 (2); still to be confirmed on the radio.
  */
 export const BLUETOOTH_MODES = ['aus', 'an (Headset)', 'KISS-TNC (APRS-App)'] as const;
 export interface BluetoothSettings { mode: number }
 
 export interface RadioSettings {
-  /** Optional: UKW-Radio und Flugfunk; aus = Tabellen bleiben, wie sie sind */
+  /** Optional: FM broadcast and airband; off = the tables stay as they are */
   broadcast: BroadcastSettings & { enabled: boolean };
   startup: StartupSettings;
   gps: GpsSettings;
@@ -155,7 +155,7 @@ export interface RadioSettings {
   operation: OperationSettings;
   audio: AudioSettings;
   keys: KeySettings;
-  /** Andere DMR-Stationen dürfen die eigene Position abfragen */
+  /** Other DMR stations may query the own position */
   gpsReply: boolean;
   bluetooth: BluetoothSettings;
 }
@@ -186,7 +186,7 @@ export const defaultSettings = (callsign = ''): RadioSettings => ({
   gpsReply: false,
 });
 
-// Offsets in der Einstellungs-Tabelle (docs/memory-map.md, Runden 3/4/17)
+// Offsets in the settings table (docs/memory-map.md, rounds 3/4/17)
 const O = {
   showFrequency: 0x01, brightness: 0x26, backlight: 0x27, subChannel: 0x2d, lastCaller: 0x4d, showTime: 0x51,
   callDisplay: 0xaf, callsignColor: 0xbc, standbyColor: 0xc0, txBacklight: 0xe0, rxBacklight: 0xe5, channelColorA: 0xe3,
@@ -206,7 +206,7 @@ const int = (v: number, lo: number, hi: number, what: string) => {
   return v;
 };
 
-/** Einstellungen in eine Kopie der gelesenen Tabelle 0x03500000 (SLOT Bytes) einsetzen. */
+/** Puts the settings into a copy of the table 0x03500000 as read (SLOT bytes). */
 export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
   const t = table.slice();
   const d = s.display;
@@ -289,7 +289,7 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
 
   if (s.broadcast.enabled) t[O.fmMonitor] = s.broadcast.fmMonitor ? 1 : 0;
 
-  // Betriebsfunk-Funktionen immer aus; Positionsabfrage nur auf Wunsch
+  // Commercial radio functions always off; position query only on request
   t[O.remoteKill] = 0;
   t[O.remoteMonitor] = 0;
   t[O.gpsReply] = s.gpsReply ? 1 : 0;
@@ -299,13 +299,13 @@ export function applySettings(table: Uint8Array, s: RadioSettings): Uint8Array {
 
 export const SETTINGS_TABLE = SETTINGS;
 
-/** Tabellen, die für diese Einstellungen gelesen und geschrieben werden. */
+/** Tables that are read and written for these settings. */
 export function settingsTables(s: RadioSettings): number[] {
   const b = s.broadcast;
   return [SETTINGS, ...(b.enabled && b.fm.length ? [FM_TABLE] : []), ...(b.enabled && b.am.length ? [AM_TABLE] : [])];
 }
 
-/** Alle betroffenen Tabellen neu berechnen (Eingabe: vollständig gelesene Tabellen aus `settingsTables`). */
+/** Recalculates all affected tables (input: completely read tables from `settingsTables`). */
 export function applyAllSettings(old: Map<number, Uint8Array>, s: RadioSettings): Map<number, Uint8Array> {
   const out = new Map<number, Uint8Array>();
   out.set(SETTINGS, applySettings(old.get(SETTINGS)!, s));

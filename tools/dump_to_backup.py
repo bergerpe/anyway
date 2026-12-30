@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Speicherabzug (Ordner mit <ADRESSE>.bin von `anytone.py read --outdir`) in eine
-Anyway-Sicherungsdatei umwandeln, die die App unter „Gerät › Sicherung öffnen“ lädt.
+"""Converts a memory dump (folder with <ADDRESS>.bin from `anytone.py read --outdir`) into an
+Anyway backup file, which the app opens under "Sicherung › Sicherung öffnen".
 
     dump_to_backup.py DUMP_DIR OUT.json [--only 01000000,03a00000]
 """

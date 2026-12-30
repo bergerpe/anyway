@@ -1,12 +1,12 @@
-// Startbild des AT-D890UV (docs/memory-map.md, „Startbild“).
-// 160 × 128 Pixel, RGB565 Big Endian, spaltenweise (x außen, y innen), ohne Kopf.
-// Gefunden über das Bild im Gerät: alle 20 480 Pixel stimmen mit abgeschnittenen RGB565-Werten überein.
+// Boot image of the AT-D890UV (docs/memory-map.md, "Startbild").
+// 160 × 128 pixels, RGB565 big endian, column by column (x outer, y inner), without a header.
+// Found through the image in the radio: all 20,480 pixels match truncated RGB565 values.
 
 import type { MemoryImage } from './backup';
 import { tr } from '../i18n.svelte';
 
 export const BOOT_IMAGE = {
-  addr: 0x03f80000, // Kopie bei 0x03FC0000 (wie die anderen Tabellen)
+  addr: 0x03f80000, // Copy at 0x03FC0000 (like the other tables)
   width: 160,
   height: 128,
   size: 160 * 128 * 2, // 0xA000
@@ -14,7 +14,7 @@ export const BOOT_IMAGE = {
 
 const { width: W, height: H, size } = BOOT_IMAGE;
 
-/** Gerätebild → RGBA (zeilenweise, wie ImageData). */
+/** Radio image → RGBA (row by row, like ImageData). */
 export function decodeBootImage(raw: Uint8Array): Uint8ClampedArray {
   if (raw.length < size) throw new Error(tr(`Startbild braucht ${size} Bytes, hat ${raw.length}`, `Boot image needs ${size} bytes, has ${raw.length}`));
   const out = new Uint8ClampedArray(W * H * 4);
@@ -23,7 +23,7 @@ export function decodeBootImage(raw: Uint8Array): Uint8ClampedArray {
       const i = (x * H + y) * 2;
       const v = (raw[i] << 8) | raw[i + 1];
       const o = (y * W + x) * 4;
-      // obere Bits in die unteren wiederholen, damit Weiß wirklich 255 ist
+      // repeat the upper bits in the lower ones, so that white really is 255
       const r = v >> 11, g = (v >> 5) & 63, b = v & 31;
       out[o] = (r << 3) | (r >> 2);
       out[o + 1] = (g << 2) | (g >> 4);
@@ -34,7 +34,7 @@ export function decodeBootImage(raw: Uint8Array): Uint8ClampedArray {
   return out;
 }
 
-/** RGBA mit 160 × 128 Pixeln (z. B. aus einem Canvas) → Gerätebild. Transparenz wird auf Schwarz gelegt. */
+/** RGBA with 160 × 128 pixels (e.g. from a canvas) → radio image. Transparency is put on black. */
 export function encodeBootImage(rgba: Uint8ClampedArray | Uint8Array): Uint8Array {
   if (rgba.length !== W * H * 4) throw new Error(tr(`Startbild muss ${W} × ${H} Pixel haben`, `Boot image must be ${W} × ${H} pixels`));
   const out = new Uint8Array(size);
@@ -43,7 +43,7 @@ export function encodeBootImage(rgba: Uint8ClampedArray | Uint8Array): Uint8Arra
       const o = (y * W + x) * 4;
       const a = rgba[o + 3] / 255;
       const r = Math.round(rgba[o] * a), g = Math.round(rgba[o + 1] * a), b = Math.round(rgba[o + 2] * a);
-      const v = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3); // abschneiden wie die Original-Software
+      const v = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3); // truncate like the original software
       const i = (x * H + y) * 2;
       out[i] = v >> 8;
       out[i + 1] = v & 0xff;
@@ -52,7 +52,7 @@ export function encodeBootImage(rgba: Uint8ClampedArray | Uint8Array): Uint8Arra
   return out;
 }
 
-/** Startbild aus einer Sicherung, oder null, wenn der Bereich fehlt oder leer ist. */
+/** Boot image from a backup, or null if the area is missing or empty. */
 export function readBootImage(mem: MemoryImage): Uint8ClampedArray | null {
   const raw = mem.read(BOOT_IMAGE.addr, size);
   if (!raw || raw.every((x) => x === 0xff)) return null;
@@ -60,8 +60,8 @@ export function readBootImage(mem: MemoryImage): Uint8ClampedArray | null {
 }
 
 /**
- * Beliebiges Bild (PNG, JPEG, BMP …) im Browser auf 160 × 128 bringen.
- * `fit = 'cover'` füllt das Feld und schneidet ab, `'contain'` zeigt alles mit Rand.
+ * Brings any picture (PNG, JPEG, BMP …) to 160 × 128 in the browser.
+ * `fit = 'cover'` fills the area and crops, `'contain'` shows everything with a border.
  */
 export async function imageToBootRgba(file: Blob, fit: 'cover' | 'contain' = 'cover', background = '#000'): Promise<Uint8ClampedArray> {
   const bmp = await createImageBitmap(file);
@@ -77,15 +77,15 @@ export async function imageToBootRgba(file: Blob, fit: 'cover' | 'contain' = 'co
   return ctx.getImageData(0, 0, W, H).data;
 }
 
-/** Der Bereich, den Anyway schreibt: das ganze Bild ab Tabellenanfang (Regel aus Runde 7). */
+/** The region Anyway writes: the whole image from the start of the table (rule from round 7). */
 export function bootImageRegions(raw: Uint8Array): { addr: number; data: Uint8Array }[] {
   if (raw.length !== size) throw new Error(tr(`Startbild braucht genau ${size} Bytes`, `Boot image needs exactly ${size} bytes`));
   return [{ addr: BOOT_IMAGE.addr, data: raw }];
 }
 
 /**
- * RGBA → 24-Bit-BMP (Windows 3.x, von unten nach oben, BGR) – das Format, das die Original-Software
- * unter Tool → Boot Image erwartet (wie d890/OE2PDR_Screen.bmp).
+ * RGBA → 24-bit BMP (Windows 3.x, bottom to top, BGR) – the format the original software
+ * expects under Tool → Boot Image (like d890/OE2PDR_Screen.bmp).
  */
 export function rgbaToBmp(rgba: Uint8ClampedArray | Uint8Array, w = W, h = H): Uint8Array {
   const row = Math.ceil((w * 3) / 4) * 4;

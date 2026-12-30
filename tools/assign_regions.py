@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
-"""Repeatern ihre Region (NUTS) zuordnen und eine kleine Regionsliste schreiben.
+"""Assigns repeaters to their region (NUTS) and writes a small list of regions.
 
     assign_regions.py [NUTS.geojson] [--data public/data]
 
-NUTS.geojson: Eurostat GISCO, NUTS_RG_20M_2024_4326.geojson (alle Ebenen), z. B. von
-https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/ – © EuroGeographics für die Verwaltungsgrenzen.
-Es landen nur Regionscode, Name, Mittelpunkt, Ersatzradius und Nachbarländer in der App, keine Grenzlinien.
+NUTS.geojson: Eurostat GISCO, NUTS_RG_20M_2024_4326.geojson (all levels), e.g. from
+https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/ – © EuroGeographics for the administrative boundaries.
+Only region code, name, centre, equivalent radius, neighbouring countries and simplified outlines end up in the app.
 
-Ergänzt in jeder repeaters-<LAND>.json das Feld "nuts" und schreibt regions.json:
+Adds the field "nuts" to every repeaters-<COUNTRY>.json and writes regions.json:
     { "AT32": { "name": "OE2 Salzburg", "country": "AUT", "lat": …, "lon": …, "radiusKm": …, "borders": ["DEU", …] } }
 """
 import json, math, os, sys
 import channel_slots
 
-# Ebene je Land: überall NUTS-2 (in Deutschland Regierungsbezirke – ein Bundesland wäre als Zone zu groß)
+# Level per country: NUTS 2 everywhere (Regierungsbezirke in Germany – a whole state would be too large as a zone)
 LEVEL: dict = {}
-# Österreich: Rufzeichen-Bezirk vor den Namen; kurze Namen für 16 Zeichen im Display
+# Austria: call sign district before the names; short names for 16 characters on the display
 AT_NAMES = {"AT13": "OE1 Wien", "AT32": "OE2 Salzburg", "AT12": "OE3 Niederöster.", "AT11": "OE4 Burgenland",
             "AT31": "OE5 Oberösterr.", "AT22": "OE6 Steiermark", "AT33": "OE7 Tirol", "AT21": "OE8 Kärnten",
             "AT34": "OE9 Vorarlberg"}
-# Österreich: Bundesland aus der ÖVSV-Liste ist genauer als die vereinfachten Grenzlinien
+# Austria: the state in the ÖVSV list is more accurate than the simplified boundaries
 AT_STATE = {"Wien": "AT13", "Salzburg": "AT32", "Niederösterreich": "AT12", "Burgenland": "AT11", "Oberösterreich": "AT31",
             "Steiermark": "AT22", "Tirol": "AT33", "Kärnten": "AT21", "Vorarlberg": "AT34"}
-BORDER_KM = 15  # Region gilt als Nachbar eines Landes, wenn sich die (vereinfachten) Grenzen so nahe kommen
+BORDER_KM = 15  # A region counts as a neighbour of a country if the (simplified) boundaries come this close
 
 
 def rings(geom):
     polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
-    return [p for p in polys]  # je Polygon: [außen, löcher…]
+    return [p for p in polys]  # per polygon: [outer ring, holes…]
 
 
 def inside(lon, lat, poly):
@@ -47,7 +47,7 @@ def km(lat1, lon1, lat2, lon2):
 
 
 def centroid_area(polys):
-    """Schwerpunkt und Fläche (km²) über alle Außenringe, flach um die mittlere Breite gerechnet."""
+    """Centroid and area (km²) over all outer rings, calculated flat around the middle latitude."""
     lat0 = sum(pt[1] for p in polys for pt in p[0]) / sum(len(p[0]) for p in polys)
     kx, ky = 111.32 * math.cos(lat0 * math.pi / 180), 110.57
     A = cx = cy = 0.0
@@ -60,14 +60,14 @@ def centroid_area(polys):
     return cy / (6 * A) / ky, cx / (6 * A) / kx, abs(A)
 
 
-COVER_KM = 62       # Radius der GPS-Roaming-Kreise (Gerät: Meter als u16, also höchstens 65 km)
-GRID_KM = 6         # Abstand der Prüfpunkte in der Fläche
-COVER_SHARE = 0.97  # Randstücke ohne eigenen Kreis (dort liegt ohnehin der Kreis der Nachbarregion)
+COVER_KM = 62       # radius of the GPS roaming circles (radio: metres as u16, so at most 65 km)
+GRID_KM = 6         # distance of the check points in the area
+COVER_SHARE = 0.97  # edge pieces without their own circle (the circle of the neighbouring region is there anyway)
 
 
 def cover_area(polys):
-    """Fläche einer Region mit möglichst wenigen Kreisen (≤ COVER_KM) überdecken: Prüfpunkte im Raster, gierige
-    Mengenüberdeckung, Mittelpunkte aus den Prüfpunkten (liegen also in der Region)."""
+    """Covers the area of a region with as few circles (≤ COVER_KM) as possible: check points in a grid, greedy
+    set cover, centres taken from the check points (so they lie inside the region)."""
     lats = [y for p in polys for x, y in p[0]]; lons = [x for p in polys for x, y in p[0]]
     dlat = GRID_KM / 110.57
     dlon = GRID_KM / (111.32 * math.cos(sum(lats) / len(lats) * math.pi / 180))
@@ -80,7 +80,7 @@ def cover_area(polys):
                 pts.append((y, x))
             x += dlon
         y += dlat
-    if not pts:  # sehr kleine Region
+    if not pts:  # very small region
         lat, lon, _ = centroid_area(polys)
         return [{"lat": round(lat, 4), "lon": round(lon, 4), "radiusKm": 10}]
     left = set(range(len(pts)))
@@ -95,7 +95,7 @@ def cover_area(polys):
     return out
 
 
-POINT_KM = 10  # Rasterpunkte je Region für die GPS-Roaming-Planung in der App (src/lib/gpsroaming.ts)
+POINT_KM = 10  # grid points per region for planning GPS roaming in the app (src/lib/gpsroaming.ts)
 
 
 def grid_points(polys, step=POINT_KM):
@@ -135,7 +135,7 @@ def simplify(ring, tol):
 
 
 def outline(polys, tol=0.012):
-    """Nur Außenringe, vereinfacht, auf 3 Nachkommastellen (≈ 100 m) – reicht für eine Auswahlkarte."""
+    """Outer rings only, simplified, to 3 decimals (≈ 100 m) – enough for a selection map."""
     rings = []
     for p in polys:
         r = [[round(x, 3), round(y, 3)] for x, y in simplify(p[0], tol)]
@@ -149,7 +149,7 @@ NUTS_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".ca
 
 
 def nuts_file():
-    """Grenzdaten einmal laden und zwischenspeichern (Eurostat GISCO, frei; © EuroGeographics)."""
+    """Loads the boundary data once and caches it (Eurostat GISCO, free; © EuroGeographics)."""
     if not os.path.exists(NUTS_CACHE):
         import urllib.request
         os.makedirs(os.path.dirname(NUTS_CACHE), exist_ok=True)
@@ -187,7 +187,7 @@ def main():
                 continue
             hit = AT_STATE.get(e.get("state")) if land == "AUT" else None
             hit = hit or next((k for k, r in cand if any(inside(e["lon"], e["lat"], poly) for poly in r["polys"])), None)
-            if hit is None:  # knapp außerhalb der vereinfachten Grenze: nächste Region des Landes
+            if hit is None:  # just outside the simplified boundary: nearest region of the country
                 hit = min(cand, key=lambda kr: min(km(e["lat"], e["lon"], y, x) for poly in kr[1]["polys"] for x, y in poly[0][::3]))[0]
                 miss += 1
             e["nuts"] = hit
@@ -211,7 +211,7 @@ def main():
         out[code] = {"name": AT_NAMES.get(code, r["name"]), "country": iso3[r["cc"]], "lat": round(lat, 4), "lon": round(lon, 4),
                      "radiusKm": round(math.sqrt(area / math.pi)), "borders": sorted(borders), "repeaters": used[code],
                      "circles": cover_area(r["polys"]), "points": grid_points(r["polys"])}
-    # Feste Kanalplätze (Register im Repository, siehe tools/channel_slots.py)
+    # Fixed channel numbers (register in the repository, see tools/channel_slots.py)
     reg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "channel-slots.json")
     reg = channel_slots.load(reg_path)
     every = {c: {"country": iso3[r["cc"]], "points": grid_points(r["polys"], 20)} for c, r in regions.items() if r["cc"] in iso3}
@@ -230,7 +230,7 @@ def main():
     for path, entries in files.items():
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(entries, fh, ensure_ascii=False, separators=(",", ":"))
-    # Karte: Umrisse der Regionen mit Repeatern und – als Hintergrund – der Länder rundherum
+    # Map: outlines of the regions with repeaters and – as background – of the surrounding countries
     xs = [x for c in out for poly in regions[c]["polys"] for x, y in poly[0]]
     ys = [y for c in out for poly in regions[c]["polys"] for x, y in poly[0]]
     box = (min(xs) - 1.5, min(ys) - 1, max(xs) + 1.5, max(ys) + 1)

@@ -1,10 +1,10 @@
-// Satellitendaten für die Überflugvorhersage des AT-D890UV (Runde 22, Mitschnitt der Original-Software,
-// „Tool → Satellite Data Update“). Tabelle ab 0x04A80000, je Satellit 0x200 Bytes, 25 Plätze:
-//   +0x00  Name, 8 Zeichen ASCII (mit Leerzeichen aufgefüllt)
-//   +0x08  Bahndaten als Text: TLE-Zeile 1 Spalten 19–43, Zeile 2 Spalten 9–68 (85 Zeichen), dann 00
-//   +0x60  u32 Downlink in 10 Hz, +0x64 u32 Uplink in 10 Hz
-//   +0x68  u16, +0x6A u16: Subton; bei 67 Hz beide 1 (Original-Software), sonst 0
-// Bahndaten: CelesTrak (frei, CORS erlaubt), nur auf Knopfdruck.
+// Satellite data for the pass prediction of the AT-D890UV (round 22, capture of the original software,
+// "Tool → Satellite Data Update"). Table from 0x04A80000, 0x200 bytes per satellite, 25 positions:
+//   +0x00  name, 8 ASCII characters (padded with spaces)
+//   +0x08  orbital data as text: TLE line 1 columns 19–43, line 2 columns 9–68 (85 characters), then 00
+//   +0x60  u32 downlink in 10 Hz, +0x64 u32 uplink in 10 Hz
+//   +0x68  u16, +0x6A u16: subtone; both 1 for 67 Hz (original software), otherwise 0
+// Orbital data: CelesTrak (free, CORS allowed), only on a button press.
 import { tr } from '../i18n.svelte';
 
 export const SAT_TABLE = 0x04a80000;
@@ -15,14 +15,14 @@ export const TLE_SOURCE = 'https://celestrak.org/NORAD/elements/gp.php?GROUP=ama
 export const TLE_ATTRIBUTION = { text: 'Bahndaten: CelesTrak', href: 'https://celestrak.org' };
 
 export interface SatelliteInfo {
-  catalog: number; // NORAD-Katalognummer
-  name: string; // höchstens 8 Zeichen, so zeigt es das Gerät
+  catalog: number; // NORAD catalogue number
+  name: string; // at most 8 characters, as shown on the radio
   uplinkMHz: number;
   downlinkMHz: number;
-  tone67: boolean; // 67-Hz-Subton beim Senden
+  tone67: boolean; // 67 Hz subtone when transmitting
 }
 
-/** FM-Satelliten (Frequenzen wie in der Original-Software bzw. AMSAT). Ob sie gerade aktiv sind, ändert sich. */
+/** FM satellites (frequencies as in the original software or AMSAT). Whether they are active changes over time. */
 export const FM_SATELLITES: SatelliteInfo[] = [
   { catalog: 25544, name: 'ISS', uplinkMHz: 145.99, downlinkMHz: 437.8, tone67: true },
   { catalog: 27607, name: 'SO-50', uplinkMHz: 145.85, downlinkMHz: 436.795, tone67: true },
@@ -38,7 +38,7 @@ export const FM_SATELLITES: SatelliteInfo[] = [
 
 export interface Tle { name: string; line1: string; line2: string }
 
-/** TLE-Datei (Name + zwei Zeilen) → nach Katalognummer. */
+/** TLE file (name + two lines) → by catalogue number. */
 export function parseTle(text: string): Map<number, Tle> {
   const lines = text.split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
   const out = new Map<number, Tle>();
@@ -52,7 +52,7 @@ export function parseTle(text: string): Map<number, Tle> {
   return out;
 }
 
-/** Epoche der TLE als Datum (Zeile 1, Spalten 19–32: JJTTT.tttttttt). */
+/** Epoch of the TLE as a date (line 1, columns 19–32: YYDDD.dddddddd). */
 export function tleEpoch(t: Tle): Date {
   const yy = Number(t.line1.slice(18, 20));
   const day = Number(t.line1.slice(20, 32));
@@ -71,7 +71,7 @@ export function encodeSatellite(info: SatelliteInfo, tle: Tle): Uint8Array {
   return r;
 }
 
-/** Tabelle (SLOT Bytes ab SAT_TABLE) mit bis zu 25 Satelliten füllen; übrige Plätze 00 wie die Original-Software. */
+/** Fills the table (SLOT bytes from SAT_TABLE) with up to 25 satellites; other positions 00 like the original software. */
 export function applySatellites(table: Uint8Array, sats: { info: SatelliteInfo; tle: Tle }[]): Uint8Array {
   if (sats.length > SAT_SLOTS) throw new RangeError(tr(`Höchstens ${SAT_SLOTS} Satelliten`, `At most ${SAT_SLOTS} satellites`));
   const t = table.slice();

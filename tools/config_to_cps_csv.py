@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Konfiguration des Assistenten (anyway-*.json) → CSV-Dateien zum Import in die Original-Software.
+"""Configuration of the wizard (anyway-*.json) → CSV files for importing into the original software.
 
     config_to_cps_csv.py KONFIG.json VORLAGEN-ORDNER ZIEL-ORDNER
 
-VORLAGEN-ORDNER ist ein CSV-Export der Original-Software (z. B. d890/runde-9). Aus dessen Channel.CSV dienen
-ein analoger und ein digitaler Kanal als Vorlage für alle Spalten, die Anyway nicht setzt. Erzeugt werden
-Channel.CSV, DMRZone.CSV, DMRTalkGroups.CSV (vorhandene + fehlende) und eine leere ScanList.CSV.
-Zweck: dieselbe Konfiguration einmal von der Original-Software schreiben lassen und mit Anyway vergleichen.
+VORLAGEN-ORDNER is a CSV export of the original software (e.g. d890/runde-9). One analogue and one digital
+channel of its Channel.CSV serve as templates for all columns that Anyway does not set. The output is
+Channel.CSV, DMRZone.CSV, DMRTalkGroups.CSV (existing + missing) and an empty ScanList.CSV.
+Purpose: have the original software write the same configuration and compare it with Anyway.
 """
 import csv, io, json, os, sys
 
@@ -40,7 +40,7 @@ def main():
     ch_rows = read(os.path.join(tpl_dir, "Channel.CSV"))
     head = ch_rows[0]
     col = {name: i for i, name in enumerate(head)}
-    # Vorlagen: per CSV importierte Kanäle ohne Sonderwerte (Runde 9: Nr. 10 „OE2XZR 2m“, Nr. 12 „OE2XZR DMR1“)
+    # Templates: channels imported via CSV without special values (round 9: no. 10 "OE2XZR 2m", no. 12 "OE2XZR DMR1")
     by_name = {r[col["Channel Name"]]: r for r in ch_rows[1:]}
     analog = by_name.get("OE2XZR 2m") or next(r for r in ch_rows[1:] if r[col["Channel Type"]] == "A-Analog")
     digital = by_name.get("OE2XZR DMR1") or next(r for r in ch_rows[1:] if r[col["Channel Type"]] == "D-Digital")
@@ -61,10 +61,10 @@ def main():
             tg_name[tg["id"]] = tg["name"]
     write(os.path.join(out_dir, "DMRTalkGroups.CSV"), [tg_head] + tgs)
 
-    power = {"low": "Low", "mid": "Mid", "high": "High", "turbo": "Turbo"}  # „Mid“ wie bei anderen AnyTone-Modellen (ungeprüft)
+    power = {"low": "Low", "mid": "Mid", "high": "High", "turbo": "Turbo"}  # "Mid" as on other AnyTone models (untested)
     rows, by_id = [], {}
     chans = [c for c in cfg["channels"] if c["mode"] in ("fm", "dmr")]
-    fixed = all(c.get("number") for c in chans)  # feste Kanalplätze (src/lib/channelplan.ts)
+    fixed = all(c.get("number") for c in chans)  # fixed channel numbers (src/lib/channelplan.ts)
     for n, c in sorted(((c["number"] if fixed else i, c) for i, c in enumerate(chans, 1)), key=lambda x: x[0]):
         dmr = c["mode"] == "dmr"
         r = list(digital if dmr else analog)

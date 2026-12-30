@@ -1,6 +1,6 @@
-# Tests, täglicher Datenlauf (Memory Channels Processor) und Build.
-# Kostenlos: öffentliche Repositories unbegrenzt; private im Rahmen der freien Actions-Minuten
-# (ein Lauf dauert wenige Minuten). GitHub Pages wird nur bei öffentlichem Repository veröffentlicht.
+# Tests, daily data run (Memory Channels Processor) and build.
+# Free of charge: unlimited for public repositories; private ones within the free Actions minutes
+# (a run takes a few minutes). GitHub Pages is only published for a public repository.
 name: Build
 
 on:
@@ -8,7 +8,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: '17 3 * * *' # täglich 03:17 UTC: Repeaterlisten aktualisieren
+    - cron: '17 3 * * *' # daily at 03:17 UTC: update the repeater lists
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write # nur für das Nummernregister data/channel-slots.json (Schritt „Nummernregister sichern“)
+      contents: write # only for the number register data/channel-slots.json (step "Save the number register")
     steps:
       - uses: actions/checkout@v7
 
@@ -38,23 +38,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Memory Channels Processor installieren
-        run: pip install "git+https://gitlab.com/oe3lrt/memory-channels-processor.git"
-      - name: Datenlauf
+      - name: Install Memory Channels Processor
+        # Pinned to release 0.3.0: a new version can drop sources or change its options; test locally before raising it.
+        run: pip install "git+https://gitlab.com/oe3lrt/memory-channels-processor.git@e083bca"
+      - name: Data run
         run: python3 -I tools/build_data.py --out public/data
-      - name: Regionen, GPS-Roaming-Raster und feste Kanalplätze
-        # Kanalplätze aus dem Register data/channel-slots.json; neue Repeater bekommen freie Plätze
+      - name: Regions, GPS roaming grid and fixed channel numbers
+        # Channel numbers from the register data/channel-slots.json; new repeaters get free numbers
         run: python3 tools/assign_regions.py --data public/data
-      - name: Nummernregister sichern
-        # Neu vergebene Kanalplätze müssen bleiben, sonst wandern die Nummern beim nächsten Lauf.
-        # Nur auf main, nie bei Pull Requests; der Commit enthält ausschließlich das Register.
+      - name: Save the number register
+        # Newly assigned channel numbers must be kept, otherwise the numbers move with the next run.
+        # Only on main, never for pull requests; the commit contains nothing but the register.
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           if ! git diff --quiet -- data/channel-slots.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add data/channel-slots.json
-            git commit -m "Nummernregister: neue Kanalplätze aus dem Datenlauf"
+            git commit -m "Number register: new channel numbers from the data run"
             git pull --rebase --quiet
             git push
           fi
@@ -65,7 +66,7 @@ jobs:
           path: dist
 
   deploy:
-    # Pages nur für öffentliche Repositories (im kostenlosen Plan) und nur von main
+    # Pages only for public repositories (free plan) and only from main
     if: github.ref == 'refs/heads/main' && !github.event.repository.private
     needs: build
     runs-on: ubuntu-latest

@@ -6,7 +6,7 @@ import { checkRegions } from './write';
 
 const W = 160, H = 128;
 
-/** Testbild: Verläufe in allen Kanälen, damit Zeilen und Spalten nicht verwechselbar sind. */
+/** Test image: gradients in all channels, so that rows and columns cannot be mixed up. */
 function gradient(): Uint8ClampedArray {
   const px = new Uint8ClampedArray(W * H * 4);
   for (let y = 0; y < H; y++)
@@ -25,9 +25,9 @@ describe('Startbild', () => {
 
   it('speichert spaltenweise RGB565 Big Endian', () => {
     const px = new Uint8ClampedArray(W * H * 4);
-    px.set([51, 75, 39, 255], 0); // (0,0): Hintergrund des Testbilds im Gerät → 0x3244
-    px.set([255, 255, 255, 255], (1 * W + 0) * 4); // (0,1) liegt direkt dahinter
-    px.set([255, 0, 0, 255], (0 * W + 1) * 4); // (1,0) erst nach einer ganzen Spalte
+    px.set([51, 75, 39, 255], 0); // (0,0): background of the test image in the radio → 0x3244
+    px.set([255, 255, 255, 255], (1 * W + 0) * 4); // (0,1) follows directly
+    px.set([255, 0, 0, 255], (0 * W + 1) * 4); // (1,0) only after a whole column
     const raw = encodeBootImage(px);
     expect([...raw.subarray(0, 4)]).toEqual([0x32, 0x44, 0xff, 0xff]);
     expect([...raw.subarray(H * 2, H * 2 + 2)]).toEqual([0xf8, 0x00]);
@@ -54,21 +54,21 @@ describe('Startbild', () => {
   it('speichert BMP wie die Original-Software es erwartet (24 Bit, von unten, BGR)', () => {
     const px = gradient();
     const bmp = rgbaToBmp(px);
-    expect(bmp.length).toBe(61494); // wie OE2PDR_Screen.bmp
+    expect(bmp.length).toBe(61494); // like OE2PDR_Screen.bmp
     expect([bmp[0], bmp[1], bmp[28]]).toEqual([0x42, 0x4d, 24]);
-    // Pixel (3, 0) liegt in der letzten Zeile der Datei
+    // pixel (3, 0) is in the last row of the file
     const s = 54 + (H - 1) * W * 3 + 3 * 3;
     expect([bmp[s + 2], bmp[s + 1], bmp[s]]).toEqual([px[12], px[13], px[14]]);
   });
 
-  // Gegenprobe mit dem echten Bild aus dem Gerät, nur lokal vorhanden (nicht im Repo, benutzerbezogen).
+  // Cross-check with the real image from the radio, available locally only (not in the repo, personal).
   const bmpPath = '../d890/OE2PDR_Screen.bmp', backupPath = '../d890/runde-6/nachher.json';
   it.skipIf(!existsSync(bmpPath) || !existsSync(backupPath))('stimmt mit dem Bild im Gerät überein', () => {
     const bmp = readFileSync(bmpPath);
     const px = new Uint8ClampedArray(W * H * 4);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
-        const s = 54 + ((H - 1 - y) * W + x) * 3; // BMP: unten anfangen, BGR
+        const s = 54 + ((H - 1 - y) * W + x) * 3; // BMP: starts at the bottom, BGR
         px.set([bmp[s + 2], bmp[s + 1], bmp[s], 255], (y * W + x) * 4);
       }
     const backup = JSON.parse(readFileSync(backupPath, 'utf8'));

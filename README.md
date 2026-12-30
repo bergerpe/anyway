@@ -1,8 +1,14 @@
 # Anyway
 
-Programming software for the **AnyTone AT-D890UV** that runs in the browser: Linux, macOS, Windows, with no
-installation and no drivers. A wizard guides you in a few steps to a complete amateur radio configuration – repeaters
-nearby or per region, simplex, APRS, PMR446 for listening – and writes it to the radio.
+Sets up handheld radios for amateur radio in the browser: Linux, macOS, Windows, with no installation and no drivers.
+A wizard guides you in a few steps to a complete configuration – repeaters nearby or per region, simplex, APRS, PMR446
+for listening.
+
+| Radio | Result |
+| --- | --- |
+| **AnyTone AT-D890UV** | written directly via USB cable, plus settings, contacts, satellites, boot image and backup |
+| **Icom ID-52 PLUS, ID-50** | files for the microSD card (memory channels, repeater list) |
+| **Analogue radios** (Radtel, Baofeng, …) | CSV file for CHIRP, Ferrite or Spark Studio |
 
 > **Status: alpha (0.1.0-alpha.1).** Reading and writing work and have been tested on the radio. Before every write,
 > Anyway saves the previous state as an undo file. Please report bugs.
@@ -13,6 +19,8 @@ browser translation is disabled to keep radio terms accurate). A guide is availa
 [anyway.oe2pdr.org](https://anyway.oe2pdr.org).
 
 ## Features
+
+Unless noted otherwise, the following applies to the AT-D890UV.
 
 - **Channels & zones (wizard):** call sign → country and location → modes (FM, DMR) → extras → repeaters →
   talk groups → zones → result. Zones by radius or **per region** (state or NUTS 2 region, neighbouring regions with
@@ -36,6 +44,7 @@ browser translation is disabled to keep radio terms accurate). A guide is availa
 - **Satellites:** current orbital data (CelesTrak) and frequencies of the FM satellites for pass prediction.
 - **Boot image:** your own picture at power-on.
 - **Backup:** read the whole memory, save it as a file and view it without the radio.
+- **Repeater lists:** updated daily. If a source fails, the last good list stays in use and the wizard shows its date.
 - **Offline:** after the first visit, the app including repeater lists works without internet (service worker).
 
 ## Channel numbers
@@ -112,7 +121,7 @@ Command line tools (`tools/`):
 | `src/lib/data/` | loading repeater lists and regions |
 | `docs/` | protocol and memory layout of the D890UV |
 
-Code comments and the documents in `docs/` are mostly in German.
+Code comments are in English, the documents in `docs/` mostly in German.
 
 ## Data and licenses
 

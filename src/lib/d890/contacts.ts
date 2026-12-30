@@ -1,37 +1,37 @@
-// Digitale Kontakte für den AT-D890UV erzeugen (Gegenstück zu decodeContacts in codeplug.ts).
+// Creates digital contacts for the AT-D890UV (counterpart of decodeContacts in codeplug.ts).
 //
-// Aufbau (docs/memory-map.md, „Digitaler Kontakt“):
-//   0x07000000  Kopf: u32 Anzahl, u32 Endadresse der Datensätze
-//   0x07080000  Index, nach Schlüssel sortiert, je 8 Bytes: u32 (BCD-ID « 1), u32 Offset ab 0x07900000
-//   0x07900000  Datensätze dicht hintereinander: Rufart, Rufton, 4 Bytes BCD-ID,
-//               dann 6 nullterminierte UTF-16-Texte: Name, Stadt, Rufzeichen, Bundesland, Land, Bemerkung
+// Layout (docs/memory-map.md, "Digitaler Kontakt"):
+//   0x07000000  header: u32 count, u32 end address of the records
+//   0x07080000  index, sorted by key, 8 bytes each: u32 (BCD ID << 1), u32 offset from 0x07900000
+//   0x07900000  records packed one after another: call type, call alert, 4 bytes BCD ID,
+//               then 6 null-terminated UTF-16 texts: name, city, call sign, state, country, remarks
 //
-// Längengrenze (Runde 8): Jeder Text hat höchstens 15 UTF-16-Zeichen + Nullterminator. Die Original-Software liest
-// die Datensätze hintereinander und je Text höchstens 16 Einheiten; ein längerer Text verschiebt alle folgenden
-// Felder und Datensätze. Das Rufzeichen zeigt sie nur mit 8 Zeichen an.
+// Length limit (round 8): every text has at most 15 UTF-16 characters + null terminator. The original software reads
+// the records one after another and at most 16 units per text; a longer text shifts all following
+// fields and records. It shows only 8 characters of the call sign.
 //
-// Abschnitte (Runde 9): Die Datensätze liegen in Abschnitten zu 200 000 Bytes bei 0x07900000, 0x07980000, … (0x80000
-// Abstand). Offsets im Index und das Auffüllen zählen fortlaufend über alle Abschnitte; ein Datensatz darf über eine
-// Abschnittsgrenze laufen. Der Kopf enthält die echte Speicheradresse des Endes.
+// Sections (round 9): the records are stored in sections of 200,000 bytes at 0x07900000, 0x07980000, … (0x80000
+// apart). Offsets in the index and the padding count continuously across all sections; a record may cross
+// a section boundary. The header holds the real memory address of the end.
 //
-// Der Index liegt ebenso in Abschnitten: 32 000 Einträge (256 000 Bytes) bei 0x07080000, 0x07100000, … – 16 Abschnitte
-// reichen für 500 000 Kontakte bis vor 0x07900000. Die Daten laufen über 0x08000000 hinaus weiter (Runde 10).
+// The index is split likewise: 32,000 entries (256,000 bytes) at 0x07080000, 0x07100000, … – 16 sections
+// are enough for 500,000 contacts below 0x07900000. The data continues beyond 0x08000000 (round 10).
 //
-// Offen (siehe aenderungsliste.md, „Noch zu testen“): Bedeutung des untersten Index-Bits (Gruppenruf?).
+// Open (see aenderungsliste.md, "Noch zu testen"): meaning of the lowest index bit (group call?).
 
-/** Größe eines Datenabschnitts und Abstand der Abschnitte im Speicher. */
+/** Size of a data section and distance of the sections in memory. */
 export const CONTACT_SECTION = 200000;
 export const CONTACT_SECTION_STEP = 0x80000;
 export const INDEX_SECTION = 256000;
 export const MAX_CONTACTS = 500000;
 
-/** Speicheradresse von Index-Eintrag i (0-basiert). */
+/** Memory address of index entry i (0-based). */
 export function contactIndexAddr(i: number): number {
   const per = INDEX_SECTION / 8;
   return ADDR.contactIndex + Math.floor(i / per) * CONTACT_SECTION_STEP + (i % per) * 8;
 }
 
-/** Speicheradresse zum fortlaufenden Offset im Datenbereich. */
+/** Memory address for the continuous offset in the data area. */
 export function contactDataAddr(offset: number): number {
   return ADDR.contactData + Math.floor(offset / CONTACT_SECTION) * CONTACT_SECTION_STEP + (offset % CONTACT_SECTION);
 }
@@ -47,8 +47,8 @@ export interface ContactInput {
   state?: string;
   country?: string;
   remarks?: string;
-  callType?: number; // 0 = Einzelruf (so speichert die Original-Software ihre Kontakte)
-  callAlert?: number; // 0 = aus
+  callType?: number; // 0 = private call (this is how the original software stores its contacts)
+  callAlert?: number; // 0 = off
 }
 
 export interface EncodedContacts {
@@ -60,7 +60,7 @@ export interface EncodedContacts {
 export const MAX_TEXT = 15;
 export const MAX_CALLSIGN = 8;
 
-/** Auf höchstens `max` UTF-16-Einheiten kürzen, ohne ein Ersatzzeichenpaar zu teilen. */
+/** Shortens to at most `max` UTF-16 units without splitting a surrogate pair. */
 export function clip(t: string | undefined, max = MAX_TEXT): string {
   let s = (t ?? '').trim();
   if (s.length <= max) return s;
@@ -69,7 +69,7 @@ export function clip(t: string | undefined, max = MAX_TEXT): string {
   return s.trimEnd();
 }
 
-/** Die sechs Texte eines Kontakts in Speicherreihenfolge, gekürzt wie das Funkgerät sie verlangt. */
+/** The six texts of a contact in memory order, shortened as the radio requires. */
 export function contactTexts(c: ContactInput): string[] {
   return [clip(c.name), clip(c.city), clip(c.callsign, MAX_CALLSIGN), clip(c.state), clip(c.country), clip(c.remarks)];
 }
@@ -94,7 +94,7 @@ export function contactRecord(c: ContactInput): Uint8Array {
       r[p] = v & 0xff;
       r[p + 1] = v >> 8;
     }
-    p += 2; // Nullterminator
+    p += 2; // null terminator
   }
   return r;
 }
@@ -111,7 +111,7 @@ export function encodeContacts(contacts: ContactInput[]): EncodedContacts {
     data.set(r, off);
     const bcd = toBcd(sorted[i].id);
     const key = ((bcd[0] << 24) | (bcd[1] << 16) | (bcd[2] << 8) | bcd[3]) >>> 0;
-    putU32(index, i * 8, key * 2); // « 1 ohne Vorzeichenüberlauf
+    putU32(index, i * 8, key * 2); // << 1 without sign overflow
     putU32(index, i * 8 + 4, off);
     off += r.length;
   });
@@ -122,14 +122,14 @@ export function encodeContacts(contacts: ContactInput[]): EncodedContacts {
   return { header, index, data };
 }
 
-/** Speicherbedarf in Bytes (Index + Datensätze), um die Auswahl vor dem Schreiben einzuschätzen. */
+/** Memory needed in bytes (index + records), to judge the selection before writing. */
 export function contactsSize(contacts: ContactInput[]): number {
   return contacts.reduce((s, c) => s + 8 + 6 + contactTexts(c).reduce((t, x) => t + (x.length + 1) * 2, 0), 0);
 }
 
 /**
- * Kontakte im CSV-Format der Original-Software („DMRDigitalContactList.CSV“), zum Import dort.
- * Spalten, Anführungszeichen und CRLF wie im Export der Original-Software (Runde 2).
+ * Contacts in the CSV format of the original software ("DMRDigitalContactList.CSV"), for importing there.
+ * Columns, quotes and CRLF as in the export of the original software (round 2).
  */
 export function contactsToCpsCsv(contacts: ContactInput[]): string {
   const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;

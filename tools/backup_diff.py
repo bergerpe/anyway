@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Zwei Anyway-Sicherungen vergleichen: geänderte Bytes, nach Tabellen gruppiert.
+"""Compares two Anyway backups: changed bytes, grouped by table.
 
-    backup_diff.py VORHER.json NACHHER.json [--context 16]
+    backup_diff.py BEFORE.json AFTER.json [--context 16]
 
-Verglichen werden nur Adressen, die in beiden Sicherungen enthalten sind. Die Kopien der
-Tabellen (X ± 0x40000) wandern beim Schreiben einen Block weiter; mit --nur-tabellen werden
-nur die Tabellen selbst (0x80000-ausgerichtet) verglichen, ohne Kopien.
+Only addresses contained in both backups are compared. The copies of the
+tables (X ± 0x40000) move on by one block when writing; --nur-tabellen compares
+only the tables themselves (0x80000-aligned), without copies.
 """
 import argparse, base64, json
 
-# Tabellen liegen an 0x80000-ausgerichteten Adressen X; die ungeraden 0x40000-Blöcke
-# dazwischen enthalten Kopien (mal von der Tabelle darunter, mal von der darüber).
-TABLES = {  # X: (Name, Eintragsgröße für "Eintrag n, Offset x")
+# Tables are at 0x80000-aligned addresses X; the odd 0x40000 blocks
+# in between hold copies (sometimes of the table below, sometimes of the one above).
+TABLES = {  # X: (name, entry size for "entry n, offset x")
     0x01000000: ("Kanäle Bank 0 (1–128)", 0x80),
     0x01800000: ("Kanäle Bank 16 (2049–2176)", 0x80),
     0x01F80000: ("Kanäle Bank 31 (3969–4000, VFO)", 0x80),
@@ -77,7 +77,7 @@ def main():
     only_after = len(set(m2) - set(m1))
     print(f"{len(common)} gemeinsame Bytes, {len(changed)} geändert, {only_after} nur in NACHHER")
 
-    # zusammenhängende Änderungen (Lücken bis 4 Bytes zusammenfassen)
+    # contiguous changes (gaps up to 4 bytes are merged)
     runs = []
     for x in changed:
         if runs and x - runs[-1][1] <= 4:

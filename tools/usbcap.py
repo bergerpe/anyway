@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""USB-Mitschnitt (pcapng von usbmon) des AT-D890UV in Bulk-Transfers zerlegen.
+"""Splits a USB capture (pcapng from usbmon) of the AT-D890UV into bulk transfers.
 
-    usbcap.py MITSCHNITT.pcapng [--dev 47,48]  → Liste (Zeit, Gerät, OUT/IN, Daten)
-Als Modul: transfers(path, devs) liefert (t, dev, 'OUT'|'IN', bytes).
+    usbcap.py CAPTURE.pcapng [--dev 47,48]  → list (time, device, OUT/IN, data)
+As a module: transfers(path, devs) yields (t, dev, 'OUT'|'IN', bytes).
 """
 import struct, sys
 
@@ -11,7 +11,7 @@ def blocks(path):
     p, le = 0, '<'
     while p + 12 <= len(f):
         btype, blen = struct.unpack_from(le + 'II', f, p)
-        if btype == 0x0A0D0D0A:  # Section Header: Byte-Reihenfolge
+        if btype == 0x0A0D0D0A:  # Section Header: byte order
             le = '<' if f[p + 8:p + 12] == b'\x4d\x3c\x2b\x1a' else '>'
             blen = struct.unpack_from(le + 'I', f, p + 4)[0]
         yield btype, f[p + 8:p + blen - 4], le
@@ -32,7 +32,7 @@ def transfers(path, devs=None):
         if xfer != 3 or not data or (devs and dev not in devs):
             continue
         out = not (ep & 0x80)
-        # OUT-Daten stehen im Submit, IN-Daten im Complete
+        # OUT data is in the submit, IN data in the complete event
         if (out and typ == 'S') or (not out and typ == 'C'):
             yield ts_s + ts_us / 1e6, dev, 'OUT' if out else 'IN', data
 

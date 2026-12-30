@@ -13,7 +13,7 @@ csum = sum(addr bytes + len + data) & 0xff
 Usage:
   anytone.py ident [PORT]
   anytone.py read ADDR[:BLOCKS] ... [--port P] [--outdir DIR]   (ADDR in hex, BLOCKS of 16 bytes)
-  anytone.py backup OUT.json      komplette Sicherung im Format der App (ca. 3 Minuten)
+  anytone.py backup OUT.json      full backup in the format of the app (about 3 minutes)
 """
 import argparse, base64, datetime, json, os, select, sys, termios, time
 
@@ -106,8 +106,8 @@ def parse_ident(r):
 
 
 SCAN_START, SCAN_END, PROBE_STEP, BLOCK_SIZE, MAX_READ = 0x00440000, 0x08000000, 0x100, 0x10000, 0x80
-MARK_0 = b"\x55" * 10 + b"\xff" * 6          # leere, formatierte Blöcke: Markierung bei +0
-MARK_1000 = bytes(range(10)) + b"\xff" * 6     # … und bei +0x1000
+MARK_0 = b"\x55" * 10 + b"\xff" * 6          # empty, formatted blocks: mark at +0
+MARK_1000 = bytes(range(10)) + b"\xff" * 6     # … and at +0x1000
 
 
 def empty_probe(addr, d):
@@ -115,7 +115,7 @@ def empty_probe(addr, d):
 
 
 def backup(radio, info, out):
-    """Wie src/lib/d890/backup.ts: abtasten, dann belegte 64-KB-Blöcke ganz lesen."""
+    """Like src/lib/d890/backup.ts: scan, then read used 64 KB blocks completely."""
     t0 = time.time()
     used = set()
     for addr in range(SCAN_START, SCAN_END, PROBE_STEP):

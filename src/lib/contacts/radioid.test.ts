@@ -43,7 +43,7 @@ describe('radioid.net user.csv', () => {
 });
 
 describe('Kontakte schreiben (Format)', () => {
-  // Die beiden Kontakte aus Änderungsrunde 2, so wie die Original-Software sie gespeichert hat.
+  // The two contacts of change round 2, as stored by the original software.
   const mem = new MemoryImage(parseBackup(round2).regions);
   const input = [
     { id: 2320002, callsign: 'OE2TSU', name: 'Test Zwei' },
@@ -55,7 +55,7 @@ describe('Kontakte schreiben (Format)', () => {
     expect([...enc.header]).toEqual([...mem.read(ADDR.contactHeader, 8)!]);
     expect([...enc.index]).toEqual([...mem.read(ADDR.contactIndex, 16)!]);
     expect([...enc.data]).toEqual([...mem.read(ADDR.contactData, enc.data.length)!]);
-    // Danach stehen im Gerät bis 0x110 Nullbytes, dann 0xFF – Herkunft offen (aenderungsliste.md).
+    // After them the radio holds zero bytes up to 0x110, then 0xFF – origin unknown (aenderungsliste.md).
     expect(contactsSize(input)).toBe(enc.data.length + enc.index.length);
   });
 
@@ -74,9 +74,9 @@ describe('Kontakte schreiben (Format)', () => {
   it('kürzt Texte auf 15 Zeichen, damit die Original-Software nicht aus dem Tritt kommt (Runde 8)', () => {
     expect(clip('Klagenfurt am Woerthersee')).toBe('Klagenfurt am W');
     expect(clip('Niederoesterreich')).toBe('Niederoesterrei');
-    expect(clip('Maria Enzersdorf')).toBe('Maria Enzersdor'); // 16 Zeichen sind schon zu viel
+    expect(clip('Maria Enzersdorf')).toBe('Maria Enzersdor'); // 16 characters are already too many
     expect(clip(' Ötztal-Bahnhof ')).toBe('Ötztal-Bahnhof');
-    expect(clip('abcdefghijklmn😀x')).toBe('abcdefghijklmn'); // kein halbes Ersatzzeichenpaar
+    expect(clip('abcdefghijklmn😀x')).toBe('abcdefghijklmn'); // no half surrogate pair
 
     const long = [
       { id: 2320006, callsign: 'OE8PPK', name: 'Peter', city: 'Klagenfurt am Woerthersee', state: 'Kaernten', country: 'Austria' },
@@ -84,7 +84,7 @@ describe('Kontakte schreiben (Format)', () => {
       { id: 2320016, callsign: 'OE3KUS', name: 'Kurt', state: 'Niederoesterreich', country: 'Austria' },
     ];
     const e = encodeContacts(long);
-    // Lesen wie die Original-Software: Datensätze hintereinander, je Text höchstens 16 UTF-16-Einheiten.
+    // Reads like the original software: records one after another, at most 16 UTF-16 units per text.
     let p = 0;
     const seq: string[][] = [];
     for (let n = 0; n < long.length; n++) {
@@ -135,7 +135,7 @@ describe('Länder nach Entfernung', () => {
     const list = countriesByDistance(users, salzburg, 'Austria');
     expect(list.map((c) => c.country)).toEqual(['Austria', 'Germany', 'Switzerland', 'United Kingdom', 'United States', 'Atlantis']);
     expect(list[0]).toMatchObject({ own: true, count: 2 });
-    expect(list[1].km).toBeLessThan(150); // München, nicht die Mitte Deutschlands
+    expect(list[1].km).toBeLessThan(150); // Munich, not the centre of Germany
     expect(list.at(-1)!.km).toBeNull();
   });
 
@@ -145,7 +145,7 @@ describe('Länder nach Entfernung', () => {
     expect(nearestCountries(list, { contacts: 100 })).toEqual(['Austria', 'Germany', 'Switzerland', 'United Kingdom']); // USA > 3000 km
     expect(nearestCountries(list, { contacts: 100, maxKm: 20000 })).toContain('United States');
     expect(nearestCountries(list, { bytes: list[0].bytes })).toEqual(['Austria']);
-    // zu großes Land wird übersprungen, kleinere dahinter kommen dazu
+    // a country that is too large is skipped, smaller ones after it are added
     const big = list.map((c) => (c.country === 'Germany' ? { ...c, count: 50 } : c));
     expect(nearestCountries(big, { contacts: 10 })).toEqual(['Austria', 'Switzerland', 'United Kingdom']);
   });

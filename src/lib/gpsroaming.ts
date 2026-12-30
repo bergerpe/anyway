@@ -1,9 +1,9 @@
-// GPS-Roaming-Liste für den AT-D890UV planen.
-// Am Gerät bestätigt (Runde 27–30): Das Gerät geht die Liste von oben durch, der erste Kreis, in dem es steht, gilt –
-// auch wenn ein späterer Kreis kleiner ist oder sein Mittelpunkt näher liegt. Liegt es in keinem Kreis, bleibt die Zone.
-// Darum wird die Liste der Reihe nach aufgebaut (gierige Entscheidungsliste): Jeder neue Eintrag ordnet möglichst viele
-// noch offene Rasterpunkte richtig zu und möglichst wenige falsch; Punkte, die ein früherer Eintrag schon erfasst, zählen
-// nicht mehr. Rasterpunkte je Region kommen aus tools/assign_regions.py (etwa alle 10 km).
+// Plans the GPS roaming list for the AT-D890UV.
+// Confirmed on the radio (rounds 27–30): the radio goes through the list from the top, the first circle it is in applies –
+// even if a later circle is smaller or its centre is closer. If it is in no circle, the zone stays.
+// The list is therefore built in order (greedy decision list): each new entry assigns as many of the remaining
+// grid points as possible correctly and as few as possible wrongly; points already covered by an earlier entry no
+// longer count. The grid points per region come from tools/assign_regions.py (about every 10 km).
 
 import { haversineKm as km } from './geo';
 
@@ -11,11 +11,11 @@ export interface RoamingTarget { zoneId: string; points: [number, number][]; hom
 export interface RoamingEntry { zoneId: string; lat: number; lon: number; radiusKm: number }
 
 export const GPS_ROAMING_MAX = 32;
-const RADII = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65]; // Gerät: Meter als u16, also höchstens 65 km
-const WRONG = 2; // ein falsch zugeordneter Punkt wiegt doppelt: falsche Zone ist schlimmer als keine Änderung
-const EXTRA_WEIGHT = 0.25; // Punkte in Regionen außerhalb des eigenen Landes zählen weniger
-const EXTRA_REACH_KM = 80; // … und nur in Grenznähe
-const MAX_POINTS = 1800; // Rechenzeit im Browser (Abstände n²)
+const RADII = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65]; // radio: metres as u16, so at most 65 km
+const WRONG = 2; // a wrongly assigned point counts twice: the wrong zone is worse than no change
+const EXTRA_WEIGHT = 0.25; // points in regions outside the own country count less
+const EXTRA_REACH_KM = 80; // … and only near the border
+const MAX_POINTS = 1800; // computing time in the browser (n² distances)
 
 export function planGpsRoaming(targets: RoamingTarget[], max = GPS_ROAMING_MAX): { entries: RoamingEntry[]; homeShare: number } {
   type P = { lat: number; lon: number; zone: number; w: number; home: boolean };
@@ -52,7 +52,7 @@ export function planGpsRoaming(targets: RoamingTarget[], max = GPS_ROAMING_MAX):
     chosen.push({ i: best.i, r: best.r });
     for (let j = 0; j < n; j++) if (D[best.i * n + j] <= best.r) open[j] = 0;
   }
-  // Anteil der Punkte im eigenen Land, die die fertige Liste richtig zuordnet
+  // Share of the points in the own country that the finished list assigns correctly
   let ok = 0, all = 0;
   for (let j = 0; j < n; j++) {
     if (!pts[j].home) continue;

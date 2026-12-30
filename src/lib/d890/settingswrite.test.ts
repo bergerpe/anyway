@@ -17,7 +17,7 @@ describe('Einstellungen: Anzeige', () => {
   it('setzt Paket „Klar“ und die Vorschläge', () => {
     const old = table();
     const t = applySettings(old, defaultSettings());
-    expect([t[0xe3], t[0x109], t[0x10d], t[0x10e]]).toEqual([6, 6, 2, 2]); // Kanal weiß, Zone gelb
+    expect([t[0xe3], t[0x109], t[0x10d], t[0x10e]]).toEqual([6, 6, 2, 2]); // channel white, zone yellow
     expect([t[0xc0], t[0x26], t[0x27], t[0xe0], t[0xe5], t[0x14d], t[0x2d], t[0x01], t[0x51], t[0x4d], t[0xaf], t[0x110] & 7])
       .toEqual([0, 2, 7, 5, 5, 0, 1, 0, 1, 2, 1, 7]);
   });

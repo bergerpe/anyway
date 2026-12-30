@@ -32,7 +32,7 @@ const rpt = (o: Partial<RepeaterEntry>): RepeaterEntry => ({ rx: 145.6, tx: 145.
 const data: RepeaterEntry[] = [
   rpt({ call: 'OE2XNEAR', name: 'Gaisberg', ctcssTx: 88.5 }),
   rpt({ call: 'OE2XDMR', name: 'Untersberg', rx: 438.3, tx: 430.7, fm: false, dmr: true, cc: 1, lat: 47.72 }),
-  rpt({ call: 'OE2XMIX', name: 'Sonnblick', rx: 439.0, tx: 431.4, dmr: true, lat: 47.05, lon: 12.95 }), // ~85 km, kein CC
+  rpt({ call: 'OE2XMIX', name: 'Sonnblick', rx: 439.0, tx: 431.4, dmr: true, lat: 47.05, lon: 12.95 }), // ~85 km, no CC
   rpt({ call: 'OE7XFAR', name: 'Weit weg', lat: 47.0, lon: 11.0 }),
   rpt({ call: 'OE7X6M', name: '6 m', rx: 51.91, tx: 51.31 }),
 ];
@@ -51,7 +51,7 @@ const answers = (o: Partial<WizardAnswers> = {}): WizardAnswers => ({
 describe('Planer', () => {
   it('wählt passende Repeater nach Entfernung', () => {
     const sel = selectRepeaters(answers(), data).map((c) => c.entry.call);
-    expect(sel).toEqual(['OE2XNEAR', 'OE2XDMR', 'OE2XMIX']); // kein 6 m, nichts außerhalb von 100 km
+    expect(sel).toEqual(['OE2XNEAR', 'OE2XDMR', 'OE2XMIX']); // no 6 m, nothing beyond 100 km
     expect(selectRepeaters(answers({ radiusKm: 20 }), data).map((c) => c.entry.call)).toEqual(['OE2XNEAR', 'OE2XDMR']);
     expect(selectRepeaters(answers({ modes: { fm: false, dmr: true, nxdn: false } }), data).map((c) => c.entry.call))
       .toEqual(['OE2XDMR', 'OE2XMIX']);
@@ -68,8 +68,8 @@ describe('Planer', () => {
     const byName = Object.fromEntries(cfg.channels.map((c) => [c.name, c]));
     expect(byName['OE2XNEAR 2A Gais']).toMatchObject({ mode: 'fm', txTone: { kind: 'ctcss', hz: 88.5 } });
     expect(byName['OE2XMIX TS1 Sonn']).toMatchObject({ mode: 'dmr', dmr: { colorCode: 1, timeslot: 1, talkgroup: 232 } });
-    expect(byName['PMR 1']).toMatchObject({ txMHz: null, power: 'low' }); // PMR nur Empfang
-    // Bake von jedem Amateurfunkkanal aus (Upload Type), nicht von PMR und nicht doppelt im APRS-Kanal
+    expect(byName['PMR 1']).toMatchObject({ txMHz: null, power: 'low' }); // PMR receive only
+    // beacon from every amateur channel (Upload Type), not from PMR and not twice in the APRS channel
     expect(byName['OE2XNEAR 2A Gais'].aprsBeacon).toBe(true);
     expect(byName['OE2XMIX TS1 Sonn'].aprsBeacon).toBe(true);
     expect(byName['PMR 1'].aprsBeacon).toBeUndefined();
@@ -155,7 +155,7 @@ describe('Regionen und GPS-Roaming', () => {
   it('eigenes Land und angrenzende Regionen, je Region eine Zone, eigenes Land zuerst', () => {
     const a = answers({ zoning: 'regions', locator: 'JN67NT' });
     const cands = selectRegional(a, data, regions);
-    expect(cands.map((c) => c.entry.call).sort()).toEqual(['DB0ROS', 'OE2XWR', 'OE2XZR', 'OE5XLL']); // Berlin grenzt nicht an
+    expect(cands.map((c) => c.entry.call).sort()).toEqual(['DB0ROS', 'OE2XWR', 'OE2XZR', 'OE5XLL']); // Berlin does not border on it
     const cfg = buildConfig(a, cands, [], new Date('2026-11-27T00:00:00Z'), regions);
     expect(cfg.zones.map((z) => z.name).slice(0, 3)).toEqual(['OE2 Salzburg', 'OE5 Oberösterr.', 'Bayern']);
     expect(cfg.gpsRoaming!.entries.map((g) => g.zoneId)).toEqual(['z1', 'z2', 'z3']);
@@ -191,7 +191,7 @@ describe('Sprechgruppen und Hotspot', () => {
     expect(ids).toEqual(expect.arrayContaining([2321, 2322, 2329, 920, 20, 262, 228, 92, 2, 91, 1, 9990]));
     expect(ids.indexOf(2322)).toBeLessThan(ids.indexOf(920));
     expect(ids.at(-1)).toBe(9990);
-    // nur DMR+: keine reinen BrandMeister-Gruppen
+    // DMR+ only: no groups that exist only on BrandMeister
     const plus = suggestTalkgroups('AUT', 232, ['plus']);
     expect(plus).not.toContain(920);
     expect(plus).not.toContain(9990);
@@ -209,17 +209,17 @@ describe('Sprechgruppen und Hotspot', () => {
 
   it('übernimmt Auswahl und Reihenfolge, Kanäle senden auf der Landesgruppe, RX-Gruppenliste ohne private Rufe', () => {
     const cfg = buildConfig(answers({ talkgroups: [4000, 2322, 232, 9990] }), selectRepeaters(answers(), data), common);
-    // TS2-Kanäle (OE2-Repeater → 2322) brauchen keine Ergänzung; Trennen und Echo nicht in der RX-Gruppenliste
+    // TS2 channels (OE2 repeaters → 2322) need no addition; Disconnect and Echo not in the RX group list
     expect(cfg.talkgroups.map((t) => [t.id, t.kind])).toEqual([[4000, 'group'], [2322, 'group'], [232, 'group'], [9990, 'private']]);
     expect(cfg.talkgroupsReplace).toBe(true);
     expect(cfg.rxGroup).toEqual({ name: 'Anyway', talkgroups: [2322, 232] });
     const dmr = cfg.channels.filter((c) => c.mode === 'dmr');
     expect(dmr.filter((c) => c.dmr!.timeslot === 1).every((c) => c.dmr!.talkgroup === 232)).toBe(true);
     expect(dmr.filter((c) => c.dmr!.timeslot === 2).every((c) => c.dmr!.talkgroup === 2322)).toBe(true);
-    // fehlende TS2-Gruppe wird angehängt
+    // a missing TS2 group is appended
     const only = buildConfig(answers({ talkgroups: [232] }), selectRepeaters(answers(), data), common);
     expect(only.talkgroups.map((t) => t.id)).toEqual([232, 2322]);
-    // ohne Landesgruppe: erste Gruppe der Liste
+    // without the national group: first group of the list
     const other = buildConfig(answers({ talkgroups: [2322] }), selectRepeaters(answers(), data), common);
     expect(other.channels.find((c) => c.mode === 'dmr')!.dmr!.talkgroup).toBe(2322);
   });
@@ -246,7 +246,7 @@ describe('Sprechgruppen und Hotspot', () => {
     const s = buildConfig(answers({ hotspot: { kind: 'simplex', rxMHz: 432.6, txMHz: 999, colorCode: 1 } }), [], common);
     const h = s.channels.filter((c) => s.zones.find((z) => z.key === 'hotspot')!.channelIds.includes(c.id));
     expect(h.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.power, c.dmr!.timeslot, c.hotspot])).toEqual([[2, 'Hotspot TS1', 432.6, 432.6, 'low', 1, true]]);
-    // Duplex: zwei Kanäle, TS1 Landesgruppe, TS2 lokal (OE2 → 2322 Salzburg)
+    // duplex: two channels, TS1 national group, TS2 local (OE2 → 2322 Salzburg)
     const d = buildConfig(answers({ callsign: 'oe2pdr', hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.375, colorCode: 3 } }), [], common);
     const hd = d.channels.filter((c) => c.name.startsWith('Hotspot'));
     expect(hd.map((c) => [c.number, c.name, c.rxMHz, c.txMHz, c.dmr!.timeslot, c.dmr!.colorCode, c.dmr!.talkgroup]))
@@ -254,13 +254,13 @@ describe('Sprechgruppen und Hotspot', () => {
     expect(d.talkgroups.some((t) => t.id === 2322)).toBe(true);
     expect(() => buildConfig(answers({ hotspot: { kind: 'simplex', rxMHz: 145.5, txMHz: 145.5, colorCode: 1 } }), [], common)).toThrow(/70-cm/);
     expect(() => buildConfig(answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 432.6, colorCode: 1 } }), [], common)).toThrow(/unterscheiden/);
-    // ohne DMR kein Hotspot
+    // no hotspot without DMR
     const fmOnly = buildConfig(answers({ modes: { fm: true, dmr: false, nxdn: false }, hotspot: { kind: 'simplex', rxMHz: 432.6, txMHz: 432.6, colorCode: 1 } }), [], common);
     expect(fmOnly.channels.some((c) => c.name === 'Hotspot')).toBe(false);
   });
 
   it('warnt, wenn der Hotspot auf einem Repeater in der Nähe liegt', () => {
-    const a = answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.7, colorCode: 1 } }); // Eingang OE2XDMR
+    const a = answers({ hotspot: { kind: 'duplex', rxMHz: 432.6, txMHz: 430.7, colorCode: 1 } }); // input of OE2XDMR
     const cfg = buildConfig(a, selectRepeaters(a, data), common);
     expect(cfg.notes.some((n) => n.includes('OE2XDMR') && n.startsWith('Hotspot'))).toBe(true);
   });

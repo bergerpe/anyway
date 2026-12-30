@@ -1,4 +1,4 @@
-// Laden der Daten aus dem Datenlauf (tools/build_data.py → public/data).
+// Loads the data of the data run (tools/build_data.py → public/data).
 import { tr } from '../i18n.svelte';
 
 export interface RepeaterEntry {
@@ -8,8 +8,8 @@ export interface RepeaterEntry {
   state?: string;
   cc3?: string;
   band?: string;
-  rx: number; // Empfangsfrequenz des Funkgeräts
-  tx: number; // Sendefrequenz des Funkgeräts
+  rx: number; // receive frequency of the radio
+  tx: number; // transmit frequency of the radio
   bw?: number;
   ctcssTx?: number;
   ctcssRx?: number;
@@ -17,7 +17,7 @@ export interface RepeaterEntry {
   dcsRx?: number;
   fm?: boolean;
   dmr?: boolean;
-  /** Fester Platz im Block der Region (tools/channel_slots.py): FM 0–59, DMR 0–39 */
+  /** Fixed position in the block of the region (tools/channel_slots.py): FM 0–59, DMR 0–39 */
   slot?: { fm?: number; dmr?: number };
   c4fm?: boolean;
   dstar?: boolean;
@@ -29,7 +29,7 @@ export interface RepeaterEntry {
   asl?: number;
   note?: string;
   src?: string;
-  /** Region (NUTS-Code, tools/assign_regions.py) */
+  /** Region (NUTS code, tools/assign_regions.py) */
   nuts?: string;
 }
 
@@ -42,20 +42,23 @@ export interface SourceInfo {
 
 export interface DataIndex {
   generated: string;
-  countries: Record<string, { file: string; count: number }>;
+  /** `asOf` is set when the source failed and an older list is used (tools/build_data.py). */
+  countries: Record<string, { file: string; count: number; asOf?: string }>;
   sources: Record<string, SourceInfo>;
   failed: string[];
+  /** Countries without any list */
+  missing?: string[];
   regions?: { file: string; source: string; license: string; url: string };
 }
 
-/** Region (NUTS) mit Mittelpunkt, Ersatzradius und Nachbarländern (ISO 3166-1 alpha-3) */
+/** Region (NUTS) with centre, equivalent radius and neighbouring countries (ISO 3166-1 alpha-3) */
 export interface NutsRegion {
   name: string; country: string; lat: number; lon: number; radiusKm: number; borders: string[]; repeaters: number;
-  /** Kreise (≤ 65 km), die die Fläche der Region überdecken – für GPS-Roaming (tools/assign_regions.py) */
+  /** Circles (≤ 65 km) covering the area of the region – for GPS roaming (tools/assign_regions.py) */
   circles?: { lat: number; lon: number; radiusKm: number }[];
-  /** Rasterpunkte [Breite, Länge] etwa alle 10 km in der Region – für die GPS-Roaming-Planung (src/lib/gpsroaming.ts) */
+  /** Grid points [latitude, longitude] about every 10 km in the region – for planning GPS roaming (src/lib/gpsroaming.ts) */
   points?: [number, number][];
-  /** Fester Kanalblock je Heimatland (ISO 3166-1 alpha-3): Kanäle Block·100 … Block·100+99 */
+  /** Fixed channel block per home country (ISO 3166-1 alpha-3): channels block·100 … block·100+99 */
   blocks?: Record<string, number>;
 }
 
@@ -79,5 +82,5 @@ export const loadRegions = async (index: DataIndex): Promise<Record<string, Nuts
   index.regions ? getJson<Record<string, NutsRegion>>(index.regions.file) : {};
 
 export type RegionMapData = { regions: Record<string, number[][][]>; countries: Record<string, number[][][]> };
-/** Umrisse für die Regionskarte (nur bei Bedarf geladen, ~100 KB) */
+/** Outlines for the region map (loaded only when needed, ~100 KB) */
 export const loadRegionMap = () => getJson<RegionMapData>('regions-map.json');

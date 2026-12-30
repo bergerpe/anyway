@@ -1,30 +1,30 @@
-"""Feste Kanalplätze (Kurzwahl am Gerät) – Nummernregister.
+"""Fixed channel numbers (direct dialling on the radio) – number register.
 
-Aufbau der 4000 Kanalplätze (am Gerät per Ziffernblock direkt wählbar):
+Layout of the 4000 channel numbers (can be selected directly on the keypad of the radio):
 
     0001       APRS
-    0002–0003  eigener DMR-Hotspot (TS1, bei Duplex zusätzlich TS2)
-    0004–0016  frei für DMR-Simplex
-    0017–0047  2 m Simplex (Nummer = V-Kanal, z. B. 0040 = V40/S20 145.500)
-    0050–0079  70 cm Simplex (0050 + SU-Nummer, z. B. 0070 = SU20 433.500)
-    0081–0096  PMR446 Kanal 1–16 (80 + PMR-Kanal) – hinter dem Amateurfunk
-    0100–3999  Repeater: je Region ein Block zu 100 Plätzen (Block b = b·100 … b·100+99)
-                 +00…+59 FM, +60…+99 DMR (je Repeater TS1 und TS2 nebeneinander: +60+2p, +61+2p;
-                 Platz für 20 DMR-Repeater, weitere bekommen in der App freie Plätze)
-               Blöcke 1–9 (bzw. 1–n) für die Regionen des eigenen Landes; Österreich nach Rufzeichenbezirk
-               (OE1 Wien = 0100, OE2 Salzburg = 0200 … OE9 Vorarlberg = 0900), sonst nach NUTS-Code.
-               Ab Block 10 die Regionen der Nachbarländer in fester Reihenfolge.
+    0002–0003  own DMR hotspot (TS1, with duplex also TS2)
+    0004–0016  free for DMR simplex
+    0017–0047  2 m simplex (number = V channel, e.g. 0040 = V40/S20 145.500)
+    0050–0079  70 cm simplex (0050 + SU number, e.g. 0070 = SU20 433.500)
+    0081–0096  PMR446 channels 1–16 (80 + PMR channel) – after amateur radio
+    0100–3999  repeaters: one block of 100 numbers per region (block b = b·100 … b·100+99)
+                 +00…+59 FM, +60…+99 DMR (TS1 and TS2 of each repeater side by side: +60+2p, +61+2p;
+                 room for 20 DMR repeaters, further ones get free numbers in the app)
+               Blocks 1–9 (or 1–n) for the regions of the own country; Austria by call sign district
+               (OE1 Vienna = 0100, OE2 Salzburg = 0200 … OE9 Vorarlberg = 0900), otherwise by NUTS code.
+               From block 10 on the regions of the neighbouring countries in a fixed order.
 
-Das Register (data/channel-slots.json, im Repository) hält einmal vergebene Plätze fest: Ein Repeater behält seine
-Nummer, neue bekommen den ersten freien Platz ihres Blocks, verschwundene hinterlassen eine Lücke (erst wenn ein
-Block voll ist, werden solche Lücken wieder vergeben).
+The register (data/channel-slots.json, in the repository) records assigned numbers: a repeater keeps its
+number, new ones get the first free position of their block, removed ones leave a gap (only when a
+block is full are such gaps assigned again).
 """
 import json, math, os
 
 FM_SLOTS, DMR_SLOTS = 60, 40
 FIRST_FOREIGN = 10
 LAST_BLOCK = 39
-FOREIGN_REACH_KM = 150  # Nachbarregionen, die so nahe am eigenen Land liegen, bekommen einen festen Block
+FOREIGN_REACH_KM = 150  # neighbouring regions this close to the own country get a fixed block
 AT_BLOCK = {"AT13": 1, "AT32": 2, "AT12": 3, "AT11": 4, "AT31": 5, "AT22": 6, "AT33": 7, "AT21": 8, "AT34": 9}
 
 
@@ -55,9 +55,9 @@ def save(path, reg):
 
 
 def assign_blocks(reg, regions, homes):
-    """regions: alle NUTS-2-Regionen Europas, code → {country, points} – auch ohne Repeaterdaten, damit Blöcke für
-    Nachbarländer schon reserviert sind, bevor ihre Daten kommen. homes: Länder mit Repeaterdaten.
-    Ergänzt reg['blocks'][Heimatland][Region] = Block."""
+    """regions: all NUTS 2 regions of Europe, code → {country, points} – even without repeater data, so that blocks for
+    neighbouring countries are reserved before their data arrives. homes: countries with repeater data.
+    Adds reg['blocks'][home country][region] = block."""
     for home in sorted(homes):
         blocks = reg["blocks"].setdefault(home, {})
         own = sorted(c for c, r in regions.items() if r["country"] == home)
@@ -82,18 +82,18 @@ def assign_blocks(reg, regions, homes):
                      if abs(y - hy) < 2 and abs(x - hx) < 3), default=1e9)
             if d <= FOREIGN_REACH_KM:
                 near.append((d, c))
-        # Neue Nachbarregionen: die nächsten zuerst, beim ersten Lauf in Code-Reihenfolge nummeriert
+        # New neighbouring regions: nearest first, numbered in code order on the first run
         chosen = [c for _, c in sorted(near)]
         start = max(FIRST_FOREIGN, max([b for c, b in blocks.items() if regions.get(c, {}).get("country") == home], default=0) + 1)
         free = [b for b in range(start, LAST_BLOCK + 1) if b not in taken]
         chosen = chosen[:len(free)]
-        # Feste Folge nach Code (Länder beisammen); spätere Ergänzungen bekommen die nächsten freien Blöcke
+        # Fixed order by code (countries together); later additions get the next free blocks
         for c, b in zip(sorted(chosen) if not taken - set(range(1, FIRST_FOREIGN)) else chosen, free):
             blocks[c] = b
 
 
 def assign_positions(reg, entries_by_region):
-    """entries_by_region: code → [Repeater-Einträge]. Setzt e['slot'] = {'fm': n, 'dmr': n} (Platz im Block)."""
+    """entries_by_region: code → [repeater entries]. Sets e['slot'] = {'fm': n, 'dmr': n} (position in the block)."""
     for code, entries in entries_by_region.items():
         pos = reg["positions"].setdefault(code, {"fm": {}, "dmr": {}})
         for mode, size in (("fm", FM_SLOTS), ("dmr", DMR_SLOTS)):
@@ -103,7 +103,7 @@ def assign_positions(reg, entries_by_region):
             if missing:
                 taken = set(have.values())
                 free = [i for i in range(size) if i not in taken]
-                if len(free) < len(missing):  # Block voll: Plätze verschwundener Repeater wieder vergeben
+                if len(free) < len(missing):  # block full: assign the positions of removed repeaters again
                     gone = sorted((i, k) for k, i in have.items() if k not in current)
                     for i, k in gone[:len(missing) - len(free)]:
                         del have[k]

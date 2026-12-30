@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tr } from '../i18n.svelte';
-  import { radio } from '../radio/connection.svelte';
+  import { radio, withLink } from '../radio/connection.svelte';
 
   let addrHex = $state('01000000');
   let lengthHex = $state('400');
@@ -9,12 +9,11 @@
   let result = $state<{ addr: number; bytes: Uint8Array } | null>(null);
 
   async function read() {
-    const link = radio.link;
-    if (!link) return;
+    if (!radio.link || radio.busy) return;
     const addr = parseInt(addrHex, 16), len = parseInt(lengthHex, 16);
     if (!Number.isFinite(addr) || !Number.isFinite(len) || len <= 0) { error = tr('Adresse und Länge als Hex-Zahl angeben.', 'Enter address and length as hex numbers.'); return; }
     busy = true; error = null;
-    try { result = { addr, bytes: await link.readRange(addr, len) }; }
+    try { result = { addr, bytes: (await withLink((link) => link.readRange(addr, len)))! }; }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     finally { busy = false; }
   }
@@ -43,7 +42,7 @@
 <div class="row">
   <label class="field"><span>{tr('Adresse (hex)', 'Address (hex)')}</span><input type="text" bind:value={addrHex} style="width: 9em" /></label>
   <label class="field"><span>{tr('Länge (hex)', 'Length (hex)')}</span><input type="text" bind:value={lengthHex} style="width: 7em" /></label>
-  <button onclick={read} disabled={busy}>{busy ? tr('Lese …', 'Reading …') : tr('Lesen', 'Read')}</button>
+  <button onclick={read} disabled={radio.busy}>{busy ? tr('Lese …', 'Reading …') : tr('Lesen', 'Read')}</button>
 </div>
 {#if error}<p class="note">{error}</p>{/if}
 {#if result}

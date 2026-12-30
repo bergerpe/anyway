@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Kanäle aus einem D890UV-Speicherabzug dekodieren und mit dem CSV-Export der Original-Software vergleichen.
+"""Decodes channels from a D890UV memory dump and compares them with the CSV export of the original software.
 
     d890_decode.py DUMP_DIR [Channel.CSV]
 
-DUMP_DIR enthält Dateien <ADRESSE>.bin, wie sie `anytone.py read --outdir` schreibt.
-Stand der Deutung: docs/memory-map.md. Felder mit "?" sind Vermutungen.
+DUMP_DIR contains files <ADDRESS>.bin as written by `anytone.py read --outdir`.
+State of the interpretation: docs/memory-map.md. Fields with "?" are assumptions.
 """
 import csv, os, sys
 
@@ -56,7 +56,7 @@ def decode_channel(r):
         "contact_index": int.from_bytes(r[0x14:0x18], "little"),
         "color_code": r[0x20],
         "slot": (r[0x21] & 1) + 1,
-        "aprs_rx?": bool(r[0x21] & 0x20),  # oder "Ana APRS Mute" – bisher nicht unterscheidbar
+        "aprs_rx?": bool(r[0x21] & 0x20),  # or "Ana APRS Mute" – not distinguishable so far
     }
 
 

@@ -1,6 +1,6 @@
-// Zum Testen der Browser-App ohne Funkgerät, z. B. per Playwright addInitScript. Ersetzt navigator.serial.
-// Simuliertes AT-D890UV für Web Serial (nur Test). Übernimmt Geschriebenes erst bei END,
-// Eine beschriebene Tabelle enthält danach nur das Geschriebene (Reserveplatz wird vorher gelöscht).
+// For testing the browser app without a radio, e.g. via Playwright addInitScript. Replaces navigator.serial.
+// Simulated AT-D890UV for Web Serial (tests only). Applies what was written only on END;
+// a table that was written then holds only what was written (the reserve slot is erased before).
 (() => {
   const mem = new Map(); // addr -> Uint8Array(16)
   window.__fake = { mem, log: [], sessions: 0 };
@@ -15,11 +15,11 @@
         const s = String.fromCharCode(...inbuf.slice(0, 7));
         if (s === 'PROGRAM') { inbuf.splice(0, 7); window.__fake.sessions++; reply([0x51,0x58,6]); continue; }
         if (s.startsWith('END') && inbuf.length >= 3) { inbuf.splice(0, 3);
-          // Wie das echte Gerät: Reserveplatz gelöscht, nur Geschriebenes übernommen – je beschriebener Tabelle
+          // Like the real radio: reserve slot erased, only what was written is applied – per table written
           const tables = new Set([...pending.keys()].map((a) => a - (a % 0x80000)));
           for (const t of tables) { for (const a of [...mem.keys()]) if (a >= t && a < t + 0x40000) mem.delete(a); }
           for (const [a, d] of pending) mem.set(a, d);
-          pending = new Map(); reply([6]); setTimeout(() => { try { ctrl.close(); } catch { /* schon getrennt */ } }, 10); continue; }
+          pending = new Map(); reply([6]); setTimeout(() => { try { ctrl.close(); } catch { /* already disconnected */ } }, 10); continue; }
         if (inbuf[0] === 2) { inbuf.shift(); reply([0x49,0x44,0x38,0x39,0x30,0x55,0x56,0,3,0x56,0x31,0x30,0x30,0,0,6]); continue; }
         if (inbuf[0] === 0x52 && inbuf.length >= 6) {
           const c = inbuf.splice(0, 6); const a = ((c[1]<<24)|(c[2]<<16)|(c[3]<<8)|c[4])>>>0, n = c[5];

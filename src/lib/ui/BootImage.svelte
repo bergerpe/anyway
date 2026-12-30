@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Startbild: eigenes Bild auf 160 × 128 bringen, ansehen, als BMP speichern oder ins Funkgerät schreiben.
+  // Boot image: bring a picture to 160 × 128, view it, save it as BMP or write it to the radio.
   import { BOOT_IMAGE, bootImageRegions, decodeBootImage, encodeBootImage, imageToBootRgba, rgbaToBmp } from '../d890/bootimage';
   import { readRegions } from '../d890/write';
-  import { radio } from '../radio/connection.svelte';
-  import { startWrite, writeBusy } from '../d890/writejob.svelte';
+  import { radio, withLink } from '../radio/connection.svelte';
+  import { startWrite } from '../d890/writejob.svelte';
   import WriteStatus from './WriteStatus.svelte';
   import { i18n, tr } from '../i18n.svelte';
 
@@ -12,12 +12,12 @@
   let file = $state<File | null>(null);
   let fit = $state<'cover' | 'contain'>('cover');
   let background = $state('#000000');
-  let raw = $state<Uint8Array | null>(null); // Gerätedaten des neuen Bildes
-  let current = $state<Uint8ClampedArray | null>(null); // Bild im Funkgerät
+  let raw = $state<Uint8Array | null>(null); // radio data of the new picture
+  let current = $state<Uint8ClampedArray | null>(null); // picture in the radio
   let error = $state<string | null>(null);
   let reading = $state(false);
 
-  // Neu berechnen, wenn Datei oder Optionen sich ändern
+  // Recalculate when the file or the options change
   $effect(() => {
     const f = file, mode = fit, bg = background;
     if (!f) { raw = null; return; }
@@ -26,7 +26,7 @@
       .catch(() => { raw = null; error = tr('Diese Datei kann der Browser nicht als Bild öffnen.', 'The browser cannot open this file as an image.'); });
   });
 
-  // Vorschau zeigt, was das Gerät tatsächlich darstellt (nach der Umwandlung in 65 536 Farben)
+  // The preview shows what the radio really displays (after conversion to 65,536 colours)
   const preview = $derived(raw ? decodeBootImage(raw) : null);
 
   function draw(canvas: HTMLCanvasElement, rgba: Uint8ClampedArray | null) {
@@ -51,12 +51,11 @@
   }
 
   async function readCurrent() {
-    const link = radio.link;
-    if (!link) return;
+    if (!radio.link || radio.busy) return;
     reading = true;
     error = null;
     try {
-      const [r] = await readRegions(link, [{ addr: BOOT_IMAGE.addr, data: new Uint8Array(BOOT_IMAGE.size) }]);
+      const [r] = (await withLink((link) => readRegions(link, [{ addr: BOOT_IMAGE.addr, data: new Uint8Array(BOOT_IMAGE.size) }])))!;
       current = r.data.every((b) => b === 0xff) ? null : decodeBootImage(r.data);
       if (!current) error = tr('Im Funkgerät ist kein eigenes Startbild gespeichert.', 'There is no custom boot image stored in the radio.');
     } catch (e) {
@@ -110,10 +109,10 @@
 
   <div class="buttons">
     <button disabled={!preview} onclick={saveBmp}>{tr('Als BMP für die Original-Software speichern', 'Save as BMP for the original software')}</button>
-    <button disabled={radio.state !== 'connected' || reading || writeBusy()} onclick={readCurrent}>
+    <button disabled={radio.state !== 'connected' || radio.busy} onclick={readCurrent}>
       {reading ? tr('Lese …', 'Reading …') : tr('Bild im Funkgerät ansehen', 'View picture in the radio')}
     </button>
-    <button class="primary" disabled={!raw || radio.state !== 'connected' || writeBusy()}
+    <button class="primary" disabled={!raw || radio.state !== 'connected' || radio.busy}
             title={radio.state !== 'connected' ? tr('Zuerst oben mit dem Funkgerät verbinden', 'First connect to the radio at the top') : ''} onclick={writeToRadio}>
       {tr('Ins Funkgerät schreiben', 'Write to radio')}
     </button>

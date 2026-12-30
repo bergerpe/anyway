@@ -1,4 +1,4 @@
-// Einmal geladene Daten für die ganze App.
+// Data loaded once for the whole app.
 import { loadCommon, loadIndex, loadRegions, loadRepeaters, type DataIndex, type NutsRegion, type RepeaterEntry } from './repeaters';
 
 export const data = $state<{
@@ -12,7 +12,7 @@ export const data = $state<{
 
 let started: Promise<void> | null = null;
 
-/** Lädt Index, alle Länder und die gemeinsamen Kanäle (zusammen einige hundert KB). */
+/** Loads the index, all countries and the common channels (a few hundred KB in total). */
 export function ensureData(): Promise<void> {
   started ??= (async () => {
     data.loading = true;

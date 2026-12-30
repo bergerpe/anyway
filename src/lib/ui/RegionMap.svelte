@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tr } from '../i18n.svelte';
-  // Schlichte Auswahlkarte der Regionen (SVG, ohne Kacheln oder fremde Dienste). Eigenes Land fest dabei,
-  // Regionen der Nachbarländer per Klick an- und abwählen. Umrisse: tools/assign_regions.py (Eurostat GISCO).
+  // Plain selection map of the regions (SVG, without tiles or third-party services). The own country is always included,
+  // regions of neighbouring countries are toggled by clicking. Outlines: tools/assign_regions.py (Eurostat GISCO).
   import type { NutsRegion } from '../data/repeaters';
 
   type Rings = number[][][];
@@ -17,7 +17,7 @@
 
   let hover = $state<string | null>(null);
 
-  // Flache Projektion um die mittlere Breite – für Mitteleuropa genau genug
+  // Flat projection around the middle latitude – accurate enough for Central Europe
   const shown = $derived(Object.keys(map.regions).filter((c) => regions[c]));
   const box = $derived.by(() => {
     const pts = shown.flatMap((c) => map.regions[c].flat());
@@ -54,7 +54,7 @@
         </path>
       {/if}
     {/each}
-    <!-- Staatsgrenzen immer sichtbar, über den Regionen und ohne Mausereignisse -->
+    <!-- National borders always visible, above the regions and without mouse events -->
     {#each Object.entries(map.countries) as [iso, rings] (iso)}
       <path class="border" d={path(rings)} />
     {/each}

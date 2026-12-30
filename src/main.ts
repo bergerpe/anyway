@@ -12,9 +12,9 @@ startUpdateCheck()
 
 export default app
 
-// Offline-Betrieb (nur im fertigen Build; im Entwicklungsserver würde er alte Stände festhalten)
+// Offline use (only in the finished build; in the dev server it would hold on to old states)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service Worker nicht registriert:', e));
+    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service worker not registered:', e));
   });
 }

@@ -1,5 +1,5 @@
-// Die heruntergeladene user.csv im Browser behalten (IndexedDB), damit sie offline und nach einem
-// Neuladen wieder da ist. Schlägt das fehl (privates Fenster usw.), muss die Datei neu gewählt werden.
+// Keeps the downloaded user.csv in the browser (IndexedDB), so that it is available offline and after
+// reloading. If that fails (private window etc.), the file has to be selected again.
 
 const DB = 'anyway', STORE = 'files', KEY = 'radioid-user.csv';
 
@@ -27,8 +27,8 @@ export async function loadList(): Promise<StoredList | null> {
   try { return (await tx<StoredList | undefined>('readonly', (s) => s.get(KEY))) ?? null; } catch { return null; }
 }
 export async function saveList(l: StoredList): Promise<void> {
-  try { await tx('readwrite', (s) => s.put(l, KEY)); } catch { /* nur Komfort */ }
+  try { await tx('readwrite', (s) => s.put(l, KEY)); } catch { /* convenience only */ }
 }
 export async function clearList(): Promise<void> {
-  try { await tx('readwrite', (s) => s.delete(KEY)); } catch { /* egal */ }
+  try { await tx('readwrite', (s) => s.delete(KEY)); } catch { /* ignore */ }
 }

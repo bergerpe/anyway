@@ -1,5 +1,5 @@
-// Geräteunabhängige Konfiguration. Der Assistent erzeugt sie, ein Gerätemodul
-// (zunächst AT-D890UV) übersetzt sie später in Codeplug-Bytes.
+// Device-independent configuration. The wizard creates it, a device module
+// (first the AT-D890UV) translates it into codeplug bytes.
 
 export type Mode = 'fm' | 'am' | 'dmr' | 'nxdn' | 'dstar';
 export type Power = 'low' | 'mid' | 'high' | 'turbo';
@@ -10,12 +10,12 @@ export type Squelch = Tone | Dcs | null;
 
 export interface Channel {
   id: string;
-  /** Fester Kanalplatz am Gerät (1–4000, Kurzwahl); ohne Angabe der Reihe nach */
+  /** Fixed channel number on the radio (1–4000, direct dialling); without it, numbered in order */
   number?: number;
   name: string;
   mode: Mode;
   rxMHz: number;
-  txMHz: number | null; // null = nur Empfang
+  txMHz: number | null; // null = receive only
   bandwidthKHz: 12.5 | 25;
   power: Power;
   txTone?: Squelch;
@@ -23,20 +23,20 @@ export interface Channel {
   dmr?: { colorCode: number; timeslot: 1 | 2; talkgroup: number };
   /** D-STAR repeater: RPT1 = repeater call with module (e.g. "OE2XZR C"), RPT2 = gateway ("OE2XZR G") */
   dstar?: { rpt1: string; rpt2: string };
-  /** Herkunft, z. B. Repeater-Rufzeichen und Datenquelle (für Lizenzhinweise). */
+  /** Origin, e.g. repeater call sign and data source (for licence notes). */
   source?: { callsign?: string; provider?: string; license?: string; distanceKm?: number };
   scan: boolean;
-  /** APRS-Kanal: hier senden (Report Type Analog) und empfangen (APRS RX). Alle anderen Kanäle ohne APRS. */
+  /** APRS channel: transmit (Report Type Analog) and receive (APRS RX) here. All other channels without APRS. */
   aprs?: boolean;
-  /** Bake auch senden, wenn dieser Kanal auf der Hauptseite steht (Report Type Analog, Menü „Upload Type“), ohne APRS RX. */
+  /** Also send the beacon while this channel is on the main side (Report Type Analog, menu "Upload Type"), without APRS RX. */
   aprsBeacon?: boolean;
-  /** Kanal für den eigenen Hotspot (kommt nicht in die Roaming-Liste). */
+  /** Channel for the own hotspot (not added to the roaming list). */
   hotspot?: boolean;
 }
 
 export interface Zone {
   id: string;
-  /** Fester Schlüssel für Auswahl und Reihenfolge im Assistenten: NUTS-Code, 'fm', 'dmr', 'simplex', 'pmr', 'aprs' */
+  /** Fixed key for selection and order in the wizard: NUTS code, 'fm', 'dmr', 'simplex', 'pmr', 'aprs' */
   key?: string;
   name: string;
   channelIds: string[];
@@ -48,13 +48,13 @@ export interface TalkGroup {
   kind: 'group' | 'private';
 }
 
-/** Erlaubte Digipeater-Pfade. Weite Pfade (WIDE2-2, WIDE3-3 …) belasten das Netz und sind absichtlich nicht wählbar. */
+/** Allowed digipeater paths. Wide paths (WIDE2-2, WIDE3-3 …) load the network and are deliberately not offered. */
 export const APRS_PATHS = ['WIDE1-1', '', 'WIDE1-1,WIDE2-1'] as const;
 export type AprsPath = (typeof APRS_PATHS)[number];
 
 /**
- * Feste Position („FIX 1“–„FIX 8“). `ambiguity` macht sie ungenauer: 0 auf 0,01′ (≈ 20 m), 1 auf 0,1′ (≈ 200 m),
- * 2 auf 1′ (≈ 2 km), 3 auf 10′ (≈ 20 km).
+ * Fixed position ("FIX 1"–"FIX 8"). `ambiguity` makes it less precise: 0 to 0.01′ (≈ 20 m), 1 to 0.1′ (≈ 200 m),
+ * 2 to 1′ (≈ 2 km), 3 to 10′ (≈ 20 km).
  */
 export interface AprsFix { name: string; lat: number; lon: number; ambiguity: 0 | 1 | 2 | 3 }
 
@@ -64,36 +64,36 @@ export interface AprsSettings {
   ssid: number;
   frequencyMHz: number;
   beaconIntervalS: number;
-  symbol: string; // APRS-Symbol, z. B. "/[" (Wanderer)
+  symbol: string; // APRS symbol, e.g. "/[" (hiker)
   path: AprsPath;
-  /** Bake: GPS-Position oder feste Position (Index in `fixes`). */
+  /** Beacon: GPS position or fixed position (index into `fixes`). */
   beacon: 'gps' | number;
   fixes: AprsFix[];
-  /** Upload Text: Kommentar der Bake (z. B. auf aprs.fi), nur ASCII */
+  /** Upload Text: comment of the beacon (e.g. on aprs.fi), ASCII only */
   text?: string;
 }
 
-/** Länge des Bakentexts. Platz im Gerät: 0x60 Bytes UTF-16 (Runde 5); 40 Zeichen lassen Luft. */
+/** Length of the beacon text. Room in the radio: 0x60 bytes UTF-16 (round 5); 40 characters leave a margin. */
 export const APRS_TEXT_MAX = 40;
 
 export interface RadioConfig {
   version: 1;
   createdAt: string;
   owner: { callsign: string; name?: string; dmrId?: number };
-  region: string; // Länderkennung ISO 3166-1 alpha-3, z. B. "AUT"
+  region: string; // Country code ISO 3166-1 alpha-3, e.g. "AUT"
   channels: Channel[];
   zones: Zone[];
-  /** Sprechgruppen in der Reihenfolge, in der sie im Funkgerät stehen sollen. */
+  /** Talk groups in the order they should have in the radio. */
   talkgroups: TalkGroup[];
-  /** Mit `replace` ersetzt die Liste die Sprechgruppen im Gerät; sonst werden fehlende ergänzt (ältere Konfigurationen). */
+  /** With `replace` the list replaces the talk groups in the radio; otherwise missing ones are added (older configurations). */
   talkgroupsReplace?: boolean;
-  /** RX-Gruppenliste (Gruppen, die man auf DMR-Kanälen hört); alle DMR-Kanäle verweisen darauf. */
+  /** RX group list (groups heard on DMR channels); all DMR channels refer to it. */
   rxGroup?: { name: string; talkgroups: number[] };
   aprs?: AprsSettings;
-  /** DMR-Roaming: Roaming-Kanäle aus den DMR-Repeatern, automatisch wechseln, wenn der Repeater weg ist */
+  /** DMR roaming: roaming channels from the DMR repeaters, switch automatically when the repeater is out of range */
   roaming?: { enabled: boolean; auto?: boolean };
-  /** GPS-Roaming: im Umkreis eines Punktes zur Zone wechseln (höchstens 32 Einträge) */
+  /** GPS roaming: switch to a zone within a radius around a point (at most 32 entries) */
   gpsRoaming?: { entries: { zoneId: string; lat: number; lon: number; radiusKm: number }[]; on?: boolean };
-  /** Hinweise für den Nutzer (z. B. Kanäle gekürzt, weil Grenze erreicht). */
+  /** Notes for the user (e.g. channels cut off because a limit was reached). */
   notes: string[];
 }

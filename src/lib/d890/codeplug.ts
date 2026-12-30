@@ -1,37 +1,37 @@
-// Dekodieren des AT-D890UV-Speichers. Nur Felder, die gegen den CSV-Export der
-// Original-Software bestätigt sind (docs/memory-map.md).
+// Decodes the memory of the AT-D890UV. Only fields confirmed against the CSV export of
+// the original software (docs/memory-map.md).
 
 import type { MemoryImage } from './backup';
 
 export const ADDR = {
   channels: 0x01000000,
-  channelBitmap: 0x03482a00, // 1 Bit je Kanal (Bit 0 = Kanal 1), auch VFO A/B (4001/4002)
+  channelBitmap: 0x03482a00, // 1 bit per channel (bit 0 = channel 1), including VFO A/B (4001/4002)
   zoneBitmap: 0x03482c00,
-  // Runde 12: +0x40 = Radio-IDs, +0x60 = Scanlisten (vorher vertauscht; beide standen immer auf gleich vielen Einträgen)
+  // round 12: +0x40 = radio IDs, +0x60 = scan lists (mixed up before; both always had the same number of entries)
   radioIdBitmap: 0x03482c40,
   scanListBitmap: 0x03482c60,
-  zoneNames: 0x03600000, // je 0x40 Bytes, Name UTF-16
-  zoneMembers: 0x02000000, // je 0x200 Bytes: u16 Kanalindex (0 = Kanal 1), ffff = Ende
-  zoneChannelA: 0x03500400, // u16 je Zone: Position in der Mitgliederliste
+  zoneNames: 0x03600000, // 0x40 bytes each, name in UTF-16
+  zoneMembers: 0x02000000, // 0x200 bytes each: u16 channel index (0 = channel 1), ffff = end
+  zoneChannelA: 0x03500400, // u16 per zone: position in the member list
   zoneChannelB: 0x03500600,
-  scanLists: 0x02100000, // je 0x200 Bytes
-  rxGroupLists: 0x03780000, // Mitglieder u32 (Sprechgruppen-Index), Name bei +0x100
-  contactHeader: 0x07000000, // u32 Anzahl, u32 Ende der Datensätze
-  contactIndex: 0x07080000, // je 8 Bytes: u32 (BCD-ID << 1), u32 Offset des Datensatzes
-  contactData: 0x07900000, // Datensätze variabler Länge
+  scanLists: 0x02100000, // 0x200 bytes each
+  rxGroupLists: 0x03780000, // members u32 (talk group index), name at +0x100
+  contactHeader: 0x07000000, // u32 count, u32 end of the records
+  contactIndex: 0x07080000, // 8 bytes each: u32 (BCD ID << 1), u32 offset of the record
+  contactData: 0x07900000, // records of variable length
   talkgroups: 0x03a00000,
-  // Reihenfolge der Sprechgruppen: u32-Index je Eintrag, ffffffff = Ende (Original-Software: 0, 1, 2 …; 0x9C40 Bytes)
+  // order of the talk groups: one u32 index per entry, ffffffff = end (original software: 0, 1, 2 …; 0x9C40 bytes)
   talkgroupOrder: 0x03900000,
-  // Nachschlage-Index der Sprechgruppen, nach Schlüssel sortiert, je 8 Bytes: u32 (BCD-ID « 1 | 1 bei Gruppenruf), u32 Platz
+  // lookup index of the talk groups, sorted by key, 8 bytes each: u32 (BCD ID << 1 | 1 for a group call), u32 position
   talkgroupLookup: 0x03f00000,
   radioIds: 0x03680000,
 } as const;
 
 export const CHANNEL_SIZE = 0x80;
 export const CHANNELS = 4000; // dazu VFO A/B als 4001/4002
-export const CHANNEL_BANK = 128; // Kanäle je Bank; Bänke im Abstand 0x80000 (Tabelle + Kopie)
+export const CHANNEL_BANK = 128; // Channels per bank; banks are 0x80000 apart (table + copy)
 
-/** Adresse von Kanal n (1-basiert, 4001/4002 = VFO A/B). */
+/** Address of channel n (1-based, 4001/4002 = VFO A/B). */
 export const channelAddr = (n: number) =>
   ADDR.channels + Math.floor((n - 1) / CHANNEL_BANK) * 0x80000 + ((n - 1) % CHANNEL_BANK) * CHANNEL_SIZE;
 export const TALKGROUP_SIZE = 200;
@@ -45,14 +45,14 @@ export const CTCSS = [
 ];
 export const CHANNEL_TYPES = ['Analog', 'Digital', 'A+D TX A', 'D+A TX D'] as const;
 export const POWERS = ['Low', 'Mid', 'High', 'Turbo'] as const;
-export const PTT_IDS = ['Off', 'Start', 'End', 'Start & End'] as const; // 3 vermutet
-export const OPTIONAL_SIGNALS = ['Off', 'DTMF', '2Tone', '5Tone'] as const; // 2, 3 vermutet
-/** Busy Lock bei analogen Kanälen; bei digitalen heißt 0 „Always“ (TX Permit, Werte 1–3 noch offen). */
+export const PTT_IDS = ['Off', 'Start', 'End', 'Start & End'] as const; // 3 assumed
+export const OPTIONAL_SIGNALS = ['Off', 'DTMF', '2Tone', '5Tone'] as const; // 2, 3 assumed
+/** Busy lock on analogue channels; on digital ones 0 means "Always" (TX permit, values 1–3 still open). */
 export const BUSY_LOCKS = ['Off', 'Different CDT', 'Channel Free', '?'] as const;
-export const DMR_MODES = ['Simplex', 'Repeater', 'Double Slot'] as const; // Werte wie im CSV-Export
+export const DMR_MODES = ['Simplex', 'Repeater', 'Double Slot'] as const; // values as in the CSV export
 
 export interface D890Channel {
-  number: number; // 1-basiert wie in der Original-Software
+  number: number; // 1-based as in the original software
   name: string;
   rxMHz: number;
   txMHz: number;
@@ -61,10 +61,10 @@ export interface D890Channel {
   bandwidthKHz: 12.5 | 25;
   ctcssEncode: number | null; // Hz
   ctcssDecode: number | null;
-  /** Ton als Text wie in der Original-Software: "88.5", "D023N", "D754I" oder null. */
+  /** Tone as text like in the original software: "88.5", "D023N", "D754I" or null. */
   toneEncode: string | null;
   toneDecode: string | null;
-  squelchTone: boolean; // Squelch Mode CTCSS/DCS statt Carrier
+  squelchTone: boolean; // Squelch Mode CTCSS/DCS instead of Carrier
   customCtcssHz: number;
   reverse: boolean;
   talkAround: boolean;
@@ -72,7 +72,7 @@ export interface D890Channel {
   callConfirm: boolean;
   pttId: (typeof PTT_IDS)[number];
   optionalSignal: (typeof OPTIONAL_SIGNALS)[number];
-  busyLock: number; // 0 = Off bzw. Always, siehe BUSY_LOCKS
+  busyLock: number; // 0 = Off or Always, see BUSY_LOCKS
   workAlone: boolean;
   dmrMode: (typeof DMR_MODES)[number];
   smsForbid: boolean;
@@ -81,8 +81,8 @@ export interface D890Channel {
   idleTx: boolean;
   aprsRx: boolean;
   correctHz: number; // Correct Frequency
-  scanList: number | null; // Index, null = keine
-  rxGroupList: number | null; // Index, null = keine
+  scanList: number | null; // index, null = none
+  rxGroupList: number | null; // index, null = none
   colorCode: number; // RX Color Code
   txColorCode: number;
   timeslot: 1 | 2;
@@ -93,25 +93,25 @@ export interface D890TalkGroup {
   index: number;
   id: number;
   name: string;
-  raw0: number; // Ruftyp? (1 = Gruppenruf)
+  raw0: number; // call type? (1 = group call)
 }
 
 export interface D890Zone {
   index: number;
   name: string;
-  members: number[]; // Kanalnummern (1-basiert)
-  channelA: number | null; // Kanalnummer
+  members: number[]; // channel numbers (1-based)
+  channelA: number | null; // channel number
   channelB: number | null;
 }
 
 export interface D890ScanList {
   index: number;
   name: string;
-  members: number[]; // Kanalnummern
-  priorityChannel1: number | null; // Kanalnummer, null = Off
+  members: number[]; // channel numbers
+  priorityChannel1: number | null; // channel number, null = Off
   priorityChannel2: number | null;
   prioritySelect: number; // 0 Off, 1 Priority Channel Select1, …
-  lookBackA: number; // Sekunden
+  lookBackA: number; // seconds
   lookBackB: number;
   dropoutDelay: number;
   dwellTime: number;
@@ -120,7 +120,7 @@ export interface D890ScanList {
 export interface D890RxGroupList {
   index: number;
   name: string;
-  talkgroups: number[]; // Indizes in der Sprechgruppen-Tabelle
+  talkgroups: number[]; // indexes into the talk group table
 }
 
 export interface D890Contact {
@@ -131,7 +131,7 @@ export interface D890Contact {
   state: string;
   country: string;
   remarks: string;
-  callType: number; // Rohwert, 0 = Private Call (bisher einziges Beispiel)
+  callType: number; // raw value, 0 = Private Call (only example so far)
   callAlert: number; // 0 = None
 }
 
@@ -164,7 +164,7 @@ export function utf16(b: Uint8Array): string {
 
 const tone = (kind: number, idx: number) => (kind === 1 && idx < CTCSS.length ? CTCSS[idx] : null);
 
-/** DCS: Code als Oktalziffern im Wert (u16 LE), +512 = invertiert. */
+/** DCS: code as octal digits in the value (u16 LE), +512 = inverted. */
 export const dcs = (v: number) => `D${(v & 0x1ff).toString(8).padStart(3, '0')}${v & 0x200 ? 'I' : 'N'}`;
 
 function toneText(kind: number, ctcssIdx: number, dcsValue: number): string | null {
@@ -178,7 +178,7 @@ export function decodeChannel(r: Uint8Array, number: number): D890Channel | null
   const rx = bcd(r.subarray(0, 4)) / 1e5;
   const offset = bcd(r.subarray(4, 8)) / 1e5;
   const flags = r[0x08];
-  const dir = flags >> 6; // 0 keine Ablage, 1 +, 2 −
+  const dir = flags >> 6; // 0 no offset, 1 +, 2 −
   const tx = dir === 1 ? rx + offset : dir === 2 ? rx - offset : rx;
   const round5 = (x: number) => Math.round(x * 1e5) / 1e5;
   return {
@@ -203,7 +203,7 @@ export function decodeChannel(r: Uint8Array, number: number): D890Channel | null
     optionalSignal: OPTIONAL_SIGNALS[(r[0x1a] >> 4) & 3],
     busyLock: r[0x1a] & 3,
     workAlone: !!(r[0x21] & 0x80),
-    // 0x34 Bit 1 = direkt statt über Repeater, 0x21 Bit 2 = Double Slot (DCDM)
+    // 0x34 bit 1 = direct instead of via repeater, 0x21 bit 2 = Double Slot (DCDM)
     dmrMode: !(r[0x34] & 0x02) ? 'Repeater' : r[0x21] & 0x04 ? 'Double Slot' : 'Simplex',
     smsForbid: !!(r[0x3b] & 0x04),
     excludeRoaming: !!(r[0x34] & 0x04),
@@ -228,7 +228,7 @@ export function decodeTalkGroup(r: Uint8Array, index: number): D890TalkGroup | n
 }
 
 export function decodeCodeplug(mem: MemoryImage): D890Codeplug {
-  // Belegte Kanäle laut Bitmap; fehlt sie in der Sicherung, alle Plätze prüfen.
+  // Used channels according to the bitmap; if the backup lacks it, all positions are checked.
   const bitmap = mem.read(ADDR.channelBitmap, Math.ceil(CHANNELS / 8));
   const channels: D890Channel[] = [];
   for (let n = 1; n <= CHANNELS; n++) {
@@ -242,9 +242,9 @@ export function decodeCodeplug(mem: MemoryImage): D890Codeplug {
   const talkgroups: D890TalkGroup[] = [];
   for (let i = 0; i < TALKGROUP_SLOTS; i++) {
     const r = mem.read(ADDR.talkgroups + i * TALKGROUP_SIZE, TALKGROUP_SIZE);
-    if (!r) break; // Tabelle endet mit dem gelesenen Bereich
+    if (!r) break; // the table ends with the area that was read
     const tg = decodeTalkGroup(r, i);
-    if (!tg) break; // Einträge liegen lückenlos hintereinander
+    if (!tg) break; // entries follow each other without gaps
     talkgroups.push(tg);
   }
 
@@ -285,7 +285,7 @@ export function decodeCodeplug(mem: MemoryImage): D890Codeplug {
     });
   }
 
-  // RX-Gruppenlisten: bisher nur ein Beispiel, daher nur die erste (Abstand weiterer Listen unbekannt)
+  // RX group lists: only one example so far, hence only the first one (distance of further lists unknown)
   const rxGroupLists: D890RxGroupList[] = [];
   const g = mem.read(ADDR.rxGroupLists, 0x120);
   if (g && !erased(g.subarray(0x100, 0x120))) {
@@ -304,7 +304,7 @@ export function decodeCodeplug(mem: MemoryImage): D890Codeplug {
   };
 }
 
-/** Indizes der gesetzten Bits; fehlt die Bitmap in der Sicherung, alle Plätze. */
+/** Indexes of the set bits; if the backup lacks the bitmap, all positions. */
 function used(mem: MemoryImage, bitmapAddr: number, max: number): number[] {
   const bm = mem.read(bitmapAddr, Math.ceil(max / 8));
   return Array.from({ length: max }, (_, i) => i).filter((i) => !bm || bm[i >> 3] & (1 << (i & 7)));
@@ -320,14 +320,14 @@ function u16List(b: Uint8Array | null): number[] {
   return out;
 }
 
-/** Digitale Kontakte: Kopf, sortierter Index und Datensätze variabler Länge. */
+/** Digital contacts: header, sorted index and records of variable length. */
 export function decodeContacts(mem: MemoryImage): D890Contact[] {
   const head = mem.read(ADDR.contactHeader, 8);
   if (!head || erased(head)) return [];
   const count = u32(head, 0);
   const contacts: D890Contact[] = [];
   for (let i = 0; i < count; i++) {
-    // Index in Abschnitten zu 32 000 Einträgen (contacts.ts)
+    // index in sections of 32,000 entries (contacts.ts)
     const idx = mem.read(ADDR.contactIndex + Math.floor(i / 32000) * 0x80000 + (i % 32000) * 8, 8);
     if (!idx) break;
     const rec = readRecord(mem, u32(idx, 4));
@@ -336,7 +336,7 @@ export function decodeContacts(mem: MemoryImage): D890Contact[] {
   return contacts;
 }
 
-/** Datensätze liegen in Abschnitten zu 200 000 Bytes (siehe contacts.ts); `off` zählt fortlaufend. */
+/** The records are stored in sections of 200,000 bytes (see contacts.ts); `off` counts continuously. */
 const contactAddr = (off: number) => ADDR.contactData + Math.floor(off / 200000) * 0x80000 + (off % 200000);
 
 function readRecord(mem: MemoryImage, off: number): D890Contact | null {
@@ -347,7 +347,7 @@ function readRecord(mem: MemoryImage, off: number): D890Contact | null {
     head[i] = b[0];
   }
   if (!isBcd(head.subarray(2, 6))) return null;
-  // sechs nullterminierte UTF-16-Texte: Name, Stadt, Rufzeichen, Bundesland, Land, Bemerkung
+  // six null-terminated UTF-16 texts: name, city, call sign, state, country, remarks
   const texts: string[] = [];
   let p = off + 6;
   while (texts.length < 6) {

@@ -3,7 +3,7 @@ import { MemoryImage, parseBackup } from './backup';
 import { SETTING_BYTES, SETTING_BYTES_MINUS_ONE, decodeSettings, type SettingName } from './settings';
 import round3 from './fixtures/round3-backup.json?raw';
 import round4 from './fixtures/round4-backup.json?raw';
-// OptionalSetting.CSV der jeweiligen Runde als Objekt Spalte → Wert
+// OptionalSetting.CSV of the given round as an object column → value
 import csv3 from './fixtures/round3-optional-setting.json';
 import csv4 from './fixtures/round4-optional-setting.json';
 

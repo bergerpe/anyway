@@ -34,7 +34,7 @@ const image = (tables: Map<number, Uint8Array>) => new MemoryImage([...tables].m
 describe('Kanal kodieren', () => {
   it('trifft die Bytes, die die Original-Software für einen importierten FM-Repeater schreibt (Kanal 10)', () => {
     const r = encodeChannel(fm);
-    // Kanal 10 aus Runde 9, aber ohne CTCSS-Decode (der Assistent setzt nur den Sendeton) und Leistung Mid
+    // Channel 10 from round 9, but without CTCSS decode (the wizard only sets the transmit tone) and power Mid
     expect([...r.subarray(0, 0x12)]).toEqual([...hex('14 56 87 50 00 06 00 00 94 04 09 00 00 00 00 00 cf 09')]);
     expect([r[0x1b], r[0x1c], r[0x20], r[0x43]]).toEqual([0xff, 0xff, 1, 1]);
     const back = decodeChannel(r, 1)!;
@@ -65,7 +65,7 @@ describe('Konfiguration einsetzen', () => {
   it('liest nur die nötigen Tabellen', () => {
     expect(tablesFor(config([fm])).map((a) => a.toString(16))).toEqual(['1000000', '1f80000', '2000000', '2100000', '3480000', '3500000', '3600000', '3900000', '3a00000', '3f00000']);
     const many = Array.from({ length: 200 }, (_, i) => ({ ...fm, id: `c${i}` }));
-    expect(tablesFor(config(many))).toContain(0x01080000); // Kanal 129 liegt in der zweiten Bank
+    expect(tablesFor(config(many))).toContain(0x01080000); // channel 129 is in the second bank
   });
 
   it('schreibt Kanäle, Zonen und Sprechgruppen so, dass der Leser sie wiederfindet', () => {
@@ -82,8 +82,8 @@ describe('Konfiguration einsetzen', () => {
     const cfg = config([dmr]);
     const old = empty(cfg);
     const tg = old.get(0x03a00000)!;
-    tg.set(hex('01 00 00 00 02 32 41 00 75 00 74 00'), 0); // 232 „Aut“ schon vorhanden
-    tg.fill(0, 12, 208); // wie die Original-Software: letzter Block mit 00 aufgefüllt (8 Bytes in den nächsten Platz)
+    tg.set(hex('01 00 00 00 02 32 41 00 75 00 74 00'), 0); // 232 "Aut" already present
+    tg.fill(0, 12, 208); // like the original software: last block padded with 00 (8 bytes into the next position)
     const cp = decodeCodeplug(image(applyConfig(old, cfg).tables));
     expect(cp.talkgroups.map((t) => [t.index, t.id])).toEqual([[0, 232], [1, 9]]);
     expect(cp.channels[0].talkgroupIndex).toBe(0);
@@ -100,9 +100,9 @@ describe('Konfiguration einsetzen', () => {
     const plan = applyConfig(old, cfg);
     const cp = decodeCodeplug(image(plan.tables));
     expect(cp.talkgroups.map((t) => [t.index, t.id, t.name])).toEqual([[0, 232, 'Österreich'], [1, 2322, 'Salzburg'], [2, 9990, 'Echo-Test']]);
-    // Reihenfolge-Liste wie bei der Original-Software: 0 … n−1, dann ff
+    // order list as in the original software: 0 … n−1, then ff
     expect([...plan.tables.get(0x03900000)!.subarray(0, 16)]).toEqual([...hex('00 00 00 00 01 00 00 00 02 00 00 00 ff ff ff ff')]);
-    // Nachschlage-Index nach Schlüssel sortiert (wie Runde 12: 2322 → 00004645): 232 Gruppe, 2322 Gruppe, 9990 privat
+    // lookup index sorted by key (as in round 12: 2322 → 00004645): 232 group, 2322 group, 9990 private
     expect([...plan.tables.get(0x03f00000)!.subarray(0, 32)]).toEqual([...hex(
       '65 04 00 00 00 00 00 00 45 46 00 00 01 00 00 00 20 33 01 00 02 00 00 00 ff ff ff ff ff ff ff ff')]);
     expect(cp.rxGroupLists).toEqual([{ index: 0, name: 'Anyway', talkgroups: [0, 1] }]);
@@ -113,14 +113,14 @@ describe('Konfiguration einsetzen', () => {
     const cfg = config([fm]);
     const old = empty(cfg);
     const bm = old.get(0x03480000)!;
-    bm.set([0xff, 0x7f], 0x2a00); // 15 Kanäle
-    bm[0x2a00 + 500] = 0x03; // 4001/4002 (VFO) liegen hinter Kanal 4000
-    bm[0x2c00] = 0x07; // 3 Zonen
-    bm[0x2c40] = 0x03; // 2 Radio-IDs – müssen bleiben (Runde 11: gelöscht → „Program Error“)
-    bm[0x2c60] = 0x03; // 2 Scanlisten
+    bm.set([0xff, 0x7f], 0x2a00); // 15 channels
+    bm[0x2a00 + 500] = 0x03; // 4001/4002 (VFO) come after channel 4000
+    bm[0x2c00] = 0x07; // 3 zones
+    bm[0x2c40] = 0x03; // 2 radio IDs – must stay (round 11: deleted → "Program Error")
+    bm[0x2c60] = 0x03; // 2 scan lists
     const plan = applyConfig(old, cfg);
     const t = plan.tables.get(0x03480000)!;
-    // Scanlisten: die beiden alten ersetzt durch eine für die eine Zone
+    // scan lists: the two old ones replaced by one for the single zone
     expect([t[0x2a00], t[0x2a01], t[0x2a00 + 500], t[0x2c00], t[0x2c40], t[0x2c60]]).toEqual([0x01, 0x00, 0x03, 0x01, 0x03, 0x01]);
   });
 
@@ -153,7 +153,7 @@ describe('Konfiguration einsetzen', () => {
   });
 });
 
-// Gegenprobe mit dem echten Gerätestand (nur lokal vorhanden)
+// Cross-check with the real state of the radio (available locally only)
 const backupPath = '../d890/runde-9/nachher.json';
 describe.skipIf(!existsSync(backupPath))('mit dem Stand aus dem Funkgerät', () => {
   it('lässt alles außer Kanälen, Zonen und Scanlisten-Belegung unverändert', () => {
@@ -170,10 +170,11 @@ describe.skipIf(!existsSync(backupPath))('mit dem Stand aus dem Funkgerät', () 
     expect(after.talkgroups.slice(0, before.talkgroups.length)).toEqual(before.talkgroups);
     expect(after.talkgroups.map((t) => t.id)).toContain(9);
     expect(after.zones.map((z) => z.name)).toEqual(['Repeater']);
-    // Einstellungs-Tabelle: nur die Zonen-A/B-Positionen dürfen sich ändern
+    // Settings table: only the zone positions of sides A/B, the selected zones and GPS roaming may change
     const s0 = old.get(0x03500000)!, s1 = applyConfig(old, cfg).tables.get(0x03500000)!;
     const changed = [...s0.keys()].filter((i) => s0[i] !== s1[i]);
-    expect(changed.every((i) => (i >= 0x400 && i < 0x400 + 500) || (i >= 0x600 && i < 0x600 + 500))).toBe(true);
+    expect(changed.every((i) => (i >= 0x400 && i < 0x400 + 500) || (i >= 0x600 && i < 0x600 + 500)
+      || i === 0x1f || i === 0x20 || i === 0x114 || (i >= 0x2000 && i < 0x2200))).toBe(true);
     void ADDR;
   });
 });
@@ -205,9 +206,9 @@ describe('eigene DMR-ID', () => {
     const old = empty(cfg);
     expect(tablesFor(cfg)).toContain(0x03680000);
     const ids = old.get(0x03680000)!;
-    ids.set(hex('12 34 56 78 4d 00 79 00'), 0); // „My“ (Werkseinstellung)
+    ids.set(hex('12 34 56 78 4d 00 79 00'), 0); // "My" (factory setting)
     ids.fill(0, 8, 0x40);
-    ids.set(hex('02 32 99 99 5a 00 57 00'), 0x40); // zweite ID
+    ids.set(hex('02 32 99 99 5a 00 57 00'), 0x40); // second ID
     ids.fill(0, 0x48, 0x80);
     old.get(0x03480000)!.fill(0, 0x2c40, 0x2c80);
     old.get(0x03480000)![0x2c40] = 0x03;
@@ -230,7 +231,7 @@ describe('eigene DMR-ID', () => {
     expect(cp.scanLists.map((s) => [s.index, s.name, s.members, s.lookBackA, s.lookBackB, s.dropoutDelay, s.dwellTime, s.priorityChannel1]))
       .toEqual([[0, 'Repeater', [1, 2], 2, 3, 3.1, 3.1, null], [1, 'PMR', [4, 1], 2, 3, 3.1, 3.1, null]]);
     expect(cp.channels.map((c) => [c.name, c.scanList])).toEqual([['OE2XZR 2m', 0], ['OE2XZR DMR1', 0], ['S20', null], ['PMR 1', 1]]);
-    // Bytes wie Scanliste 1 der Original-Software (Runde 9), bis auf Zeiten, Name und Mitglieder
+    // Bytes as in scan list 1 of the original software (round 9), except for times, name and members
     const r = encodeScanList('SCAN ZWEI', [10, 11]);
     expect([...r.subarray(0, 6)]).toEqual([0, 0, 0xff, 0xff, 0xff, 0xff]);
     expect([...r.subarray(0x0e, 0x34)]).toEqual([...hex('53 00 43 00 41 00 4e 00 20 00 5a 00 57 00 45 00 49 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 09 00 0a 00')]);
@@ -240,8 +241,8 @@ describe('eigene DMR-ID', () => {
   it('behält am Gerät gewählte Zonenkanäle, solange es sie gibt', () => {
     const cfg = config([fm, dmr, pmr]);
     const old = empty(cfg);
-    old.get(0x03500000)!.set([2, 0], 0x400); // Zone 1, A-Kanal: Position 2
-    old.get(0x03500000)!.set([9, 0], 0x600); // B-Kanal: Position 9 gibt es nicht mehr
+    old.get(0x03500000)!.set([2, 0], 0x400); // zone 1, A channel: position 2
+    old.get(0x03500000)!.set([9, 0], 0x600); // B channel: position 9 no longer exists
     const z = decodeCodeplug(image(applyConfig(old, cfg).tables)).zones[0];
     expect([z.channelA, z.channelB]).toEqual([3, 2]);
   });
@@ -258,7 +259,7 @@ describe('eigene DMR-ID', () => {
 });
 
 describe('APRS', () => {
-  // Ausgangsstand: Einstellungen und APRS aus Runde 5 (OE2PDR-9, Symbol />, 120 s, Bake FIX 1, Text „ANYWAY TEST“)
+  // Initial state: settings and APRS from round 5 (OE2PDR-9, symbol />, 120 s, beacon FIX 1, text "ANYWAY TEST")
   const r5 = new MemoryImage(parseBackup(round5).regions);
   const withRound5 = (cfg: RadioConfig) => {
     const old = empty(cfg);
@@ -292,7 +293,7 @@ describe('APRS', () => {
     expect(img.read(0x0350100c, 1)![0]).toBe(1); // APRS TX Tone on, otherwise no beacon (round 35)
     expect(a.txPowerIndex).toBe(2); // Hi
     const ch = (n: number) => img.read(channelAddr(n), 0x80)!;
-    // nur der APRS-Kanal sendet (Report Type) und empfängt (APRS RX) APRS
+    // only the APRS channel transmits (Report Type) and receives (APRS RX) APRS
     expect([1, 2, 3, 4].map((n) => [ch(n)[0x35], ch(n)[0x21] & 0x20])).toEqual([[0, 0], [0, 0], [0, 0], [1, 0x20]]);
   });
 
@@ -314,10 +315,10 @@ describe('APRS', () => {
     ] };
     const old = withRound5(cfg);
     const s0 = old.get(0x03500000)!;
-    s0[0x1f] = 2; s0[0x20] = 1; s0[0x2c] = 1; s0[0x604] = 5; s0[0x1000] = 0; // A stand auf der späteren APRS-Zone
+    s0[0x1f] = 2; s0[0x20] = 1; s0[0x2c] = 1; s0[0x604] = 5; s0[0x1000] = 0; // A was on what later becomes the APRS zone
     const s = applyConfig(old, cfg).tables.get(0x03500000)!;
     expect([s[0x1f], s[0x20], s[0x2c], s[0x604], s[0x605], s[0x1000]]).toEqual([0, 2, 0, 0, 0, 1]);
-    expect(s.subarray(0x10, 0x15)).toEqual(s0.subarray(0x10, 0x15)); // Tasten setzt die Seite „Einstellungen“
+    expect(s.subarray(0x10, 0x15)).toEqual(s0.subarray(0x10, 0x15)); // the keys are set by the page "Settings"
     const z = decodeCodeplug(image(applyConfig(old, cfg).tables)).zones[2];
     expect(z.channelB).toBe(4);
   });
@@ -329,13 +330,13 @@ describe('APRS', () => {
     bank.set(encodeChannel({ ...dmr, power: 'low' }), 0x1000); // 4001
     bank.set(encodeChannel({ ...fm, power: 'turbo' }), 0x1080); // 4002
     const t = applyConfig(old, cfg).tables.get(0x01f80000)!;
-    expect([t[0x1008], t[0x1088]]).toEqual([0x01 | 0x08 | 0x80, 0x10 | 0x08 | 0x80]); // Ablage minus bleibt
+    expect([t[0x1008], t[0x1088]]).toEqual([0x01 | 0x08 | 0x80, 0x10 | 0x08 | 0x80]); // negative offset stays
     expect(t.subarray(0x1009, 0x1080)).toEqual(bank.subarray(0x1009, 0x1080));
   });
 
   it('PMR446 immer Low und 12,5 kHz, Senden optional', () => {
     const tx = encodeChannel({ ...pmr, txMHz: 446.00625, power: 'high', bandwidthKHz: 25 });
-    expect([tx[0x08], tx[0x09] & 0x20]).toEqual([0x00, 0]); // Low, 12,5 kHz
+    expect([tx[0x08], tx[0x09] & 0x20]).toEqual([0x00, 0]); // Low, 12.5 kHz
     expect(encodeChannel(pmr)[0x09] & 0x20).toBe(0x20);
   });
 
@@ -361,9 +362,9 @@ describe('APRS', () => {
     expect(a.fixedPosition.lon).toBeCloseTo(13 + 2 / 60, 6);
     expect(a.fixedPositions[0].lat).toBeCloseTo(47 + 48.28 / 60, 6);
     expect(a.fixedPositions[0].lon).toBeCloseTo(13 + 6.79 / 60, 6);
-    expect(a.fixedPositions[1]).toEqual(decodeAprs(r5)!.fixedPositions[1]); // FIX 3 bleibt
+    expect(a.fixedPositions[1]).toEqual(decodeAprs(r5)!.fixedPositions[1]); // FIX 3 stays
     expect(decodeSettings(img)!.raw.SateLocalKind).toBe(2);
-    expect(img.read(0x0350100d, 1)![0]).toBe(1); // Upload Beacon: feste Position
+    expect(img.read(0x0350100d, 1)![0]).toBe(1); // Upload Beacon: fixed position
   });
 
   it('Bakentext wie die Original-Software (Runde 5: „ANYWAY TEST“, 0x60 Bytes mit 00 aufgefüllt)', () => {
@@ -421,14 +422,14 @@ describe('DMR-Roaming (Runde 22/23)', () => {
     const t = tables.get(0x02080000)!;
     expect([...t.subarray(0, 0x20)]).toEqual([...hex('41 02 12 50 41 82 12 50 10 02 52 00 6f 00 61 00 6d 00 69 00 6e 00 67 00 20 00 43 00 48 00 20 00')]);
     expect([...t.subarray(0x20, 0x40)]).toEqual([0x31, 0, ...Array(30).fill(0)]);
-    expect([t[0x48], t[0x49]]).toEqual([1, 2]); // OE2XZR: CC 1, Zeitschlitz vom Kanal
-    expect(t[0x80]).toBe(0xff); // der zweite Kanal auf derselben Frequenz kommt nicht noch einmal
+    expect([t[0x48], t[0x49]]).toEqual([1, 2]); // OE2XZR: CC 1, time slot from the channel
+    expect(t[0x80]).toBe(0xff); // the second channel on the same frequency is not added again
     expect([t[0x4000], t[0x4080]]).toEqual([0x03, 0x01]);
     expect([...t.subarray(0x5000, 0x5003)]).toEqual([0, 1, 0xff]);
     expect(String.fromCharCode(...t.subarray(0x5040, 0x5058).filter((_, i) => i % 2 === 0))).toBe('DMR Repeater');
     expect(t[0x5080]).toBe(0xff);
     const st = tables.get(0x03500000)!;
-    expect([st[0xdb], st[0xdc], st[0xe6]]).toEqual([0, 0, 0]); // Automatik standardmäßig aus
+    expect([st[0xdb], st[0xdc], st[0xe6]]).toEqual([0, 0, 0]); // automatic roaming off by default
     const a = cfg();
     a.roaming = { enabled: true, auto: true };
     const st2 = applyConfig(empty(a), a).tables.get(0x03500000)!;
@@ -447,8 +448,20 @@ describe('GPS-Roaming', () => {
     const t = applyConfig(empty(c), c).tables.get(0x03500000)!;
     expect([...t.subarray(0x2000, 0x2010)]).toEqual([...hex('01 00 2f 30 0c 00 0d 02 22 00 00 00 88 13 00 00')]);
     expect(t.subarray(0x2010, 0x2200).every((b) => b === 0)).toBe(true);
-    expect(t[0x114]).toBe(0); // Hauptschalter standardmäßig aus
+    expect(t[0x114]).toBe(0); // main switch off by default
     const on: RadioConfig = { ...c, gpsRoaming: { ...c.gpsRoaming!, on: true } };
     expect(applyConfig(empty(on), on).tables.get(0x03500000)![0x114]).toBe(1);
+  });
+  it('clears an old list and invalid work zones when the configuration has no GPS roaming', () => {
+    const on: RadioConfig = { ...config([fm, dmr]), gpsRoaming: { on: true, entries: [{ zoneId: 'z1', lat: 47.802, lon: 13.039, radiusKm: 5 }] } };
+    const old = applyConfig(empty(on), on).tables;
+    old.get(0x03500000)![0x1f] = 15;
+    old.get(0x03500000)![0x20] = 16;
+    const c = config([fm, dmr]);
+    expect(tablesFor(c)).toContain(0x03500000);
+    const t = applyConfig(old, c).tables.get(0x03500000)!;
+    expect(t[0x114]).toBe(0);
+    expect(t.subarray(0x2000, 0x2200).every((b) => b === 0)).toBe(true);
+    expect([t[0x1f], t[0x20]]).toEqual([0, 0]);
   });
 });

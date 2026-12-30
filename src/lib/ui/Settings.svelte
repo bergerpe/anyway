@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Einstellungen, nach Gruppen. Geschrieben wird nur die Einstellungs-Tabelle; Kanäle, Zonen usw. bleiben.
+  // Settings in groups. Only the settings table is written; channels, zones etc. stay.
   import { AUTO_OFF, BLUETOOTH_MODES, COLOR_CSS, GPS_SYSTEMS, POWER_SAVE, STARTUP_SCREEN, STARTUP_TEXT_MAX, TIME_ZONES, BACKLIGHT, CALL_DISPLAY, DIGI_IDLE, DIGI_MONITOR, STEPS_KHZ, STE_CTCSS, STE_NO_SIGNAL, TBST_HZ, TOT_MAX_INDEX, MIC_GAIN, TALK_PERMIT, COLOR_PACKAGES, KEYS, KEY_FUNCTIONS, KEY_HINT, LAST_CALLER, applyAllSettings, settingsTables, defaultSettings as baseDefaults, type RadioSettings } from '../d890/settingswrite';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
   import { AM_MAX, FM_MAX } from '../d890/broadcast';
-  import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
+  import { startTableWrite } from '../d890/writejob.svelte';
   import { radio } from '../radio/connection.svelte';
   import WriteStatus from './WriteStatus.svelte';
   import LcdPreview from './LcdPreview.svelte';
@@ -11,14 +11,14 @@
   import { opt, tr } from '../i18n.svelte';
 
   const KEY = 'anyway.settings.v1';
-  // Ohne APRS im Assistenten: PF2 kurz Talk Around statt APRS senden
+  // Without APRS in the wizard: PF2 short press is Talk Around instead of sending APRS
   function defaultSettings(): RadioSettings {
     let d = baseDefaults();
     try {
       const w = JSON.parse(localStorage.getItem(WIZARD_KEY) ?? 'null');
       if (w?.callsign) d = baseDefaults(String(w.callsign).trim());
       if (w && !w.features?.aprs) d.keys.keys.PF2[0] = 3;
-    } catch { /* Standard */ }
+    } catch { /* defaults */ }
     return d;
   }
   const load = (): RadioSettings => {
@@ -37,18 +37,18 @@
         keys: { ...d.keys, ...s.keys, keys: { ...d.keys.keys, ...s.keys?.keys } },
         bluetooth: { ...d.bluetooth, ...s.bluetooth },
       };
-    } catch { /* Standard */ }
+    } catch { /* defaults */ }
     return d;
   };
   let s = $state<RadioSettings>(load());
-  $effect(() => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* egal */ } });
+  $effect(() => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } });
 
   const d = $derived(s.display);
   const pkg = $derived(COLOR_PACKAGES.find((p) => p.id === d.colors) ?? COLOR_PACKAGES[0]);
   function choosePackage(id: string) {
     s.display.colors = id;
     const p = COLOR_PACKAGES.find((x) => x.id === id);
-    // Nachtpaket dimmt; beim Wechsel weg davon wieder normal (Vorgaben)
+    // The night set dims the display; switching away from it restores the defaults
     if (p?.night) { s.display.nightMode = true; s.display.brightness = 1; }
     else if (s.display.nightMode) { s.display.nightMode = false; s.display.brightness = baseDefaults().display.brightness; }
   }
@@ -89,7 +89,7 @@
       </div>
     </div>
 
-    <!-- Vorschau nach dem Bild der Bedienungsanleitung (4.1 LCD) -->
+    <!-- Preview after the picture in the manual (4.1 LCD) -->
     <div class="preview"><LcdPreview d={s.display} {pkg} gps={s.gps.on} bluetooth={s.bluetooth.mode > 0} /></div>
   </div>
 
@@ -178,6 +178,7 @@
 
 <section class="card">
   <h3>{tr('Tasten', 'Keys')}</h3>
+  <div class="wide">
   <table class="keys">
     <thead><tr><th>{tr('Taste', 'Key')}</th><th>{tr('kurz drücken', 'short press')}</th><th>{tr('lang drücken', 'long press')}</th></tr></thead>
     <tbody>
@@ -193,6 +194,7 @@
       {/each}
     </tbody>
   </table>
+  </div>
   {#each KEYS.filter((k) => s.keys.keys[k][0] === 18 && s.keys.keys[k][1] !== 0) as k (k)}
     <p class="hint">{k}: {tr('Monitor wirkt, solange die Taste gedrückt ist – der lange Druck kommt daher nicht zum Zug.', 'Monitor acts while the key is held – so the long press never takes effect.')}</p>
   {/each}
@@ -288,9 +290,9 @@
 
 <div class="row">
   <button onclick={() => (s = defaultSettings())}>{tr('Vorschläge wiederherstellen', 'Restore suggestions')}</button>
-  <button class="primary" disabled={radio.state !== 'connected' || writeBusy()} onclick={write}>{tr('Ins Funkgerät schreiben', 'Write to radio')}</button>
+  <button class="primary" disabled={radio.state !== 'connected' || radio.busy} onclick={write}>{tr('Ins Funkgerät schreiben', 'Write to radio')}</button>
   {#if radio.state !== 'connected'}<span class="hint">{tr('Zuerst oben rechts mit dem Funkgerät verbinden.', 'First connect to the radio at the top right.')}</span>
-  {:else if writeBusy()}<span class="hint">{tr('Ein Schreib- oder Prüfvorgang läuft noch.', 'A write or verification is still running.')}</span>{/if}
+  {:else if radio.busy}<span class="hint">{tr('Ein Lese- oder Schreibvorgang läuft noch.', 'A read or write is still running.')}</span>{/if}
 </div>
 <WriteStatus kind="settings" what={tr('die Einstellungen', 'the settings')} done={tr('Die Einstellungen stehen vollständig im Funkgerät.', 'The settings are completely in the radio.')} />
 

@@ -1,4 +1,4 @@
-// DMR-Sprechgruppen: Katalog (tools/talkgroups.py), Vorschlag je Land, Namen fürs Funkgerät; Hotspot-Frequenzen.
+// DMR talk groups: catalogue (tools/talkgroups.py), suggestion per country, names for the radio; hotspot frequencies.
 import catalog from './data/talkgroups.json';
 import type { TalkGroup } from './model/config';
 import { i18n, tr } from './i18n.svelte';
@@ -10,12 +10,12 @@ export const NET_SOURCES: Record<Net, { text: string; href: string }> = {
   plus: { get text() { return tr('DMR+ IPSC2 des ÖVSV', 'DMR+ IPSC2 of the ÖVSV'); }, href: 'https://ipsc2.oevsv.at' },
 };
 
-/** Eintrag im Katalog: Name je Netz (dieselbe Nummer kann je Netz etwas anderes sein), Zeitschlitz im DMR+-Netz. */
+/** Catalogue entry: name per network (the same number can mean something else in each), time slot in the DMR+ network. */
 export interface CatalogGroup { id: number; bm?: string; plus?: string; ts?: number[] }
 
-/** Echo-Test (BrandMeister „Parrot“): privater Ruf, steht nicht in der Gruppenliste der API. */
+/** Echo test (BrandMeister "Parrot"): private call, not in the group list of the API. */
 export const ECHO_TG = 9990;
-/** Trennen (BrandMeister: dynamische Gruppen lösen; DMR+: Reflektor trennen) – gehört ganz nach oben. */
+/** Disconnect (BrandMeister: drop dynamic groups; DMR+: disconnect the reflector) – belongs at the very top. */
 export const DISCONNECT_TG = 4000;
 const EXTRA: CatalogGroup[] = [{ id: ECHO_TG, bm: 'Echo-Test' }, { id: DISCONNECT_TG, bm: 'Disconnect', plus: 'Unlink' }];
 
@@ -23,7 +23,7 @@ export const CATALOG: CatalogGroup[] = [...(catalog.groups as CatalogGroup[]), .
 const byId = new Map(CATALOG.map((g) => [g.id, g]));
 export const catalogGroup = (id: number) => byId.get(id);
 
-/** Deutsche Kurznamen (höchstens 16 Zeichen, so viel zeigt das Gerät). Je Netz, wo es sich unterscheidet. */
+/** German short names (at most 16 characters, as many as the radio shows). Per network where they differ. */
 const NAMES: Record<number, string | Partial<Record<Net, string>>> = {
   1: { bm: 'Lokal (BM 1)', plus: 'Weltweit' }, 2: { bm: 'Cluster', plus: 'Europa' },
   8: 'Regional', 9: 'Lokal', 10: 'Weltweit deutsch', 13: 'Weltweit englisch', 20: 'DL OE HB9', 91: 'Weltweit', 92: 'Europa',
@@ -43,7 +43,7 @@ const NAMES_EN: Record<number, string | Partial<Record<Net, string>>> = {
 
 export const isPrivate = (id: number) => id === ECHO_TG;
 
-/** Name fürs Funkgerät; bei gewählten Netzen gewinnt DMR+, wenn BrandMeister nicht gewählt ist. */
+/** Name for the radio; among the chosen networks DMR+ wins if BrandMeister is not chosen. */
 export function tgName(id: number, nets: Net[], custom?: Record<number, string>): string {
   const own = custom?.[id];
   if (own) return own.slice(0, 16);
@@ -54,10 +54,10 @@ export function tgName(id: number, nets: Net[], custom?: Record<number, string>)
   return (fixed || g?.[net] || g?.bm || g?.plus || `TG ${id}`).slice(0, 16);
 }
 
-/** Gibt es die Gruppe in einem der gewählten Netze? */
+/** Does the group exist in one of the chosen networks? */
 export const inNets = (g: CatalogGroup, nets: Net[]) => nets.some((n) => g[n] != null);
 
-// Nachbarländer (MCC) je Land im Assistenten
+// Neighbouring countries (MCC) of each country in the wizard
 const NEIGHBORS: Record<string, number[]> = {
   AUT: [262, 228, 222, 293, 231, 216, 230, 295],
   DEU: [232, 228, 230, 260, 208, 204, 206, 238, 270],
@@ -70,8 +70,8 @@ const NEIGHBORS: Record<string, number[]> = {
 const DACH = new Set(['AUT', 'DEU', 'CHE']);
 
 /**
- * Vorschlag in der Reihenfolge, in der die Gruppen im Funkgerät stehen sollen: Lokal, eigenes Land und seine
- * Regionen, DACH, Nachbarländer, Europa, Weltweit, Echo-Test. Nur Gruppen, die es in den gewählten Netzen gibt.
+ * Suggestion in the order the groups should have in the radio: local, own country and its
+ * regions, DACH, neighbours, Europe, worldwide, echo test. Only groups that exist in the chosen networks.
  */
 export function suggestTalkgroups(region: string, national: number, nets: Net[]): number[] {
   const has = (id: number) => { const g = byId.get(id); return !!g && inNets(g, nets); };
@@ -88,23 +88,23 @@ export function suggestTalkgroups(region: string, national: number, nets: Net[])
   return [...new Set(ids)].filter((id) => id === national || has(id));
 }
 
-/** Sprechgruppen der Konfiguration aus der Auswahl im Assistenten (Reihenfolge bleibt). */
+/** Talk groups of the configuration from the selection in the wizard (order is kept). */
 export function talkgroupList(ids: number[], nets: Net[], custom?: Record<number, string>): TalkGroup[] {
   return [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0 && id <= 16777215)
     .map((id) => ({ id, name: tgName(id, nets, custom), kind: isPrivate(id) ? 'private' : 'group' }));
 }
 
-/** Gruppen, die man nicht hören, sondern nur anrufen will (nicht in die RX-Gruppenliste). */
+/** Groups that are only called, not listened to (not in the RX group list). */
 export const isControl = (id: number) => id === DISCONNECT_TG || isPrivate(id);
 
-// Regionale Gruppe für den TS2-Kanal eines Repeaters: Bundesland (AT, NUTS 2) bzw. Land (DE, NUTS 1)
+// Regional group for the TS2 channel of a repeater: state (AT, NUTS 2; DE, NUTS 1)
 const REGIONAL_TG: Record<string, number> = {
   AT13: 2321, AT32: 2322, AT12: 2323, AT11: 2324, AT31: 2325, AT22: 2326, AT33: 2327, AT21: 2328, AT34: 2329,
   DE1: 2627, DE2: 2628, DE3: 2621, DE4: 2621, DE5: 2623, DE6: 2622, DE7: 2626, DE8: 2620, DE9: 2623, DEA: 2624,
   DEB: 2625, DEC: 2625, DED: 2629, DEE: 2620, DEF: 2622, DEG: 2629,
 };
 
-/** Sprechgruppe für TS2 eines Repeaters: Region (aus NUTS oder OE-Rufzeichenbezirk), sonst 9 (Lokal/Reflektor). */
+/** Talk group for TS2 of a repeater: region (from NUTS or the OE call sign district), otherwise 9 (local/reflector). */
 export function regionalTalkgroup(e: { nuts?: string; call?: string }): number {
   const n = e.nuts ?? '';
   const byNuts = REGIONAL_TG[n] ?? REGIONAL_TG[n.slice(0, 3)];
@@ -113,14 +113,14 @@ export function regionalTalkgroup(e: { nuts?: string; call?: string }): number {
   return oe ? 2320 + Number(oe[1]) : 9;
 }
 
-/** Höchstens so viele Gruppen fasst eine RX-Gruppenliste (0x100 Bytes zu je 4). */
+/** Maximum number of groups in an RX group list (0x100 bytes, 4 each). */
 export const RX_GROUP_MAX = 64;
 
 // ---------- Hotspot ----------
 
 export interface HotspotPreset { mhz: number; label: string }
 
-/** Simplex-Frequenzen für Hotspots auf 70 cm nach Bandplan. */
+/** Simplex frequencies for hotspots on 70 cm according to the band plan. */
 const IARU_GATEWAYS = [433.95, 433.9625, 433.975, 433.9875, 434.0125, 434.025, 434.0375, 434.05];
 
 export function hotspotPresets(region: string): HotspotPreset[] {
@@ -129,12 +129,12 @@ export function hotspotPresets(region: string): HotspotPreset[] {
   return [...own, ...iaru];
 }
 
-/** Duplex aus Sicht des Funkgeräts: rx = Hotspot sendet, tx = Hotspot empfängt. */
+/** Duplex as seen by the radio: rx = hotspot transmits, tx = hotspot receives. */
 export interface HotspotPair { rxMHz: number; txMHz: number; label: string }
 
 /**
- * Duplex-Paare aus den acht IARU-Gateway-Frequenzen: 1+5, 2+6, 3+7, 4+8 (je 62,5 kHz Abstand, die Paare greifen
- * nicht ineinander). Der Hotspot sendet auf der unteren und empfängt auf der oberen Frequenz.
+ * Duplex pairs from the eight IARU gateway frequencies: 1+5, 2+6, 3+7, 4+8 (62.5 kHz apart, the pairs do not
+ * overlap). The hotspot transmits on the lower and receives on the upper frequency.
  */
 export function hotspotPairs(): HotspotPair[] {
   return [0, 1, 2, 3].map((k) => ({ rxMHz: IARU_GATEWAYS[k], txMHz: IARU_GATEWAYS[k + 4], label: tr(`IARU-Paar ${k + 1}`, `IARU pair ${k + 1}`) }));

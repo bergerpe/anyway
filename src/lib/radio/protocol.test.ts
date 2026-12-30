@@ -12,7 +12,7 @@ describe('AnyTone-Protokoll', () => {
   });
 
   it('sperrt das Schreiben bei anderen Modellen', () => {
-    // gleicher Aufbau, Modell „D878UV“
+    // same layout, model "D878UV"
     const id = decodeIdent(bytes('49 44 38 37 38 55 56 00 00 56 31 30 30 00 00 06'));
     expect(id.model).toBe('D878UV');
     expect(unsupportedReason(id)).toMatch(/D878UV/);
@@ -25,7 +25,7 @@ describe('AnyTone-Protokoll', () => {
 
   it('prüft Kopf, Prüfsumme und ACK einer Leseantwort', () => {
     const addr = 0x01000000;
-    const data = bytes('43 55 25 00 00 01 00 00 1c 00 15 15 13 00 13 00'); // echte Daten vom Gerät
+    const data = bytes('43 55 25 00 00 01 00 00 1c 00 15 15 13 00 13 00'); // real data from the radio
     const body = new Uint8Array([0x01, 0x00, 0x00, 0x00, 0x10, ...data]);
     const reply = new Uint8Array([0x57, ...body, checksum(body), 0x06]);
     expect(decodeReadReply(reply, addr)).toEqual(data);

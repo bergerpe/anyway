@@ -1,4 +1,4 @@
-// APRS-Einstellungen des AT-D890UV ab 0x03501000 (Änderungsrunde 5, docs/memory-map.md).
+// APRS settings of the AT-D890UV from 0x03501000 (change round 5, docs/memory-map.md).
 
 import type { MemoryImage } from './backup';
 import { utf16 } from './codeplug';
@@ -18,9 +18,9 @@ const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 
 export interface D890Aprs {
   manualTxIntervalS: number;
-  autoTxIntervalIndex: number; // Auswahlliste der Original-Software (CSV-Wert)
-  fixedPosition: { lat: number; lon: number }; // „FIX 1“, Grad, Süd/West negativ
-  /** „FIX 2“ bis „FIX 8“ (Auswahl bei Fixed Location Beacon) */
+  autoTxIntervalIndex: number; // Selection list of the original software (CSV value)
+  fixedPosition: { lat: number; lon: number }; // "FIX 1", degrees, south/west negative
+  /** "FIX 2" to "FIX 8" (choice for the fixed location beacon) */
   fixedPositions: { lat: number; lon: number }[];
   tocall: string;
   tocallSsid: number;
@@ -29,8 +29,8 @@ export interface D890Aprs {
   path: string;
   symbolTable: string;
   symbol: string;
-  txPowerIndex: number; // 0 Low … (CSV-Wert)
-  /** Digitale APRS-Kanäle 1–8: Kanalnummer (4001 = VFO A), Sprechgruppe */
+  txPowerIndex: number; // 0 Low … (CSV value)
+  /** Digital APRS channels 1–8: channel number (4001 = VFO A), talk group */
   digital: { channel: number; talkgroup: number; slot: number }[];
   /** Analoge Sendefrequenzen 1–8 in MHz */
   frequencies: number[];
@@ -47,7 +47,7 @@ export function decodeAprs(mem: MemoryImage): D890Aprs | null {
     manualTxIntervalS: b[0x0a],
     autoTxIntervalIndex: b[0x0b],
     fixedPosition: { lat: coord(b[0x0e], b[0x0f], b[0x10], b[0x11]), lon: coord(b[0x12], b[0x13], b[0x14], b[0x15]) },
-    // je Feld 7 Bytes nebeneinander: Grad, Minuten, Hundertstel, N/S, dann Länge ebenso
+    // 7 bytes per field side by side: degrees, minutes, hundredths, N/S, then longitude likewise
     fixedPositions: Array.from({ length: 7 }, (_, i) => ({
       lat: coord(b[0xcd + i], b[0xd4 + i], b[0xdb + i], b[0xe2 + i]),
       lon: coord(b[0xe9 + i], b[0xf0 + i], b[0xf7 + i], b[0xfe + i]),

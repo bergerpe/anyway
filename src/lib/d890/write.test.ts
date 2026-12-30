@@ -11,8 +11,8 @@ import round2 from './fixtures/round2-backup.json?raw';
 const bytes = (s: string) => new Uint8Array(s.trim().split(/\s+/).map((x) => parseInt(x, 16)));
 
 /**
- * Simuliertes Funkgerät mit dem Verhalten aus den Schreibtests: Schreiben landet in einem Puffer,
- * übernommen wird erst bei `end()` – und nur Bereiche, die lückenlos ab einer Tabellen-Startadresse geschrieben wurden.
+ * Simulated radio with the behaviour found in the write tests: writes go into a buffer and are
+ * applied only on `end()` – and only regions written without gaps from the start address of a table.
  */
 class FakeRadio implements BlockDevice {
   mem = new Map<number, Uint8Array>();
@@ -34,7 +34,7 @@ class FakeRadio implements BlockDevice {
   }
   end() {
     for (const start of this.tableStarts) {
-      if (!this.pending.has(start)) continue; // nicht ab Tabellenanfang → verworfen
+      if (!this.pending.has(start)) continue; // not from the start of a table → discarded
       for (let a = start; this.pending.has(a); a += 16) this.mem.set(a, this.pending.get(a)!);
     }
     this.pending.clear();
@@ -43,7 +43,7 @@ class FakeRadio implements BlockDevice {
 
 describe('Schreibbefehl', () => {
   it('entspricht dem Mitschnitt der Original-Software', () => {
-    // erster Schreibbefehl aus d890/runde-7-mitschnitt (Kanal 1, Bytes 0–15)
+    // first write command from d890/runde-7-mitschnitt (channel 1, bytes 0–15)
     const data = bytes('43 55 25 00 00 00 00 00 1c 8a 15 15 ec 03 13 00');
     expect(encodeWrite(0x01000000, data)).toEqual(bytes('57 01 00 00 00 10 43 55 25 00 00 00 00 00 1c 8a 15 15 ec 03 13 00 a0 06'));
     expect(checksum(bytes('01 00 00 00 10'))).toBe(0x11);
@@ -56,7 +56,7 @@ describe('Bereiche schreiben', () => {
   it('erkennt Reserveplätze', () => {
     expect(isReserveSlot(0x01000000)).toBe(false);
     expect(isReserveSlot(0x01040000)).toBe(true);
-    expect(isReserveSlot(0x00fc0000)).toBe(false); // unterhalb der Tabellen
+    expect(isReserveSlot(0x00fc0000)).toBe(false); // below the tables
     expect(isReserveSlot(0x07900000)).toBe(false);
     expect(isReserveSlot(0x07940000)).toBe(true);
     expect(() => checkRegions([{ addr: 0x01040000, data: new Uint8Array(16) }])).toThrow(/Reserveplatz/);
@@ -69,7 +69,7 @@ describe('Bereiche schreiben', () => {
     const data = new Uint8Array(48).map((_, i) => i);
     await writeRegions(dev, [{ addr: 0x01000000, data }]);
     expect(dev.log).toEqual(['R 4f80020', 'W 1000000', 'W 1000010', 'W 1000020']);
-    expect(await verifyRegions(dev, [{ addr: 0x01000000, data }])).toBe(0x01000000); // vor END: alter Stand
+    expect(await verifyRegions(dev, [{ addr: 0x01000000, data }])).toBe(0x01000000); // before END: old state
     dev.end();
     expect(await verifyRegions(dev, [{ addr: 0x01000000, data }])).toBeNull();
   });
@@ -113,7 +113,7 @@ describe('Kontakte schreiben', () => {
     expect(decodeContacts(back).map((c) => c.callsign)).toEqual(['OE2TST', 'OE2TSU']);
   });
 
-  // 3000 Kontakte zu je ~76 Bytes: mehr als ein Abschnitt (200 000 Bytes).
+  // 3000 contacts of ~76 bytes each: more than one section (200,000 bytes).
   const many = Array.from({ length: 3000 }, (_, i) => ({ id: 2320000 + i, callsign: `OE${i}`, name: 'Ein Name', city: 'Salzburg', country: 'Austria' }));
 
   it('teilt große Listen in Abschnitte zu 200 000 Bytes (Runde 9)', async () => {
@@ -122,7 +122,7 @@ describe('Kontakte schreiben', () => {
     expect(regions.map((r) => r.addr)).toEqual([ADDR.contactHeader, ADDR.contactIndex, 0x07900000, 0x07980000]);
     expect(regions[2].data.length).toBe(CONTACT_SECTION);
     expect(() => checkRegions(regions)).not.toThrow();
-    // Kopf: echte Endadresse im zweiten Abschnitt
+    // header: real end address in the second section
     const dataLen = new DataView(regions[0].data.buffer).getUint32(4, true);
     expect(dataLen).toBeGreaterThan(0x07980000);
     expect(contactDataAddr(CONTACT_SECTION + 5)).toBe(0x07980005);
@@ -133,7 +133,7 @@ describe('Kontakte schreiben', () => {
     dev.end();
     const back = decodeContacts(new MemoryImage(await readRegions(dev, regions)));
     expect(back.length).toBe(many.length);
-    expect(back.map((c) => c.callsign)).toEqual(many.map((c) => c.callsign)); // auch der über die Grenze laufende Datensatz
+    expect(back.map((c) => c.callsign)).toEqual(many.map((c) => c.callsign)); // also the record that crosses the boundary
   });
 
   it('teilt den Index in Abschnitte zu 32 000 Einträgen und schreibt über 0x08000000 hinaus (Runde 10)', async () => {
@@ -149,7 +149,7 @@ describe('Kontakte schreiben', () => {
     expect(() => contactRegions(Array.from({ length: 500001 }, (_, i) => ({ id: 1000000 + i, callsign: 'X' })))).toThrow(/500 000/);
   });
 
-  // Europa-Liste, wie die Original-Software sie geschrieben hat (Mitschnitt Runde 10, nur lokal vorhanden).
+  // Europe list as written by the original software (capture of round 10, available locally only).
   const r10 = '../d890/runde-10/writes.json', r10csv = '../d890/runde-10/DMRDigitalContactList-Europa.CSV';
   it.skipIf(!existsSync(r10) || !existsSync(r10csv))('schreibt 116 236 Kontakte byte-gleich wie die Original-Software', () => {
     const text = new TextDecoder('windows-1252').decode(readFileSync(r10csv));
@@ -168,20 +168,20 @@ describe('Kontakte schreiben', () => {
     expect(blocks).toBe(Object.keys(cps).length);
   });
 
-  // Stand, den die Original-Software in Runde 9 geschrieben hat (nur lokal vorhanden, nicht im Repo).
+  // State written by the original software in round 9 (available locally only, not in the repo).
   const cps = '../d890/runde-9/nachher.json';
   it.skipIf(!existsSync(cps))('liest den Stand der Original-Software (Runde 9) und rechnet das Ende wie sie', () => {
     const mem = new MemoryImage(parseBackup(readFileSync(cps, 'utf8')).regions);
     const read = decodeContacts(mem);
     expect(read.length).toBe(2706);
-    // Die Original-Software hatte nur 200 000 Bytes gelesen; den Rest schrieb sie als leere Einträge mit ID 0 zurück.
+    // The original software had read only 200,000 bytes; it wrote the rest back as empty entries with ID 0.
     expect(read.filter((c) => c.id === 0).length).toBe(257);
     expect(read.find((c) => c.id === 2320006)?.city).toBe('Klagenfurt am W');
     const len = read.reduce((s, c) => s + contactRecord(c).length, 0);
     const head = mem.read(ADDR.contactHeader, 8)!;
     expect(new DataView(head.buffer, head.byteOffset).getUint32(4, true)).toBe(contactDataAddr(len)); // 0x0798121A
-    // Hier füllte die Original-Software bis zur nächsten 0x100-Grenze + 0x10 auf, in Runde 10 bis 16er-Grenze + 0xA0 –
-    // die Regel ist offen; Anyway folgt Runde 10 (byte-gleich geprüft). Die Nullen liegen hinter dem Ende im Kopf.
+    // Here the original software padded to the next 0x100 boundary + 0x10, in round 10 to a 16-byte boundary + 0xA0 –
+    // the rule is open; Anyway follows round 10 (checked byte by byte). The zeros lie after the end given in the header.
     const padded = len + (-len & 0xff) + 0x10;
     expect(mem.read(contactDataAddr(padded) - 1, 2)).toEqual(new Uint8Array([0, 0xff]));
   });

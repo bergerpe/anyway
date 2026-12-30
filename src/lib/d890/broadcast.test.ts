@@ -15,7 +15,7 @@ const slot = (addr: number, parts: [number, number][]) => {
 const fmOld = () => slot(FM_TABLE, [[0, 0x2000], [0x2040, 0x20]]);
 const amOld = () => {
   const t = slot(AM_TABLE, [[0, 0x4000], [0x4200, 0x20]]);
-  // AM-Zone 1 wie im Gerät (Runde 21)
+  // AM zone 1 as in the radio (round 21)
   const z = new Uint8Array(0x80).fill(0xff);
   [...'AM ZONE 1'].forEach((c, i) => { z[i * 2] = c.charCodeAt(0); z[i * 2 + 1] = 0; });
   z.fill(0, 0x12, 0x22);
@@ -35,7 +35,7 @@ describe('UKW und Flugfunk', () => {
       { number: 1, mhz: 99, name: 'OE3', scan: true },
       { number: 2, mhz: 88.6, name: 'Radio Salzburg', scan: true },
     ]);
-    expect(t.subarray(100 * 0x40 - 0x40, 100 * 0x40).every((b) => b === 0xff)).toBe(true); // alter Platz 100 geleert
+    expect(t.subarray(100 * 0x40 - 0x40, 100 * 0x40).every((b) => b === 0xff)).toBe(true); // old position 100 cleared
   });
 
   it('Flugfunk mit 8,33-kHz-Kanal, AM-Zone mit allen Frequenzen', () => {
@@ -43,7 +43,7 @@ describe('UKW und Flugfunk', () => {
     const x = decodeExtras(image(new Map([[AM_TABLE, t]])));
     expect(x.am).toEqual([{ number: 1, mhz: 121.5, name: 'NOTFREQUENZ' }, { number: 2, mhz: 118.105, name: 'SZG TWR' }]);
     expect([...t.subarray(0x8020, 0x8028)]).toEqual([0, 0, 0, 0, 1, 0, 0xff, 0xff]);
-    expect([...t.subarray(0x8062, 0x8080)].every((b) => b === 0)).toBe(true); // Rest der Zone bleibt
+    expect([...t.subarray(0x8062, 0x8080)].every((b) => b === 0)).toBe(true); // the rest of the zone stays
   });
 
   it('aus: nur die Einstellungs-Tabelle; an mit leerer UKW-Liste: UKW bleibt', () => {

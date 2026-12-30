@@ -1,15 +1,15 @@
-// Kontaktliste von radioid.net (https://radioid.net/database/dumps).
+// Contact list from radioid.net (https://radioid.net/database/dumps).
 //
-// Regeln laut https://radioid.net/data-access-guide (Stand 2026-11-23, docs/contacts.md):
-// - Ein API-Token darf nicht in ein Browser-Paket oder öffentliches Repo. Anyway enthält deshalb keinen
-//   Token und ruft radioid.net nicht selbst ab (ginge ohnehin nicht: keine CORS-Kopfzeilen).
-// - Weitergabe der Daten nur mit Vereinbarung: Anyway liefert keine Liste mit, der Benutzer lädt
-//   `user.csv` (~17 MB, ~320 000 Einträge) selbst herunter und wählt sie aus. Danach geht alles offline.
-// - Quelle nennen: RADIOID_ATTRIBUTION mit Link zu radioid.net.
-// - Seitenweises Abfragen der API statt Dump ist nicht erlaubt; „zuletzt gehört“ gibt es im Dump nicht.
+// Rules according to https://radioid.net/data-access-guide (as of 2026-11-23, docs/contacts.md):
+// - An API token must not be part of a browser bundle or a public repository. Anyway therefore contains no
+//   token and does not query radioid.net itself (impossible anyway: no CORS headers).
+// - The data may only be passed on by agreement: Anyway ships no list, the user downloads
+//   `user.csv` (~17 MB, ~320,000 entries) and selects it. After that everything works offline.
+// - Name the source: RADIOID_ATTRIBUTION with a link to radioid.net.
+// - Paging through the API instead of using the dump is not allowed; the dump has no "last heard".
 //
-// Spalten: RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY (Felder können leer sein).
-// NXDN-IDs stehen getrennt in nxdn.csv und dürfen DMR-IDs mit gleicher Nummer nicht überschreiben.
+// Columns: RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY (fields can be empty).
+// NXDN IDs are listed separately in nxdn.csv and must not overwrite DMR IDs with the same number.
 
 import type { LatLon } from '../geo';
 import { contactsSize } from '../d890/contacts';
@@ -30,9 +30,9 @@ export interface RadioIdUser {
 }
 
 /**
- * Weltregionen nach der ersten Ziffer der DMR-ID. Sie folgt dem ITU-Ländercode (MCC), den die
- * DMR-ID voranstellt. Das ist verlässlicher als die Ländernamen, die in der Liste uneinheitlich sind
- * („Turkiye“/„Türkiye“, „Aland Islands“/„Aaland Islands“).
+ * World regions by the first digit of the DMR ID. It follows the ITU country code (MCC) at the start of
+ * the DMR ID. That is more reliable than the country names, which are inconsistent in the list
+ * ("Turkiye"/"Türkiye", "Aland Islands"/"Aaland Islands").
  */
 export const REGIONS = [
   { key: 'eu', name: 'Europa', digits: ['2'] },
@@ -49,7 +49,7 @@ export function regionOf(id: number): RegionKey | null {
   return REGIONS.find((r) => (r.digits as readonly string[]).includes(d))?.key ?? null;
 }
 
-/** Eine CSV-Zeile mit Anführungszeichen-Feldern zerlegen. */
+/** Splits a CSV line with quoted fields. */
 function splitCsv(line: string): string[] {
   const out: string[] = [];
   let cur = '', q = false;
@@ -79,7 +79,7 @@ export function parseRadioIdCsv(text: string): RadioIdUser[] {
     if (!lines[i]) continue;
     const f = splitCsv(lines[i]);
     const id = Number(f[c.id]);
-    // gültige DMR-IDs: 1 … 16 776 415 (24 Bit, darüber reserviert)
+    // valid DMR IDs: 1 … 16,776,415 (24 bits, reserved above that)
     if (!Number.isInteger(id) || id < 1 || id > 16776415 || seen.has(id)) continue;
     seen.add(id);
     const get = (k: number) => (k >= 0 ? (f[k] ?? '').trim() : '');
@@ -97,11 +97,11 @@ export function parseRadioIdCsv(text: string): RadioIdUser[] {
 
 export interface ContactFilter {
   regions?: RegionKey[];
-  countries?: string[]; // zusätzlich einzelne Länder, z. B. Nachbarländer außerhalb der Region
-  prefixes?: string[]; // Rufzeichen-Präfixe, z. B. ['OE', 'DL']
+  countries?: string[]; // additional single countries, e.g. neighbours outside the region
+  prefixes?: string[]; // call sign prefixes, e.g. ['OE', 'DL']
 }
 
-/** Auswahl nach Region, Land oder Rufzeichen-Präfix (ODER-verknüpft), nach ID sortiert. */
+/** Selection by region, country or call sign prefix (combined with OR), sorted by ID. */
 export function selectContacts(users: RadioIdUser[], f: ContactFilter): RadioIdUser[] {
   const regions = new Set(f.regions ?? []);
   const countries = new Set((f.countries ?? []).map((c) => c.toLowerCase()));
@@ -114,7 +114,7 @@ export function selectContacts(users: RadioIdUser[], f: ContactFilter): RadioIdU
     .sort((a, b) => a.id - b.id);
 }
 
-/** Länder mit Anzahl, für die Auswahlliste. */
+/** Countries with their number of entries, for the selection list. */
 export function countryCounts(users: RadioIdUser[]): { country: string; region: RegionKey | null; count: number }[] {
   const m = new Map<string, { country: string; region: RegionKey | null; count: number }>();
   for (const u of users) {
@@ -129,18 +129,18 @@ export interface CountryChoice {
   country: string;
   region: RegionKey | null;
   count: number;
-  bytes: number; // Speicherbedarf im Gerät (Index + Datensätze)
-  km: number | null; // Entfernung vom Standort, null = Lage unbekannt
+  bytes: number; // memory needed in the radio (index + records)
+  km: number | null; // distance from the location, null = position unknown
   own: boolean;
 }
 
-/** Land des eigenen Rufzeichens laut Liste (z. B. „OE2PDR“ → „Austria“). */
+/** Country of the own call sign according to the list (e.g. "OE2PDR" → "Austria"). */
 export function ownCountry(users: RadioIdUser[], callsign: string): string | null {
   const c = callsign.trim().toUpperCase().split('/')[0];
   return (c && users.find((u) => u.callsign === c)?.country) || null;
 }
 
-/** Länder mit Anzahl und Größe; eigenes Land zuerst, dann nach Entfernung, unbekannte Lage zuletzt. */
+/** Countries with count and size; own country first, then by distance, unknown positions last. */
 export function countriesByDistance(users: RadioIdUser[], from: LatLon | null, own: string | null = null): CountryChoice[] {
   const m = new Map<string, RadioIdUser[]>();
   for (const u of users) (m.get(u.country) ?? m.set(u.country, []).get(u.country)!).push(u);
@@ -157,9 +157,9 @@ export function countriesByDistance(users: RadioIdUser[], from: LatLon | null, o
 }
 
 /**
- * Die nächstgelegenen Länder, bis die Grenze erreicht ist (Anzahl und/oder Bytes).
- * Ein Land, das nicht mehr ganz passt, wird übersprungen (z. B. Deutschland bei 10 000 ab Salzburg);
- * kleinere, weiter entfernte Länder können noch dazukommen. Bis `maxKm` (Standard 3000 km).
+ * The nearest countries until the limit is reached (number and/or bytes).
+ * A country that no longer fits completely is skipped (e.g. Germany with 10,000 from Salzburg);
+ * smaller countries further away can still be added. Up to `maxKm` (default 3000 km).
  */
 export function nearestCountries(choices: CountryChoice[], limit: { contacts?: number; bytes?: number; maxKm?: number }): string[] {
   const out: string[] = [];

@@ -12,11 +12,11 @@
   import { radio } from '../radio/connection.svelte';
   import { checkRegions, contactRegions } from '../d890/write';
   import type { Region } from '../d890/backup';
-  import { startWrite, writeBusy } from '../d890/writejob.svelte';
+  import { startWrite } from '../d890/writejob.svelte';
   import WriteStatus from './WriteStatus.svelte';
   import { i18n, opt, tr } from '../i18n.svelte';
 
-  // Rufzeichen und Standort aus dem Assistenten
+  // Call sign and location from the wizard
   const wizard: WizardAnswers = loadAnswers();
 
   const SEL_KEY = 'anyway.contacts.v1';
@@ -26,7 +26,7 @@
   let prefixes = $state<string>(saved?.prefixes ?? '');
   let locator = $state<string>(saved?.locator ?? '');
   $effect(() => {
-    try { localStorage.setItem(SEL_KEY, JSON.stringify({ countries: [...selected], limit, prefixes, locator })); } catch { /* egal */ }
+    try { localStorage.setItem(SEL_KEY, JSON.stringify({ countries: [...selected], limit, prefixes, locator })); } catch { /* ignore */ }
   });
 
   let users = $state.raw<RadioIdUser[]>([]);
@@ -106,11 +106,11 @@
   const locale = $derived(i18n.lang === 'en' ? 'en-GB' : 'de-AT');
   const nf = $derived(new Intl.NumberFormat(locale));
   const mb = (b: number) => `${(b / 1e6).toLocaleString(locale, { maximumFractionDigits: b < 1e6 ? 2 : 1 })} MB`;
-  // Lesen lief mit ~34 KB/s; Schreiben ist ungeprüft und vermutlich ähnlich
+  // Reading ran at ~34 KB/s; writing is untested and probably similar
   const minutes = (b: number) => Math.max(1, Math.round(b / 34000 / 60));
   const age = $derived(meta ? Math.floor((Date.now() - meta.fileDate) / 86400000) : 0);
 
-  // --- Schreiben ins Funkgerät (Regeln: src/lib/d890/write.ts) ---
+  // --- Writing to the radio (rules: src/lib/d890/write.ts) ---
   const regions = $derived.by((): Region[] | null => {
     if (!chosen.length) return null;
     try { const r = contactRegions(chosen); checkRegions(r); return r; } catch { return null; }
@@ -187,7 +187,7 @@
     </p>
     <div class="buttons">
       <button disabled={!chosen.length} onclick={exportCsv}>{tr('Als CSV für die Original-Software speichern', 'Save as CSV for the original software')}</button>
-      <button class="primary" disabled={!regions || radio.state !== 'connected' || writeBusy()}
+      <button class="primary" disabled={!regions || radio.state !== 'connected' || radio.busy}
               title={radio.state !== 'connected' ? tr('Zuerst oben mit dem Funkgerät verbinden', 'First connect to the radio at the top') : ''} onclick={writeToRadio}>
         {tr('Ins Funkgerät schreiben', 'Write to radio')}
       </button>

@@ -1,17 +1,17 @@
-// Komplette Sicherung des AT-D890UV und das Sicherungsdateiformat.
+// Full backup of the AT-D890UV and the backup file format.
 //
-// Verfahren (siehe docs/memory-map.md):
-//  1. Abtasten: je 16 Bytes alle 256 Bytes zwischen SCAN_START und SCAN_END.
-//  2. Jeden 64-KB-Block, in dem dabei Daten auftauchen, vollständig lesen.
-// So werden auch Daten mitten in einer Seite erfasst, deren Anfang leer ist.
+// Procedure (see docs/memory-map.md):
+//  1. Scan: 16 bytes every 256 bytes between SCAN_START and SCAN_END.
+//  2. Read every 64 KB block completely in which data shows up.
+// This also catches data in the middle of a page whose beginning is empty.
 
 import type { AnytoneLink } from '../radio/serial';
 import { BLOCK, MAX_READ, type Identity } from '../radio/protocol';
 import { tr } from '../i18n.svelte';
 
 export const FORMAT = 'anyway.d890uv.backup';
-export const SCAN_START = 0x00440000; // darunter: Firmware-Ressourcen
-export const SCAN_END = 0x08000000; // darüber nur noch ff
+export const SCAN_START = 0x00440000; // below: firmware resources
+export const SCAN_END = 0x08000000; // only ff above that
 export const PROBE_STEP = 0x100;
 export const BLOCK_SIZE = 0x10000;
 
@@ -27,11 +27,11 @@ export type Phase = 'scan' | 'read';
 export type Progress = (phase: Phase, done: number, total: number) => void;
 
 const isErased = (b: Uint8Array) => b.every((x) => x === 0xff);
-// Leere, formatierte Blöcke tragen nur Markierungen: bei +0 zehnmal 0x55, bei +0x1000 die Bytes 0…9.
+// Empty, formatted blocks carry only marks: ten times 0x55 at +0, the bytes 0…9 at +0x1000.
 const MARK_0 = [...Array(10).fill(0x55), ...Array(6).fill(0xff)];
 const MARK_1000 = [...Array.from({ length: 10 }, (_, i) => i), ...Array(6).fill(0xff)];
 const same = (b: Uint8Array, m: number[]) => b.length === m.length && b.every((x, i) => x === m[i]);
-/** Enthält die Probe bei `addr` keine Nutzdaten? */
+/** Does the sample at `addr` contain no user data? */
 export const isEmptyProbe = (addr: number, b: Uint8Array) =>
   isErased(b) || (addr % BLOCK_SIZE === 0 && same(b, MARK_0)) || (addr % BLOCK_SIZE === 0x1000 && same(b, MARK_1000));
 const checkAbort = (signal?: AbortSignal) => {
@@ -39,7 +39,7 @@ const checkAbort = (signal?: AbortSignal) => {
 };
 
 export async function createBackup(link: AnytoneLink, radio: Identity, onProgress?: Progress, signal?: AbortSignal): Promise<Backup> {
-  // 1. Abtasten – Blöcke, in denen schon Daten gefunden wurden, nicht weiter abtasten
+  // 1. Scan – blocks in which data was already found are not scanned any further
   const used = new Set<number>();
   const probes = (SCAN_END - SCAN_START) / PROBE_STEP;
   let done = 0;
@@ -52,7 +52,7 @@ export async function createBackup(link: AnytoneLink, radio: Identity, onProgres
   }
   onProgress?.('scan', probes, probes);
 
-  // 2. Belegte Blöcke vollständig lesen
+  // 2. Read the used blocks completely
   const blocks = [...used].sort((a, b) => a - b);
   const total = blocks.length * BLOCK_SIZE;
   const regions: Region[] = [];
@@ -76,7 +76,7 @@ export async function createBackup(link: AnytoneLink, radio: Identity, onProgres
   };
 }
 
-// ---- Datei: JSON mit Base64-Daten, lesbar auch für tools/*.py ----
+// ---- File: JSON with Base64 data, also readable for tools/*.py ----
 
 function toBase64(b: Uint8Array): string {
   let s = '';
@@ -114,13 +114,13 @@ export function parseBackup(text: string): Backup {
   };
 }
 
-/** Zugriff auf Adressen über alle Bereiche einer Sicherung. */
+/** Access by address across all regions of a backup. */
 export class MemoryImage {
   private regions: Region[];
   constructor(regions: Region[]) {
     this.regions = [...regions].sort((a, b) => a.addr - b.addr);
   }
-  /** `n` Bytes ab `addr`, oder null, wenn der Bereich nicht in der Sicherung liegt. */
+  /** `n` bytes from `addr`, or null if the range is not part of the backup. */
   read(addr: number, n: number): Uint8Array | null {
     const r = this.regions.find((x) => addr >= x.addr && addr + n <= x.addr + x.data.length);
     return r ? r.data.subarray(addr - r.addr, addr - r.addr + n) : null;

@@ -1,18 +1,18 @@
-"""DMR-Sprechgruppen-Katalog für den Assistenten (src/lib/data/talkgroups.json).
+"""DMR talk group catalogue for the wizard (src/lib/data/talkgroups.json).
 
-Quellen (öffentlich, ohne Anmeldung):
+Sources (public, without login):
   - BrandMeister: https://api.brandmeister.network/v2/talkgroup  ({"ID": "Name", …})
-  - DMR+ (IPSC2-Server des ÖVSV): https://ipsc2.oevsv.at/bridge_.html (überbrückte Gruppen mit Zeitschlitz)
-    und https://ipsc2.oevsv.at/service.html (feste Gruppen je Repeater auf TS1/TS2)
+  - DMR+ (IPSC2 server of the ÖVSV): https://ipsc2.oevsv.at/bridge_.html (bridged groups with time slot)
+    and https://ipsc2.oevsv.at/service.html (fixed groups per repeater on TS1/TS2)
 
-Aufgenommen werden alle Gruppen bis 999 (weltweit, Kontinente, Sprachen, Länder) und die regionalen Gruppen
-(4–5 Stellen) der Länder im Assistenten und ihrer Nachbarn. Aufruf: python3 tools/talkgroups.py
+Included are all groups up to 999 (worldwide, continents, languages, countries) and the regional groups
+(4–5 digits) of the countries in the wizard and their neighbours. Usage: python3 tools/talkgroups.py
 """
 import html, json, re, sys, urllib.request
 
 UA = {"User-Agent": "anyway-talkgroups"}
 OUT = "src/lib/data/talkgroups.json"
-# MCC der Länder im Assistenten und ihrer Nachbarn: AT DE CH LI IT SI HR SK HU CZ
+# MCC of the countries in the wizard and their neighbours: AT DE CH LI IT SI HR SK HU CZ
 MCC = ("232", "262", "263", "228", "295", "222", "293", "219", "231", "216", "230")
 
 
@@ -38,7 +38,7 @@ def main():
     groups = {}
 
     def add(tg, name, net, ts=None):
-        # Gleiche Nummer kann je Netz etwas anderes sein (TG 1: BrandMeister „Local“, DMR+ „world-wide“) – Namen je Netz
+        # The same number can mean something else per network (TG 1: BrandMeister "Local", DMR+ "world-wide") – names per network
         if tg <= 0 or tg > 16777215 or not (tg < 1000 or regional(tg)):
             return
         g = groups.setdefault(tg, {"id": tg})
@@ -53,11 +53,11 @@ def main():
         if k.isdigit():
             add(int(k), v, "bm")
 
-    # DMR+: überbrückte Gruppen (NR | TG | INFO | TS | TYPE | ACTIVE)
+    # DMR+: bridged groups (NR | TG | INFO | TS | TYPE | ACTIVE)
     for row in cells(get("https://ipsc2.oevsv.at/bridge_.html")):
         if len(row) >= 4 and row[1].isdigit() and row[3] in ("1", "2"):
             add(int(row[1]), row[2], "plus", int(row[3]))
-    # DMR+: feste Gruppen der Repeater (TS1-/TS2-Spalten nach SLOT)
+    # DMR+: fixed groups of the repeaters (TS1/TS2 columns after SLOT)
     for row in cells(get("https://ipsc2.oevsv.at/service.html")):
         if len(row) > 26 and re.fullmatch(r"\d{6,7}", row[3] or ""):
             ts1, ts2 = row[7:16], row[16:25]

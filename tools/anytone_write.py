@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Vorsichtiges Schreiben in den AT-D890UV – nur für Tests.
+"""Careful writing to the AT-D890UV – for tests only.
 
-Protokoll laut USB-Mitschnitt der Original-Software (docs/memory-map.md, „Schreiben“):
+Protocol according to the USB capture of the original software (docs/memory-map.md, "Schreiben"):
   "W" addr32 0x10 data[16] csum 06  ->  06
   csum = sum(addr bytes + len + data) & 0xff
 
-Sicherungen:
-  - ohne --ja wird nichts geschrieben, nur gezeigt, was sich ändern würde
-  - nur 16-Byte-Blöcke, die sich wirklich ändern
-  - nie in die Kopien (Adresse % 0x80000 >= 0x40000 unterhalb 0x08000000) – die pflegt das Funkgerät
-  - vorher lesen und als Rückgängig-Datei speichern, nachher zurücklesen und vergleichen
+Safeguards:
+  - without --ja nothing is written, it only shows what would change
+  - only 16-byte blocks that really change
+  - never into the copies (address % 0x80000 >= 0x40000 below 0x08000000) – the radio maintains those
+  - read before and save as an undo file, read back afterwards and compare
 
-Aufrufe:
-  anytone_write.py channel-name N "TEXT" [--ja] [--undo DATEI]
-  anytone_write.py contacts USER.CSV --land Austria [--ja]   Kontakte aus radioid.net (ersetzt alle)
+Usage:
+  anytone_write.py channel-name N "TEXT" [--ja] [--undo FILE]
+  anytone_write.py contacts USER.CSV --land Austria [--ja]   contacts from radioid.net (replaces all)
   anytone_write.py restore UNDO.json [--ja]
 """
 import argparse, datetime, json, os, sys
@@ -43,8 +43,8 @@ class WriteRadio(Radio):
 
 
 CONTACT_HEADER, CONTACT_INDEX, CONTACT_DATA = 0x07000000, 0x07080000, 0x07900000
-INDEX_SECTION = 256000  # Index: 32 000 Einträge je Abschnitt bei 0x07080000, 0x07100000, … (Runde 10)
-SECTION = 200000  # Datensätze in Abschnitten zu 200 000 Bytes bei 0x07900000, 0x07980000, … (Runde 9)
+INDEX_SECTION = 256000  # Index: 32,000 entries per section at 0x07080000, 0x07100000, … (round 10)
+SECTION = 200000  # Records in sections of 200,000 bytes at 0x07900000, 0x07980000, … (round 9)
 
 
 def data_addr(off):
@@ -56,7 +56,7 @@ def bcd(n):
     return bytes(int(s[i:i + 2], 16) for i in range(0, 8, 2))
 
 
-MAX_TEXT, MAX_CALLSIGN = 15, 8  # Runde 8: längere Texte verschieben beim Lesen alle folgenden Datensätze
+MAX_TEXT, MAX_CALLSIGN = 15, 8  # Round 8: longer texts shift all following records when reading
 
 
 def clip(t, n=MAX_TEXT):
@@ -72,7 +72,7 @@ def contact_record(c):
 
 
 def encode_contacts(contacts):
-    """Wie src/lib/d890/contacts.ts; Auffüllen der Daten wie die Original-Software (Runde 7: 0x70 → 0x110)."""
+    """Like src/lib/d890/contacts.ts; data padding like the original software (round 7: 0x70 → 0x110)."""
     contacts = sorted(contacts, key=lambda c: c["id"])
     data, index = b"", b""
     for c in contacts:
@@ -80,13 +80,13 @@ def encode_contacts(contacts):
         data += contact_record(c)
     header = len(contacts).to_bytes(4, "little") + data_addr(len(data)).to_bytes(4, "little")
     pad = lambda b: b + b"\0" * (-len(b) % BLOCK)
-    data_padded = data + b"\0" * ((-len(data) % BLOCK) + 0xA0)  # wie die Original-Software (Runde 10)
+    data_padded = data + b"\0" * ((-len(data) % BLOCK) + 0xA0)  # like the original software (round 10)
     if len(contacts) > 500000:
         raise SystemExit("Mehr als 500 000 Kontakte.")
     regions = {CONTACT_HEADER: pad(header)}
-    for off in range(0, len(index), INDEX_SECTION):  # Index in Abschnitten zu 32 000 Einträgen (Runde 10)
+    for off in range(0, len(index), INDEX_SECTION):  # index in sections of 32,000 entries (round 10)
         regions[CONTACT_INDEX + off // INDEX_SECTION * 0x80000] = pad(index[off:off + INDEX_SECTION])
-    for off in range(0, len(data_padded), SECTION):  # Abschnitte zu 200 000 Bytes (Runde 9)
+    for off in range(0, len(data_padded), SECTION):  # sections of 200,000 bytes (round 9)
         regions[data_addr(off)] = data_padded[off:off + SECTION]
     return regions, len(data)
 
@@ -109,7 +109,7 @@ def read_radioid(path, land):
 
 
 def write_regions(radio, regions, undo_path, ja):
-    """Ganze Bereiche ab ihrem Anfang schreiben (Regel aus Runde 7), vorher den alten Inhalt sichern."""
+    """Writes whole regions from their start (rule from round 7) after saving the old content."""
     for a in regions:
         if is_copy(a) or a % BLOCK:
             raise SystemExit(f"Abbruch: {a:08X} ist keine erlaubte Startadresse.")
@@ -123,7 +123,7 @@ def write_regions(radio, regions, undo_path, ja):
     json.dump({"createdAt": datetime.datetime.now().isoformat(timespec="seconds"), "regions": old},
               open(undo_path, "w"), indent=1)
     print(f"Rückgängig-Datei: {undo_path}")
-    radio.read(0x04F80020)  # wie die Original-Software vor dem Schreiben
+    radio.read(0x04F80020)  # like the original software before writing
     for a, b in regions.items():
         for o in range(0, len(b), BLOCK):
             radio.write(a + o, b[o:o + BLOCK])
@@ -131,7 +131,7 @@ def write_regions(radio, regions, undo_path, ja):
 
 
 def plan_patch(radio, addr, new):
-    """Blöcke lesen, Änderung einsetzen; liefert {block_addr: (alt, neu)} nur für geänderte Blöcke."""
+    """Reads blocks and applies the change; returns {block_addr: (old, new)} for changed blocks only."""
     start, end = addr - addr % BLOCK, -(-(addr + len(new)) // BLOCK) * BLOCK
     out = {}
     for a in range(start, end, BLOCK):
@@ -169,10 +169,10 @@ def apply(radio, changes, undo_path, ja):
                "blocks": {f"{a:08X}": old.hex() for a, (old, _) in changes.items()}},
               open(undo_path, "w"), indent=1)
     print(f"Rückgängig-Datei: {undo_path}")
-    radio.read(0x04F80020)  # wie die Original-Software vor dem Schreiben
+    radio.read(0x04F80020)  # like the original software before writing
     for a, (_, new) in sorted(changes.items()):
         radio.write(a, new)
-    # Zurücklesen in derselben Sitzung zeigt noch den alten Stand (Runde 7); prüfen erst nach dem Neustart.
+    # Reading back in the same session still shows the old state (round 7); verify only after the restart.
     print(f"Geschrieben: {len(changes)} Blöcke. Prüfen nach dem Neustart (anytone.py read).")
 
 

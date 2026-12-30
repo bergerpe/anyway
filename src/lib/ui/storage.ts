@@ -1,5 +1,5 @@
-// Gespeicherte Antworten des Assistenten (im Browser, localStorage). Seiten, die Rufzeichen oder Standort brauchen,
-// lesen sie hier – ein Schlüssel für alle.
+// Saved answers of the wizard (in the browser, localStorage). Pages that need the call sign or location
+// read them here – one key for all.
 import { mergeAnswers, type WizardAnswers } from '../planner';
 
 export const WIZARD_KEY = 'anyway.wizard.v1';
@@ -9,5 +9,5 @@ export function loadAnswers(): WizardAnswers {
 }
 
 export function saveAnswers(a: WizardAnswers) {
-  try { localStorage.setItem(WIZARD_KEY, JSON.stringify(a)); } catch { /* nur für diese Sitzung */ }
+  try { localStorage.setItem(WIZARD_KEY, JSON.stringify(a)); } catch { /* for this session only */ }
 }

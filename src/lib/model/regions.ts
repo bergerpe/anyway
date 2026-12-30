@@ -3,13 +3,13 @@ import type { LatLon } from '../geo';
 export interface Band { name: string; fromMHz: number; toMHz: number }
 
 export interface Region {
-  id: string; // ISO 3166-1 alpha-3, wie in den Repeater-Daten
+  id: string; // ISO 3166-1 alpha-3, as in the repeater data
   name: string;
-  prefix: string; // typisches Rufzeichen-Präfix, nur zur Anzeige
-  /** Amateurfunkbänder, auf denen das D890UV senden darf (2 m, 70 cm). IARU Region 1. */
+  prefix: string; // typical call sign prefix, for display only
+  /** Amateur bands on which the D890UV may transmit (2 m, 70 cm). IARU Region 1. */
   txBands: Band[];
   aprsMHz: number;
-  /** Nationale BrandMeister-Sprechgruppe (MCC). */
+  /** National BrandMeister talk group (MCC). */
   dmrNationalTg: number;
   center: LatLon;
 }
@@ -35,7 +35,7 @@ export const REGIONS: Region[] = [
 
 export const regionById = (id: string) => REGIONS.find((x) => x.id === id);
 
-/** Rufzeichen-Präfix → Region (für einen sinnvollen Vorschlag im Assistenten). */
+/** Call sign prefix → region (for a sensible suggestion in the wizard). */
 export function guessRegion(callsign: string): Region | undefined {
   const c = callsign.trim().toUpperCase();
   const table: [RegExp, string][] = [

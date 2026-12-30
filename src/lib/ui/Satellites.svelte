@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Satelliten: aktuelle Bahndaten (CelesTrak) und Frequenzen der FM-Satelliten ins Funkgerät schreiben.
+  // Satellites: write current orbital data (CelesTrak) and frequencies of the FM satellites to the radio.
   import { FM_SATELLITES, SAT_SLOTS, SAT_TABLE, TLE_ATTRIBUTION, TLE_SOURCE, applySatellites, parseTle, tleEpoch, type Tle } from '../d890/satellite';
   import { SETTINGS } from '../d890/settings';
   import { SLOT, planRegions, usedRegions } from '../d890/configwrite';
-  import { startTableWrite, writeBusy } from '../d890/writejob.svelte';
+  import { startTableWrite } from '../d890/writejob.svelte';
   import { radio } from '../radio/connection.svelte';
   import WriteStatus from './WriteStatus.svelte';
   import { i18n, tr } from '../i18n.svelte';
@@ -14,9 +14,9 @@
   let st = $state<State>((() => {
     try { return { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return defaults(); }
   })());
-  $effect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* egal */ } });
+  $effect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* ignore */ } });
 
-  // Geladene Bahndaten im Browser behalten, damit sie nach Seitenwechsel oder Neustart weiter nutzbar sind
+  // Keep loaded orbital data in the browser, so that it stays usable after a page change or restart
   const TLE_KEY = 'anyway.tle.v1';
   const stored = (() => {
     try { return JSON.parse(localStorage.getItem(TLE_KEY) ?? 'null') as { text: string; loadedAt: string } | null; } catch { return null; }
@@ -34,7 +34,7 @@
       const text = await res.text();
       tles = parseTle(text);
       loadedAt = new Date();
-      try { localStorage.setItem(TLE_KEY, JSON.stringify({ text, loadedAt: loadedAt.toISOString() })); } catch { /* nur für diese Sitzung */ }
+      try { localStorage.setItem(TLE_KEY, JSON.stringify({ text, loadedAt: loadedAt.toISOString() })); } catch { /* for this session only */ }
     } catch (e) { error = tr(`Bahndaten nicht geladen: ${(e as Error).message}`, `Orbital data not loaded: ${(e as Error).message}`); }
     loading = false;
   }
@@ -44,12 +44,12 @@
   const locale = $derived(i18n.lang === 'en' ? 'en-GB' : 'de-AT');
   const fmtDate = (d: Date) => d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const POWER = ['Lo', 'Mi', 'Hi', 'Turbo'];
-  // Warum der Knopf gesperrt ist – sichtbar statt nur als Tooltip
+  // Why the button is disabled – visible instead of only as a tooltip
   const blocked = $derived(
     !tles ? tr('Zuerst oben „Bahndaten laden“.', 'First click "Load orbital data" above.')
     : !chosen.some((s) => tles!.has(s.catalog)) ? tr('Kein ausgewählter Satellit hat Bahndaten.', 'No selected satellite has orbital data.')
     : radio.state !== 'connected' ? tr('Zuerst oben rechts mit dem Funkgerät verbinden.', 'First connect to the radio at the top right.')
-    : writeBusy() ? tr('Ein Schreib- oder Prüfvorgang läuft noch.', 'A write or verification is still running.') : '');
+    : radio.busy ? tr('Ein Lese- oder Schreibvorgang läuft noch.', 'A read or write is still running.') : '');
 
   async function write() {
     if (!tles) return;
@@ -84,6 +84,7 @@
   </div>
   {#if error}<p class="note error">{error}</p>{/if}
   {#if tles && ageDays > 3}<p class="note">{tr(`Die Bahndaten sind ${Math.floor(ageDays)} Tage alt – für genaue Überflugzeiten neu laden.`, `The orbital data is ${Math.floor(ageDays)} days old – reload for accurate pass times.`)}</p>{/if}
+  <div class="wide">
   <table>
     <thead><tr><th></th><th>{tr('Satellit', 'Satellite')}</th><th class="num">Uplink</th><th class="num">Downlink</th><th>{tr('Subton', 'Subtone')}</th><th>{tr('Bahndaten vom', 'Orbital data from')}</th></tr></thead>
     <tbody>
@@ -100,6 +101,7 @@
       {/each}
     </tbody>
   </table>
+  </div>
   {#if chosen.length > SAT_SLOTS}<p class="note">{tr(`Das Gerät hat ${SAT_SLOTS} Plätze.`, `The radio has ${SAT_SLOTS} slots.`)}</p>{/if}
   {#if missing.length}<p class="note">{tr('Ohne Bahndaten, werden ausgelassen', 'Without orbital data, will be skipped')}: {missing.map((s) => s.name).join(', ')}.</p>{/if}
   <p class="hint">{tr('Ob ein Satellit gerade sendet, ändert sich – aktuelle Lage bei AMSAT. Uplink = Senden, Downlink = Empfangen.', 'Whether a satellite is currently active changes – see AMSAT for the current status. Uplink = transmit, downlink = receive.')}</p>

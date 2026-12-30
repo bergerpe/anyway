@@ -4,8 +4,8 @@
   --text: #0b0d10;
   --muted: #5b636e;
   --border: #d8dce1;
-  --accent: #c2410c;        /* Text, Knöpfe – kontraststark auf Weiß */
-  --accent-line: #f97316;   /* Linien, Markierungen */
+  --accent: #c2410c;        /* Text, buttons – high contrast on white */
+  --accent-line: #f97316;   /* Lines, marks */
   --accent-text: #ffffff;
   --accent-soft: #fff4ec;
   --note-bg: #fff8f1;
@@ -47,7 +47,7 @@ p { margin: 0 0 0.8em; }
 a { color: var(--accent); }
 code, .mono { font-family: var(--mono); }
 
-/* Kleine Großbuchstaben-Überschrift, wie auf Gerätefronten */
+/* Small caps heading, as on radio front panels */
 .label {
   font-size: 0.75rem;
   letter-spacing: 0.12em;
@@ -118,6 +118,8 @@ label.field > span:first-child { font-weight: 600; }
 .choice > span { color: var(--muted); }
 .choice strong { display: block; color: var(--text); }
 
+/* Wide tables scroll inside their own box on small screens */
+.wide { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
 th, td { text-align: left; padding: 0.35em 0.7em; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th { color: var(--muted); font-weight: 500; font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase; }

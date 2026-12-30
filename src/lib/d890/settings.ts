@@ -1,5 +1,5 @@
-// Allgemeine Einstellungen („Optional Setting“) des AT-D890UV ab 0x03500000.
-// Nur Felder, die in den Änderungsrunden 3 und 4 eindeutig zugeordnet wurden (docs/memory-map.md).
+// General settings ("Optional Setting") of the AT-D890UV from 0x03500000.
+// Only fields clearly identified in change rounds 3 and 4 (docs/memory-map.md).
 
 import type { MemoryImage } from './backup';
 import { utf16 } from './codeplug';
@@ -11,7 +11,7 @@ const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] <<
 /** Frequenz als u32 LE in 10 Hz → MHz */
 const mhz = (b: Uint8Array, o: number) => u32(b, o) / 1e5;
 
-/** Einzelbyte-Felder: Name wie in der CSV-Spalte der Original-Software → Offset */
+/** Single-byte fields: name as in the CSV column of the original software → offset */
 export const SETTING_BYTES = {
   Beep: 0x00,
   DSP: 0x01,
@@ -123,7 +123,7 @@ export const SETTING_BYTES = {
 
 export type SettingName = keyof typeof SETTING_BYTES | keyof typeof SETTING_BYTES_MINUS_ONE;
 
-/** Felder, deren CSV-Wert um 1 höher ist als das gespeicherte Byte (Auto Repeater: 0 = aus …) */
+/** Fields whose CSV value is 1 higher than the stored byte (Auto Repeater: 0 = off …) */
 export const SETTING_BYTES_MINUS_ONE = {
   UhfAutoRep: 0x68,
   VhfAutoRep: 0x69,
@@ -131,9 +131,9 @@ export const SETTING_BYTES_MINUS_ONE = {
   VhfAutoRep2: 0xf2,
 } as const;
 
-/** Hinweiston: bis zu fünf Paare aus Frequenz (Hz) und Dauer (ms) */
+/** Alert tone: up to five pairs of frequency (Hz) and duration (ms) */
 export type AlertTone = { hz: number; ms: number }[];
-const TONE_OFFSETS = [0x72, 0x86, 0x9a, 0x116, 0x12a]; // je 5 × u16 Hz, dann 5 × u16 in 10 ms
+const TONE_OFFSETS = [0x72, 0x86, 0x9a, 0x116, 0x12a]; // 5 × u16 Hz each, then 5 × u16 in 10 ms
 
 export interface D890Settings {
   raw: Record<SettingName, number>;

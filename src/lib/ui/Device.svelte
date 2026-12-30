@@ -1,44 +1,25 @@
 <script lang="ts">
   import { connect, radio, serialSupported } from '../radio/connection.svelte';
-  import { createBackup, type Phase } from '../d890/backup';
-  import { downloadBackup, loaded, openBackupFile, setBackup } from '../d890/state.svelte';
+  import { backupJob, cancelBackup, downloadBackup, loaded, openBackupFile, readBackup } from '../d890/state.svelte';
   import HexReader from './HexReader.svelte';
   import CodeplugView from './CodeplugView.svelte';
   import Restore from './Restore.svelte';
   import { i18n, tr } from '../i18n.svelte';
 
-  let busy = $state(false);
-  let error = $state<string | null>(null);
-  let progress = $state<{ phase: Phase; done: number; total: number; started: number } | null>(null);
-  let abort = $state<AbortController | null>(null);
+  let fileError = $state<string | null>(null);
+  const progress = $derived(backupJob.progress);
+  const error = $derived(fileError ?? backupJob.error);
 
   const phaseLabel = $derived({ scan: tr('Speicher abtasten', 'Scanning memory'), read: tr('Belegte Bereiche lesen', 'Reading used areas') });
   const percent = $derived(progress ? Math.round((progress.done / Math.max(progress.total, 1)) * 100) : 0);
 
-  async function readBackup() {
-    const link = radio.link, id = radio.identity;
-    if (!link || !id) return;
-    busy = true; error = null;
-    abort = new AbortController();
-    const started = Date.now();
-    progress = { phase: 'scan', done: 0, total: 1, started };
-    try {
-      const b = await createBackup(link, id, (phase, done, total) => (progress = { phase, done, total, started }), abort.signal);
-      setBackup(b, 'radio');
-    } catch (e) {
-      error = e instanceof DOMException && e.name === 'AbortError' ? tr('Abgebrochen.', 'Cancelled.') : e instanceof Error ? e.message : String(e);
-    } finally {
-      busy = false; abort = null; progress = null;
-    }
-  }
-
   async function onFile(e: Event) {
-    const input = e.currentTarget as HTMLInputElement; // nach dem await ist currentTarget null
+    const input = e.currentTarget as HTMLInputElement; // currentTarget is null after the await
     const f = input.files?.[0];
     if (!f) return;
-    error = null;
-    try { await openBackupFile(f); } catch (err) { error = err instanceof Error ? err.message : String(err); }
-    input.value = ''; // dieselbe Datei kann erneut gewählt werden
+    fileError = null; backupJob.error = null;
+    try { await openBackupFile(f); } catch (err) { fileError = err instanceof Error ? err.message : String(err); }
+    input.value = ''; // the same file can be selected again
   }
 
   const locale = $derived(i18n.lang === 'en' ? 'en-GB' : 'de-AT');
@@ -72,13 +53,13 @@
         <dt>Hardware</dt><dd>{radio.identity?.hardware} · {tr('Variante', 'variant')} 0x{radio.identity?.variant.toString(16).padStart(2, '0')}</dd>
       </dl>
       <p class="hint">{tr('Liest den gesamten Speicher, nichts wird verändert. Dauer etwa 3 Minuten.', 'Reads the entire memory, nothing is changed. Takes about 3 minutes.')}</p>
-      {#if !busy}
-        <button class="primary" onclick={readBackup}>{tr('Komplette Sicherung lesen', 'Read full backup')}</button>
-      {:else if progress}
+      {#if !progress}
+        <button class="primary" onclick={() => { fileError = null; void readBackup(); }} disabled={radio.busy}>{tr('Komplette Sicherung lesen', 'Read full backup')}</button>
+      {:else}
         <div class="progress">
           <div class="row"><span>{phaseLabel[progress.phase]} · {progress.phase === 'scan' ? 1 : 2}/2</span><span>{percent} %</span></div>
           <progress max={progress.total} value={progress.done}></progress>
-          <button onclick={() => abort?.abort()}>{tr('Abbrechen', 'Cancel')}</button>
+          <button onclick={cancelBackup}>{tr('Abbrechen', 'Cancel')}</button>
         </div>
       {/if}
     </section>

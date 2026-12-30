@@ -1,17 +1,17 @@
-// Weitere Tabellen des AT-D890UV (Änderungsrunde 6, docs/memory-map.md):
-// SMS-Vorlagen, UKW-Rundfunk, AM-Flugfunk, GPS-Roaming, Hot Keys.
+// Further tables of the AT-D890UV (change round 6, docs/memory-map.md):
+// SMS templates, FM broadcast, AM airband, GPS roaming, hot keys.
 
 import type { MemoryImage } from './backup';
 import { utf16 } from './codeplug';
 
 export const EXTRAS = {
-  sms: 0x03180000, // je 0x200 Bytes UTF-16
-  fm: 0x03400000, // je 0x40: 4 Bytes BCD in 100 Hz, Name UTF-16
-  fmBitmap: 0x03402040, // belegt; +0x10: im Suchlauf („Add“)
-  am: 0x03880000, // je 0x40: 4 Bytes BCD in 10 Hz, Name UTF-16
+  sms: 0x03180000, // 0x200 bytes each, UTF-16
+  fm: 0x03400000, // 0x40 each: 4 bytes BCD in 100 Hz, name UTF-16
+  fmBitmap: 0x03402040, // used; +0x10: included in the scan ("Add")
+  am: 0x03880000, // 0x40 each: 4 bytes BCD in 10 Hz, name UTF-16
   amBitmap: 0x03884200,
-  gpsRoaming: 0x03502000, // je 0x10
-  hotKeys: 0x03701000, // je 0x30
+  gpsRoaming: 0x03502000, // 0x10 each
+  hotKeys: 0x03701000, // 0x30 each
 } as const;
 
 const bcd = (b: Uint8Array) => Number(Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''));

@@ -3,19 +3,19 @@ import { MemoryImage, createBackup, isEmptyProbe, parseBackup, serializeBackup, 
 import { channelAddr, dcs, decodeCodeplug, utf16 } from './codeplug';
 import type { AnytoneLink } from '../radio/serial';
 
-// Ausschnitt aus einem echten AT-D890UV (FW 1.05), erzeugt mit tools/dump_to_backup.py
+// Extract from a real AT-D890UV (FW 1.05), created with tools/dump_to_backup.py
 import fixture from './fixtures/sample-backup.json?raw';
-// Nach Änderungsrunde 1 (Kanäle 1–3 geändert, 2049 und 4000 neu, siehe d890/runde-1/Channel.CSV)
+// After change round 1 (channels 1–3 changed, 2049 and 4000 new, see d890/runde-1/Channel.CSV)
 import round1 from './fixtures/round1-backup.json?raw';
-// Nach Runde 1b: je Kanal genau eine Änderung (d890/runde-1b)
+// After round 1b: exactly one change per channel (d890/runde-1b)
 import round1b from './fixtures/round1b-backup.json?raw';
-// Nach Runde 2: Zonen, Scanliste, Radio-ID, Kontakte, RX-Gruppenliste (d890/runde-2)
+// After round 2: zones, scan list, radio ID, contacts, RX group list (d890/runde-2)
 import round2 from './fixtures/round2-backup.json?raw';
 
 
-// Erwartung laut CSV-Export der Original-Software (Channel.CSV, DMRTalkGroups.CSV)
+// Expected values from the CSV export of the original software (Channel.CSV, DMRTalkGroups.CSV)
 const expected: [number, string, number, number, string, string, number, number | null, number, 1 | 2, string][] = [
-  // Nr, Name, RX, TX, Typ, Leistung, Bandbreite, CTCSS, CC, TS, Sprechgruppe
+  // no., name, RX, TX, type, power, bandwidth, CTCSS, CC, TS, talk group
   [1, 'Channel 1', 435.525, 435.525, 'Analog', 'Turbo', 25, null, 1, 1, 'Disconnect'],
   [2, 'Channel 2', 436.325, 436.325, 'Digital', 'Turbo', 25, null, 1, 1, 'Disconnect'],
   [3, 'Channel 3', 437.575, 437.575, 'A+D TX A', 'Turbo', 25, null, 1, 1, 'Disconnect'],
@@ -190,7 +190,7 @@ describe('Sicherungsdatei', () => {
 
 describe('Sicherung erstellen', () => {
   it('liest belegte 64-KB-Blöcke vollständig, auch Daten hinter leerem Seitenanfang', async () => {
-    // Gerät simulieren: Daten nur bei SCAN_START + 0x120 (nicht am Seitenanfang) und bei 0x01000000
+    // Simulated radio: data only at SCAN_START + 0x120 (not at the start of a page) and at 0x01000000
     const mem = new Map<number, number>([[SCAN_START + 0x10, 0x11], [SCAN_START + 0x300, 0x22], [0x01000000, 0x33]]);
     let reads = 0;
     const link = {
@@ -204,12 +204,12 @@ describe('Sicherung erstellen', () => {
     const b = await createBackup(link, { model: 'D890UV', variant: 3, hardware: 'V100', raw: '' });
     expect(b.regions.map((r) => r.addr)).toEqual([SCAN_START, 0x01000000]);
     const img = new MemoryImage(b.regions);
-    expect(img.read(SCAN_START + 0x300, 1)?.[0]).toBe(0x22); // lag hinter leerem 256-B-Anfang
+    expect(img.read(SCAN_START + 0x300, 1)?.[0]).toBe(0x22); // was behind an empty 256-byte start
     expect(img.read(SCAN_START + 0x10, 1)?.[0]).toBe(0x11);
     expect(img.size).toBe(2 * BLOCK_SIZE);
     expect(isEmptyProbe(0x00440000, new Uint8Array([...Array(10).fill(0x55), ...Array(6).fill(0xff)]))).toBe(true);
     expect(isEmptyProbe(0x00441000, new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, ...Array(6).fill(0xff)]))).toBe(true);
     expect(isEmptyProbe(0x00441100, new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, ...Array(6).fill(0xff)]))).toBe(false);
-    expect(reads).toBeLessThan((SCAN_END - SCAN_START) / 0x100 + 2 * 512); // Proben + 2 Blöcke
+    expect(reads).toBeLessThan((SCAN_END - SCAN_START) / 0x100 + 2 * 512); // samples + 2 blocks
   });
 });

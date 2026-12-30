@@ -43,7 +43,7 @@
   const transferLabel = (id: DeviceId) => ({
     usb: tr('USB-Kabel, direkt aus dem Browser', 'USB cable, straight from the browser'),
     'sd-card': tr('Dateien für die microSD-Karte', 'Files for the microSD card'),
-    'spark-studio': tr('Datei für Spark Studio', 'File for Spark Studio'),
+    chirp: tr('Datei für CHIRP, Ferrite oder Spark Studio', 'File for CHIRP, Ferrite or Spark Studio'),
   })[DEVICES[id].transfer];
   const modeNames = (id: DeviceId) => [DEVICES[id].modes.fm && 'FM', DEVICES[id].modes.dmr && 'DMR', DEVICES[id].modes.dstar && 'D-STAR'].filter(Boolean).join(' · ');
 
@@ -338,20 +338,20 @@
     <label class="choice"><input type="checkbox" checked={!!a.modes.dstar} onchange={(e) => (a.modes.dstar = e.currentTarget.checked)} />
       <span><strong>D-STAR</strong>{tr('Digital über Repeater und Reflektoren, weltweit über das Internet verbunden. Das Rufzeichen genügt als Kennung.', 'Digital via repeaters and reflectors, linked worldwide over the internet. Your call sign is your ID.')}</span></label>
     {/if}
-    {#if !isD890}<p class="hint">{tr(`Das ${dev.name} kann ${modeNames(dev.id)}.`, `The ${dev.name} supports ${modeNames(dev.id)}.`)}</p>{/if}
+    {#if !isD890}<p class="hint">{dev.transfer === 'chirp' ? tr('CHIRP-CSV überträgt nur analoge Kanäle.', 'CHIRP CSV carries analogue channels only.') : tr(`Das ${dev.name} kann ${modeNames(dev.id)}.`, `The ${dev.name} supports ${modeNames(dev.id)}.`)}</p>{/if}
     <!-- NXDN hidden for now (2026-12-06): no NXDN repeaters in the data, channels are not created -->
       {#if i18n.lang === 'en'}
-        <p>In a few steps you get a basic configuration for your {dev.name}: repeaters near you and simplex channels,
-          sorted into groups. Anyway creates the {dev.transfer === 'sd-card' ? 'files for the microSD card' : 'file for Spark Studio'};
-          you import them on the radio yourself – the last step explains how.</p>
+        <p>In a few steps you get a basic configuration for your {dev.transfer === 'chirp' ? 'analogue radio' : dev.name}: repeaters near you and simplex channels,
+          sorted into groups. Anyway creates {dev.transfer === 'sd-card' ? 'the files for the microSD card' : 'CSV files that CHIRP and the tools of many radios can read'};
+          you import them yourself – the last step explains how.</p>
         {#if dev.repeaterList}<p>The {dev.name} gets all repeaters of your country and its neighbours in its repeater list,
           with their positions: in DR mode, "Near Repeater" shows the nearest ones wherever you are. The memory channels
           hold simplex, your hotspot and the repeaters of the regions you choose – for use without GPS.</p>{/if}
         <p class="note">New and not yet tested on every radio: please make a backup on the radio before importing and report anything unusual.</p>
       {:else}
-        <p>In wenigen Schritten entsteht eine Grundkonfiguration für dein {dev.name}: Repeater in deiner Nähe und
-          Simplexkanäle, sortiert in Gruppen. Anyway erstellt {dev.transfer === 'sd-card' ? 'die Dateien für die microSD-Karte' : 'die Datei für Spark Studio'};
-          importiert wird am Gerät selbst – wie, steht im letzten Schritt.</p>
+        <p>In wenigen Schritten entsteht eine Grundkonfiguration für dein {dev.transfer === 'chirp' ? 'analoges Funkgerät' : dev.name}: Repeater in deiner Nähe und
+          Simplexkanäle, sortiert in Gruppen. Anyway erstellt {dev.transfer === 'sd-card' ? 'die Dateien für die microSD-Karte' : 'CSV-Dateien, die CHIRP und die Programme vieler Geräte lesen'};
+          den Import machst du selbst – wie, steht im letzten Schritt.</p>
         {#if dev.repeaterList}<p>Das {dev.name} bekommt alle Repeater deines Landes und der Nachbarländer in die Repeaterliste,
           mit Standort: Im DR-Betrieb zeigt „Near Repeater“ überall die nächsten an. In die Speicherkanäle kommen
           Simplex, dein Hotspot und die Repeater der Regionen, die du wählst – für den Betrieb ohne GPS.</p>{/if}

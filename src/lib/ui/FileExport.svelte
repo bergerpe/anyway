@@ -1,14 +1,14 @@
 <script lang="ts">
-  // Result page for radios that are programmed with files: Icom (microSD card) and Radtel with SPARK (Spark Studio).
+  // Result page for radios that are programmed with files: Icom (microSD card) and any analogue radio (CHIRP CSV).
   // Everything is computed in the browser; nothing is sent anywhere.
   import type { RadioConfig } from '../model/config';
   import type { DeviceProfile } from '../devices';
   import type { NutsRegion, RepeaterEntry } from '../data/repeaters';
   import { resolvePosition, type WizardAnswers } from '../planner';
   import { exportIcom } from '../export/icom';
-  import { exportSpark } from '../export/spark';
+  import { exportChirp } from '../export/chirp';
   import { exportRepeaterList, keepFromIcomList, planRepeaterList, type RptGroup } from '../export/icomrpt';
-  import type { ExportFile, ExportResult } from '../export/common';
+  import type { ExportFile } from '../export/common';
   import { tr } from '../i18n.svelte';
 
   let { config, answers, dev, repeaters, regions }: {
@@ -36,13 +36,7 @@
       regions, hotspot: hs, dvSimplex: !!answers.modes.dstar && answers.features.simplex });
     return exportRepeaterList([...groups, ...(icomList?.groups ?? [])], dev);
   });
-  let spark = $state<ExportResult | null>(null);
-  $effect(() => {
-    if (dev.transfer !== 'spark-studio') { spark = null; return; }
-    let live = true;
-    exportSpark(config, dev).then((r) => { if (live) spark = r; });
-    return () => { live = false; };
-  });
+  const chirp = $derived(dev.transfer === 'chirp' ? exportChirp(config, dev) : null);
 
   function save(f: ExportFile) {
     const url = URL.createObjectURL(new Blob([f.content], { type: f.mime }));
@@ -99,33 +93,31 @@
   </ol>
   <p class="hint">{tr('Ohne GPS: die Speicherkanäle (Taste [V/M]) mit den Gruppen deiner Regionen, Simplex und Hotspot.', 'Without GPS: the memory channels (key [V/M]) with the groups of your regions, simplex and hotspot.')}</p>
 
-{:else if dev.transfer === 'spark-studio'}
-  <h3>{tr('Datei für Spark Studio', 'File for Spark Studio')}</h3>
-  {#if spark}
-    <div class="file">
-      <div class="head">
-        <div><strong>{tr('Kanalsicherung', 'Channel backup')}</strong>
-          <span class="hint">{tr(`${spark.channels} Kanäle`, `${spark.channels} channels`)}</span></div>
-        <button class="primary" onclick={() => save(spark!.files[0])}>{spark.files[0].name}</button>
-      </div>
+{:else if chirp}
+  <h3>{tr('Dateien im CHIRP-Format', 'Files in CHIRP format')}</h3>
+  <div class="file">
+    <div class="head">
+      <div><strong>{tr('Alle Kanäle', 'All channels')}</strong>
+        <span class="hint">{tr(`${chirp.channels} Kanäle`, `${chirp.channels} channels`)}</span></div>
+      <button class="primary" onclick={() => save(chirp.files[0])}>{chirp.files[0].name}</button>
     </div>
-    {#each spark.notes as n (n)}<p class="note">{n}</p>{/each}
-    {#if spark.groups.length}
-      <p>{tr('Gruppennamen (stehen nicht in der Datei, bitte in Spark Studio unter „Group names“ eintragen):', 'Group names (not in the file, please enter them in Spark Studio under "Group names"):')}</p>
-      <table class="names"><tbody>
-        {#each spark.groups as g (g.number)}<tr><td class="mono num">{g.number}</td><td class="mono">{g.name}</td><td class="hint">{g.channels} {tr('Kanäle', 'channels')}</td></tr>{/each}
-      </tbody></table>
-    {/if}
-    <h3>{tr('So kommen die Daten ins Gerät', 'How to get the data into the radio')}</h3>
-    <ol class="steps">
-      <li>{tr('Spark Studio öffnen, mit dem Funkgerät verbinden und zuerst eine Sicherung anlegen.', 'Open Spark Studio, connect the radio and make a backup first.')}</li>
-      <li>{tr('Die Datei wie eine Kanalsicherung laden (Format „spark-studio-backup“).', 'Load the file like a channel backup (format "spark-studio-backup").')}</li>
-      <li>{tr('Unter „Group names“ die Namen oben eintragen (je bis 12 Zeichen).', 'Enter the names above under "Group names" (up to 12 characters each).')}</li>
-      <li>{tr('Ins Funkgerät schreiben.', 'Write to the radio.')}</li>
-    </ol>
-  {:else}
-    <p class="hint">{tr('Datei wird erstellt …', 'Creating file …')}</p>
+  </div>
+  {#if chirp.groups.length > 1}
+    <p>{tr('Das Format kennt keine Gruppen. Willst du je Gruppe eine eigene Zone, importiere diese Dateien einzeln:', 'The format has no groups. If you want one zone per group, import these files one by one:')}</p>
+    <table class="names"><tbody>
+      {#each chirp.groups as g, i (g.number)}<tr><td>{g.name}</td><td class="hint">{g.channels} {tr('Kanäle', 'channels')}</td>
+        <td><button aria-label={tr(`Speichern: ${g.name}`, `Save: ${g.name}`)} onclick={() => save(chirp.files[i + 1])}>{tr('Speichern', 'Save')}</button></td></tr>{/each}
+    </tbody></table>
   {/if}
+  {#each chirp.notes as n (n)}<p class="note">{n}</p>{/each}
+  <h3>{tr('So kommen die Daten ins Gerät', 'How to get the data into the radio')}</h3>
+  <p>{tr('Sichere zuerst die bisherigen Kanäle. Danach:', 'Back up your current channels first. Then:')}</p>
+  <ul class="steps">
+    <li><strong>CHIRP:</strong> {tr('Gerät auslesen, dann File › Import from file und die CSV-Datei wählen. Anschließend ins Gerät schreiben.', 'Download from the radio, then File › Import from file and pick the CSV file. Then upload to the radio.')}</li>
+    <li><strong>Ferrite Console:</strong> {tr('File › Import CHIRP / RepeaterBook… Du kannst die Kanäle in eine neue Zone legen, nach Kanalnummer einfügen oder alle ersetzen.', 'File › Import CHIRP / RepeaterBook… You can add the channels in a new zone, merge them by channel number or replace all.')}</li>
+    <li><strong>Spark Studio:</strong> {tr('Unter „Channels“ die Datei als CHIRP-CSV importieren (ab Studio 0.1.6).', 'Import the file as CHIRP CSV under "Channels" (Studio 0.1.6 or later).')}</li>
+  </ul>
+  <p class="hint">{tr('Prüfe nach dem Import ein paar Kanäle: Ablage, Subton und Sendeleistung.', 'Check a few channels after the import: offset, tone and transmit power.')}</p>
 {/if}
 
 <style>

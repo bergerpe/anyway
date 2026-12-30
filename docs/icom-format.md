@@ -1,7 +1,8 @@
 # Icom ID-52 PLUS / ID-50: CSV files on the microSD card
 
 Taken from the radio's own export (ID-52 PLUS, 2026-12-15) and the advanced manuals (section 2
-"Using a microSD card", section 5 "D-STAR operation", section 9 "Memory operation"). ID-50 uses the same format.
+"Using a microSD card", section 5 "D-STAR operation", section 9 "Memory operation"). An export from an ID-50 (2026-12-30)
+has the same columns, separators and folders (`ID-50/Csv/…`).
 
 Common: `;` separated, decimal comma, CRLF, ASCII (no umlauts), header row. File names must be shorter than
 24 characters, otherwise the radio does not list them. Import: MENU › SET › SD Card › Import/Export › Import, then
@@ -18,8 +19,8 @@ DTCS Code;DTCS Polarity;DV SQL;DV CSQL Code;Your Call Sign;RPT1 Call Sign;RPT2 C
 - `Mode` `FM`, `FM-N`, `DV`; `SKIP` `OFF` / `SKIP`.
 - `TONE` `OFF`, `TONE`, `TSQL`, `TONE(T)/TSQL(R)`, `DTCS`; tones as `88,5Hz`; `DTCS Code` `023`, polarity `BOTH N`.
 - D-STAR (`DV`): `Your Call Sign` `CQCQCQ`, `RPT1` = repeater call padded to 7 + module (`OE2XZR C`), `RPT2` = gateway
-  (`OE2XZR G`). Module: 2 m C, 70 cm B, 23 cm A. DV simplex: RPT1/RPT2 empty. (DV rows not yet confirmed by an
-  import on the radio.)
+  (`OE2XZR G`). Module: 2 m C, 70 cm B, 23 cm A. DV simplex: RPT1/RPT2 empty. In DV rows the tone and DTCS columns are
+  empty, `DV SQL` is `OFF` and `DV CSQL Code` `0` (seen in the export of an ID-50; import on the radio not yet confirmed).
 
 ## Repeater list (`<radio>/Csv/RptList/`)
 

@@ -84,7 +84,7 @@
     <header>
       <div class="bar">
       {#if !isD890}
-      <span class="status"><i></i>{dev.transfer === 'sd-card' ? tr('Programmierung über die microSD-Karte', 'Programming via the microSD card') : tr('Programmierung über Spark Studio', 'Programming via Spark Studio')}</span>
+      <span class="status"><i></i>{dev.transfer === 'sd-card' ? tr('Programmierung über die microSD-Karte', 'Programming via the microSD card') : tr('Programmierung über CHIRP-CSV', 'Programming via CHIRP CSV')}</span>
       {:else}
       <span class="status" class:on={radio.state === 'connected'} class:busy={radio.state === 'connecting' || radio.state === 'restarting'}>
         <i></i>{status}

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createHash } from 'node:crypto';
 import { buildConfig, defaultAnswers, selectRepeaters, type WizardAnswers } from '../planner';
-import { DEVICES } from '../devices';
+import { DEVICES, deviceOf } from '../devices';
 import { exportIcom, ICOM_HEADER } from './icom';
-import { exportSpark, sparkTone } from './spark';
+import { chirpTone, CHIRP_HEADER, exportChirp } from './chirp';
 import { ascii } from './common';
 import type { NutsRegion, RepeaterEntry } from '../data/repeaters';
 import { exportRepeaterList, keepFromIcomList, planRepeaterList, RPT_HEADER } from './icomrpt';
@@ -62,8 +61,8 @@ describe('Planner per device', () => {
     const hs = c.channels.find((x) => x.hotspot)!;
     expect(hs).toMatchObject({ mode: 'dstar', rxMHz: 438.8, txMHz: 438.8, dstar: { rpt1: 'OE2PDR B', rpt2: 'OE2PDR G' } });
   });
-  it('RT-950 names fit the 12 characters of the display, umlauts written out first', () => {
-    const c = configFor('rt950spark', { naming: 'name' });
+  it('CHIRP names fit the 12 characters of the display, umlauts written out first', () => {
+    const c = configFor('chirp', { naming: 'name' });
     expect(c.channels.map((x) => x.name)).toContain('Gaisberg 2A');
     expect(uniqueName('Hochkönig', new Set(), ' 7A', 12, true)).toBe('Hochkoeni 7A');
     expect(c.channels.every((x) => /^[\x20-\x7e]*$/.test(x.name))).toBe(true);
@@ -88,7 +87,8 @@ describe('Icom CSV', () => {
     expect(gais.slice(4, 13)).toEqual(['145,687500', 'DUP-', '0,600000', '12,5kHz', 'FM', 'OFF', 'TONE', '88,5Hz', '88,5Hz']);
     expect(gais[0]).toBe('00');
     const ds = rows.find((r) => r[8] === 'DV')!;
-    expect(ds.slice(-3)).toEqual(['CQCQCQ', 'OE2XDS B', 'OE2XDS G']);
+    // Tone columns stay empty for D-STAR, as in the export of an ID-50
+    expect(ds.slice(10)).toEqual(['', '', '', '', '', 'OFF', '0', 'CQCQCQ', 'OE2XDS B', 'OE2XDS G']);
     const simplex = rows.find((r) => r[4] === '145,500000')!;
     expect(simplex.slice(5, 7)).toEqual(['OFF', '0,000000']);
     expect(r.groups.map((g) => g.name)).toEqual(['OE2 Salzburg', 'Simplex', 'DV Simplex']);
@@ -142,27 +142,37 @@ describe('Icom repeater list', () => {
   });
 });
 
-describe('Spark backup', () => {
-  it('encodes tones like Spark Studio', () => {
-    expect(sparkTone(undefined)).toBe(0);
-    expect(sparkTone({ kind: 'ctcss', hz: 88.5 })).toBe(885);
-    expect(sparkTone({ kind: 'ctcss', hz: 162.2 })).toBe(1622);
-    expect(sparkTone({ kind: 'dcs', code: 23 })).toBe(0x8013);
-    expect(sparkTone({ kind: 'dcs', code: 23, inverted: true })).toBe(0xc013);
+describe('CHIRP CSV', () => {
+  it('encodes tones like CHIRP', () => {
+    const t = (hz: number) => ({ kind: 'ctcss' as const, hz });
+    const d = (code: number, inverted = false) => ({ kind: 'dcs' as const, code, inverted });
+    expect(chirpTone(null, null)).toEqual(['', '88.5', '88.5', '023', 'NN', '023', 'Tone->Tone']);
+    expect(chirpTone(t(162.2), null)[0]).toBe('Tone');
+    expect(chirpTone(t(77), t(77))[0]).toBe('TSQL');
+    expect(chirpTone(t(77), t(88.5))).toEqual(['Cross', '77.0', '88.5', '023', 'NN', '023', 'Tone->Tone']);
+    expect(chirpTone(null, t(77))).toEqual(['Cross', '77.0', '77.0', '023', 'NN', '023', '->Tone']);
+    expect(chirpTone(d(25), d(25, true))).toEqual(['DTCS', '88.5', '88.5', '025', 'NR', '025', 'Tone->Tone']);
+    expect(chirpTone(d(25), null)[6]).toBe('DTCS->');
   });
-  it('writes 999 channels, groups and a valid checksum', async () => {
-    const r = await exportSpark(configFor('rt950spark'), DEVICES.rt950spark, now);
-    const doc = JSON.parse(r.files[0].content);
-    expect(Object.keys(doc)).toEqual(['format', 'version', 'scope', 'createdAt', 'channelCount', 'channels', 'checksum']);
-    expect(doc.channels).toHaveLength(999);
-    const { checksum, ...body } = doc;
-    expect(checksum.value).toBe(createHash('sha256').update(JSON.stringify(body)).digest('hex'));
-    const gais = doc.channels.find((c: { name: string }) => c.name.startsWith('OE2XZR'));
-    expect(gais).toMatchObject({ programmed: true, rxHz: 145687500, txHz: 145087500, rxTone: 0, txTone: 885, bandwidth: 0, power: 5,
-      banks: '#1', icon: 5, scan: true });
-    expect(doc.channels[r.channels]).toMatchObject({ programmed: false, rxHz: null, banks: '' });
-    expect(r.groups[0]).toMatchObject({ number: 1, name: 'FM Repeater' });
+  it('writes one file with all channels and one per group with the same numbers', () => {
+    const r = exportChirp(configFor('chirp'), DEVICES.chirp, now);
+    const rows = r.files.map((f) => f.content.trim().split('\r\n').slice(1));
+    expect(r.files[0].content.split('\r\n')[0]).toBe(CHIRP_HEADER.join(','));
+    expect(rows[0]).toHaveLength(r.channels);
+    expect(rows.slice(1).flat()).toEqual(rows[0]);
+    expect(rows[0].every((l) => l.split(',').length === 21)).toBe(true);
+    const gais = rows[0].find((l) => l.split(',')[1].startsWith('OE2XZR'))!.split(',');
+    expect(gais.slice(2, 8)).toEqual(['145.687500', '-', '0.600000', 'Tone', '88.5', '88.5']);
+    expect(gais.slice(12, 16)).toEqual(['FM', '12.50', '', '5.0W']);
   });
+  it('marks receive-only channels and split frequencies', () => {
+    const c = configFor('chirp');
+    const [a, b] = c.channels; a.txMHz = null; b.txMHz = 430.5; b.rxMHz = 145.6;
+    const text = exportChirp(c, DEVICES.chirp, now).files[0].content;
+    expect(text).toMatch(/,off,0\.000000,/);
+    expect(text).toMatch(/,145\.600000,split,430\.500000,/);
+  });
+  it('keeps the choice of answers saved for the former Spark export', () => expect(deviceOf('rt950spark').id).toBe('chirp'));
 });
 
 describe('ASCII', () => {

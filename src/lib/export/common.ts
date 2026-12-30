@@ -1,4 +1,4 @@
-// Shared helpers for the file exports (Icom SD card, Spark Studio).
+// Shared helpers for the file exports (Icom SD card, CHIRP CSV).
 
 import type { Channel, RadioConfig } from '../model/config';
 

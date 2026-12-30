@@ -36,9 +36,10 @@ function row(c: Channel, group: number, groupName: string, ch: number, name: str
     two(group), groupName, two(ch), name, num(c.rxMHz, 6), dup, num(dup === 'OFF' ? 0 : offset, 6), '12,5kHz',
     dv ? 'DV' : c.bandwidthKHz === 12.5 ? 'FM-N' : 'FM',
     c.scan ? 'OFF' : 'SKIP',
-    dv ? 'OFF' : toneMode(c), hz(c.txTone), hz(c.rxTone?.kind === 'ctcss' ? c.rxTone : c.txTone),
-    dcs ? dcsLabel(dcs.code) : '023', dcs?.inverted ? 'BOTH R' : 'BOTH N',
-    dv ? 'OFF' : '', dv ? '00' : '', dv ? 'CQCQCQ' : '', dv ? c.dstar?.rpt1 ?? '' : '', dv ? c.dstar?.rpt2 ?? '' : '',
+    // D-STAR rows leave the tone columns empty, FM rows the D-STAR columns (own export of an ID-50)
+    ...(dv ? ['', '', '', '', ''] : [toneMode(c), hz(c.txTone), hz(c.rxTone?.kind === 'ctcss' ? c.rxTone : c.txTone),
+      dcs ? dcsLabel(dcs.code) : '023', dcs?.inverted ? 'BOTH R' : 'BOTH N']),
+    dv ? 'OFF' : '', dv ? '0' : '', dv ? 'CQCQCQ' : '', dv ? c.dstar?.rpt1 ?? '' : '', dv ? c.dstar?.rpt2 ?? '' : '',
   ];
 }
 

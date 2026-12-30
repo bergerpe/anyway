@@ -2,7 +2,7 @@
 // The wizard asks only what the chosen radio supports; the planner builds a device-neutral
 // configuration (model/config.ts), and the device module turns it into bytes or files.
 
-export type DeviceId = 'd890' | 'id52plus' | 'id50' | 'rt950spark';
+export type DeviceId = 'd890' | 'id52plus' | 'id50' | 'chirp';
 
 export interface DeviceProfile {
   id: DeviceId;
@@ -11,7 +11,7 @@ export interface DeviceProfile {
   /** Operating modes the radio can transmit in */
   modes: { fm: boolean; dmr: boolean; dstar: boolean };
   /** How the configuration gets into the radio: directly over USB, or as files the user imports */
-  transfer: 'usb' | 'sd-card' | 'spark-studio';
+  transfer: 'usb' | 'sd-card' | 'chirp';
   /** Memory channels in total */
   channels: number;
   /** Groups (zones, banks) and channels per group */
@@ -55,17 +55,17 @@ export const DEVICES: Record<DeviceId, DeviceProfile> = {
     repeaterList: { entries: 2500, groups: 50, nameLength: 16, subNameLength: 8 }, sdFolder: 'ID-50',
     unconfirmed: ['dv-memory-import', 'repeater-list-import', 'id50-export'],
   },
-  // Radtel RT-950 PRO with the SPARK firmware, configured with Spark Studio (docs/spark-format.md):
-  // 999 channels, 12 groups, a channel belongs to at most one group.
-  rt950spark: {
-    id: 'rt950spark', maker: 'Radtel', name: 'RT-950 PRO (SPARK)',
-    modes: { fm: true, dmr: false, dstar: false }, transfer: 'spark-studio',
-    channels: 999, groups: 12, channelsPerGroup: 999, nameLength: 12, groupNameLength: 12,
+  // Any analogue radio via CHIRP CSV (docs/chirp-format.md): CHIRP itself, Ferrite Console, Spark Studio.
+  // Limits fit the RT-950 PRO: 999 channels with SPARK, 256 per zone with Ferrite, 12 characters on the display.
+  chirp: {
+    id: 'chirp', maker: 'Radtel, Baofeng, …', name: 'CHIRP-CSV',
+    modes: { fm: true, dmr: false, dstar: false }, transfer: 'chirp',
+    channels: 999, groups: 512, channelsPerGroup: 256, nameLength: 12, groupNameLength: 16,
     features: { aprs: false, pmr: false, hotspot: false, gpsRoaming: false },
-    // Spark Studio accepts 30 characters, the standard view shows 12 (2026-12-15); own .spkbackup import confirmed
   },
 };
 
 export const DEVICE_IDS = Object.keys(DEVICES) as DeviceId[];
 
-export const deviceOf = (id: string | undefined): DeviceProfile => DEVICES[(id as DeviceId)] ?? DEVICES.d890;
+// 'rt950spark': saved answers from before the CHIRP export
+export const deviceOf = (id: string | undefined): DeviceProfile => DEVICES[(id === 'rt950spark' ? 'chirp' : id) as DeviceId] ?? DEVICES.d890;
